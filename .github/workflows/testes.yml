@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   testes:
+    name: testes (Windows)
     # Windows 11 é a plataforma do projeto (RNF-01); o runner já traz o Edge que os testes do painel usam
     runs-on: windows-latest
     timeout-minutes: 30
