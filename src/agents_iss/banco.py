@@ -21,9 +21,15 @@ CREATE TABLE IF NOT EXISTS municipio (
   situacao    TEXT NOT NULL DEFAULT 'A mapear'
 );
 CREATE TABLE IF NOT EXISTS servico (
-  subitem_lc116   TEXT PRIMARY KEY,
-  codigo_nacional TEXT,
-  descricao       TEXT NOT NULL
+  subitem_lc116 TEXT PRIMARY KEY,
+  descricao     TEXT NOT NULL
+);
+-- um subitem da lei pode ter vários códigos nacionais
+CREATE TABLE IF NOT EXISTS codigo_nacional (
+  codigo        TEXT NOT NULL,
+  subitem_lc116 TEXT NOT NULL REFERENCES servico ON DELETE CASCADE,
+  descricao     TEXT NOT NULL,
+  PRIMARY KEY (codigo)
 );
 CREATE TABLE IF NOT EXISTS fonte (
   id          INTEGER PRIMARY KEY,
@@ -61,12 +67,13 @@ CREATE TABLE IF NOT EXISTS achado (
   confianca       TEXT,
   execucao_id     INTEGER NOT NULL REFERENCES execucao
 );
--- aliquota vazia registra que o cadastro nacional não tem o par
+-- aliquota vazia registra que o cadastro nacional não tem alíquota vigente para o código
 CREATE TABLE IF NOT EXISTS nfse_aliquota (
   codigo_ibge     INTEGER NOT NULL,
   codigo_nacional TEXT NOT NULL,
   aliquota        REAL,
   vigencia_inicio TEXT NOT NULL DEFAULT '',
+  vigencia_fim    TEXT NOT NULL DEFAULT '',
   extraido_em     TEXT NOT NULL,
   origem          TEXT NOT NULL,
   PRIMARY KEY (codigo_ibge, codigo_nacional, vigencia_inicio)
@@ -118,10 +125,28 @@ def conectar(caminho: Path) -> Iterator[sqlite3.Connection]:
         con.close()
 
 
+def _colunas(con: sqlite3.Connection, tabela: str) -> set[str]:
+    return {c[1] for c in con.execute(f"PRAGMA table_info({tabela})")}
+
+
+def esquema_atual(con: sqlite3.Connection) -> bool:
+    return bool(_colunas(con, "codigo_nacional")) and "vigencia_fim" in _colunas(con, "nfse_aliquota")
+
+
+def _atualizar_esquema(con: sqlite3.Connection) -> None:
+    """Leva um banco da fase F0 ao esquema atual."""
+    if "codigo_nacional" in _colunas(con, "servico"):
+        con.execute("ALTER TABLE servico DROP COLUMN codigo_nacional")
+    antiga = _colunas(con, "nfse_aliquota")
+    if antiga and "vigencia_fim" not in antiga:
+        con.execute("DROP TABLE nfse_aliquota")  # cópia do extrato: `nfse carregar` refaz
+
+
 def criar(caminho: Path, registro: Registro) -> list[str]:
     """Cria o que faltar e carrega o Registro. Pode ser repetido. Devolve avisos."""
     caminho.parent.mkdir(parents=True, exist_ok=True)
     with conectar(caminho) as con:
+        _atualizar_esquema(con)
         con.executescript(ESQUEMA)
         con.executemany(
             "INSERT INTO municipio (codigo_ibge, nome, uf, grupo) VALUES (?, ?, ?, ?) "

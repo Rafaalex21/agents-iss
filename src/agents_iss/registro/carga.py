@@ -107,7 +107,7 @@ def _chaves_repetidas(no: yaml.Node, caminho: tuple, vistos: set) -> Iterator[tu
             yield from _chaves_repetidas(item, (*caminho, i), vistos)
 
 
-def _ler[T: BaseModel](caminho: Path, esquema: type[T]) -> tuple[T, Documento]:
+def ler[T: BaseModel](caminho: Path, esquema: type[T]) -> tuple[T, Documento]:
     arquivo = caminho.as_posix()
 
     def falha(mensagem: str, linha: int | None = None, campo: str | None = None) -> ErroRegistro:
@@ -174,7 +174,7 @@ def carregar(pasta: Path) -> Registro:
     lidos = []
     for nome, esquema in (("municipios.yaml", ArquivoMunicipios), ("servicos.yaml", ArquivoServicos)):
         try:
-            lidos.append(_ler(pasta / nome, esquema))
+            lidos.append(ler(pasta / nome, esquema))
         except ErroRegistro as e:
             problemas += e.problemas
             lidos.append(None)

@@ -1,12 +1,15 @@
 """Apoio aos testes de ponta a ponta: projeto temporário, linha de comando, IBGE falso e banco semeado."""
 
+import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 import threading
+import zipfile
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,6 +19,22 @@ import pytest
 import yaml
 
 RAIZ = Path(__file__).resolve().parents[1]
+EXTRATO = "extrato-20260903.zip"
+LISTA = "lista-servicos.xlsx"
+
+
+def zipado(**arquivos: str | bytes) -> bytes:
+    saida = io.BytesIO()
+    with zipfile.ZipFile(saida, "w") as z:
+        for nome, conteudo in arquivos.items():
+            z.writestr(nome, conteudo)
+    return saida.getvalue()
+
+
+def spec_zerado(texto: str) -> str:
+    """O SPEC como no começo do projeto, para o teste não depender dos números reais já gravados."""
+    texto = re.sub(r"(?m)^(\| \d{7} \|(?:[^|\n]*\|){3}) [^|\n]*\|", r"\1 A mapear |", texto)
+    return re.sub(r"(?m)^(\| (?:Pares|Municípios|Execuções|Exemplos) [^|\n]*\|) [\d.]+ \|", r"\1 0 |", texto)
 
 
 class Projeto:
@@ -25,7 +44,8 @@ class Projeto:
         self.pasta = pasta
         shutil.copytree(RAIZ / "config", pasta / "config")
         shutil.copy(RAIZ / "painel.html", pasta / "painel.html")
-        shutil.copy(RAIZ / "SPEC.md", pasta / "SPEC.md")
+        texto = (RAIZ / "SPEC.md").read_text(encoding="utf-8")
+        (pasta / "SPEC.md").write_text(spec_zerado(texto), encoding="utf-8", newline="\n")
 
     @property
     def spec(self) -> Path:
@@ -118,6 +138,55 @@ def ibge():
     servidor = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     falso.url = f"http://127.0.0.1:{servidor.server_address[1]}"
+    yield falso
+    servidor.shutdown()
+    servidor.server_close()
+
+
+# ---------- Portal da NFS-e falso ----------
+
+
+@pytest.fixture
+def portal(projeto):
+    """Servidor local no lugar do Portal da NFS-e, já apontado em config/nfse.yaml."""
+
+    class Falso:
+        def __init__(self):
+            self.arquivos = {EXTRATO: zipado(a="1"), LISTA: zipado(b="2")}
+            self.status = {}
+            self.anunciado = {}
+            self.pedidos = []
+            self.url = ""
+
+        def apontar(self, extrato: str | None = None, lista: str | None = None):
+            projeto.gravar(
+                "nfse.yaml",
+                f"extrato: {extrato or self.url + '/' + EXTRATO}\n"
+                f"lista_servicos: {lista or self.url + '/' + LISTA}\n",
+            )
+
+    falso = Falso()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            falso.pedidos.append((self.path, self.headers.get("User-Agent")))
+            nome = self.path.rsplit("/", 1)[-1]
+            corpo = falso.arquivos.get(nome)
+            if corpo is None:
+                self.send_error(404)
+                return
+            self.send_response(falso.status.get(nome, 200))
+            self.send_header("Content-Length", str(falso.anunciado.get(nome, len(corpo))))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def log_message(self, *args):
+            pass
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    falso.url = f"http://127.0.0.1:{servidor.server_address[1]}"
+    falso.apontar()
     yield falso
     servidor.shutdown()
     servidor.server_close()

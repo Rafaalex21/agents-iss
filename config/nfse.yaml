@@ -1,0 +1,9 @@
+# Base nacional (C6): arquivos públicos baixados do Portal da NFS-e.
+# Quando o portal publicar uma versão nova, troque o endereço aqui.
+extrato: https://www.gov.br/nfse/pt-br/biblioteca/aliquotas/aliquotas-municipios-20260903-extr1.zip
+lista_servicos: https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/anexo-b-nbs2-lista-servico-nacional-snnfse-v1.01-20260122.xlsx
+
+# API de Parâmetros Municipais (opcional). Só é chamada se houver um certificado ICP-Brasil em PEM,
+# indicado fora do repositório pelas variáveis de ambiente AGENTS_ISS_NFSE_CERTIFICADO,
+# AGENTS_ISS_NFSE_CHAVE e AGENTS_ISS_NFSE_SENHA.
+api: https://adn.nfse.gov.br/parametrizacao

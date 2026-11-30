@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
 UF = Literal[
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
@@ -14,25 +14,27 @@ Texto = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, min
 Subitem = Annotated[str, StringConstraints(strict=True, pattern=r"^[1-9][0-9]?\.[0-9]{2}$")]
 
 
-class _Base(BaseModel):
+def _url_web(url: str) -> str:
+    partes = urlsplit(url)
+    if partes.scheme not in ("http", "https") or not partes.netloc:
+        raise ValueError("a URL deve começar com http:// ou https:// e ter um domínio")
+    return url
+
+
+UrlWeb = Annotated[Texto, AfterValidator(_url_web)]
+
+
+class Base(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class Fonte(_Base):
+class Fonte(Base):
     tipo: Texto
-    url: Texto
+    url: UrlWeb
     ativa: StrictBool = True
 
-    @field_validator("url")
-    @classmethod
-    def _url_web(cls, url: str) -> str:
-        partes = urlsplit(url)
-        if partes.scheme not in ("http", "https") or not partes.netloc:
-            raise ValueError("a URL deve começar com http:// ou https:// e ter um domínio")
-        return url
 
-
-class Municipio(_Base):
+class Municipio(Base):
     codigo_ibge: Annotated[StrictInt, Field(ge=1_000_000, le=9_999_999)]
     nome: Texto
     uf: UF
@@ -40,15 +42,15 @@ class Municipio(_Base):
     fontes: list[Fonte] = []
 
 
-class Servico(_Base):
+class Servico(Base):
     subitem_lc116: Subitem
     descricao: Texto
     grupo: Texto | None = None
 
 
-class ArquivoMunicipios(_Base):
+class ArquivoMunicipios(Base):
     municipios: Annotated[list[Municipio], Field(min_length=1)]
 
 
-class ArquivoServicos(_Base):
+class ArquivoServicos(Base):
     servicos: Annotated[list[Servico], Field(min_length=1)]

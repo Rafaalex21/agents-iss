@@ -4,7 +4,7 @@ Agentic research of Brazilian municipal service tax (ISS) rates. A local model e
 
 The architecture and roadmap live in [SPEC.md](SPEC.md) (in Portuguese). `painel.html` is a dashboard that reads that file.
 
-**Status:** phase F0 (foundation) is done; data collection (F1, F2) is next. The full installation guide is a deliverable of phase F7.
+**Status:** phases F0 (foundation) and F1 (national database) are done; collecting municipal law (F2) is next. The full installation guide is a deliverable of phase F7.
 
 The output supports human review only. The legal source remains each municipality's law.
 
@@ -35,6 +35,22 @@ Create the SQLite database and load the registry into it:
 .venv\Scripts\agents-iss banco criar
 ```
 
+Download the public NFS-e rate extract and the official national service code list (about 19 MB), recording date and SHA-256 under `dados/`:
+
+```powershell
+.venv\Scripts\agents-iss nfse baixar
+```
+
+Check the extract layout and load the rates of the registry's municipalities and services into the database. It reads the file line by line, so memory use stays low:
+
+```powershell
+.venv\Scripts\agents-iss nfse carregar
+```
+
+`agents-iss nfse perfilar` writes only the profile report (columns, types, rows per state) to `dados/relatorios/`. The file addresses are in `config/nfse.yaml`; update them when the portal publishes a new version.
+
+`agents-iss nfse api` is an optional adapter for the municipal parameters API. It does nothing unless an ICP-Brasil certificate in PEM format is set through `AGENTS_ISS_NFSE_CERTIFICADO` (plus `AGENTS_ISS_NFSE_CHAVE` and `AGENTS_ISS_NFSE_SENHA` when needed). It has never been run against the real API and only stores the raw responses.
+
 Rewrite municipality status and indicators in `SPEC.md` from the database:
 
 ```powershell
@@ -43,7 +59,7 @@ Rewrite municipality status and indicators in `SPEC.md` from the database:
 
 ## Tests
 
-The tests are end-to-end: they run the command line and open the dashboard in Microsoft Edge. External services are replaced by local fakes.
+The tests are end-to-end: they run the command line and open the dashboard in Microsoft Edge. External services are replaced by local fakes. The API adapter tests need `openssl` on the path and are skipped without it.
 
 ```powershell
 .venv\Scripts\python -m pytest

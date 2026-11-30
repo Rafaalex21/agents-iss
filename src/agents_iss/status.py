@@ -71,8 +71,12 @@ def indicadores(con: sqlite3.Connection, por_municipio: dict[int, str]) -> dict[
     return {
         "Pares com alíquota nacional carregada ou ausência registrada": _um(
             con,
-            "SELECT COUNT(*) FROM municipio m, servico s WHERE EXISTS (SELECT 1 FROM nfse_aliquota n "
-            "WHERE n.codigo_ibge = m.codigo_ibge AND n.codigo_nacional = s.codigo_nacional)",
+            # o par conta quando todos os códigos nacionais do subitem têm linha, com alíquota ou sem
+            "SELECT COUNT(*) FROM municipio m, servico s "
+            "WHERE EXISTS (SELECT 1 FROM codigo_nacional c WHERE c.subitem_lc116 = s.subitem_lc116) "
+            "AND NOT EXISTS (SELECT 1 FROM codigo_nacional c WHERE c.subitem_lc116 = s.subitem_lc116 "
+            "AND NOT EXISTS (SELECT 1 FROM nfse_aliquota n "
+            "WHERE n.codigo_ibge = m.codigo_ibge AND n.codigo_nacional = c.codigo))",
         ),
         "Municípios com legislação coletada": sum(ETAPAS.index(s) >= coletado for s in por_municipio.values()),
         "Pares com achado e evidência válida": _um(

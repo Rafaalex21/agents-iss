@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.4.0
+versao: 0.5.0
 status: Rascunho
 atualizado: 2026-11-30
 ---
@@ -56,12 +56,12 @@ O resultado é apoio à conferência. A fonte normativa continua sendo a lei mun
 
 | ID | Fonte | O que traz | Acesso | Observação |
 |------|-------|-----------|--------|------------|
-| FD-1 | Extrato de alíquotas do Portal da NFS-e | Alíquotas de ISSQN cadastradas pelos municípios no Sistema Nacional | Público, arquivo ZIP | CSV por UF e um TXT com tudo; a página diz cobrir os 5.571 municípios; publicado em 03/09/2026. O leiaute das colunas não está documentado na página |
+| FD-1 | Extrato de alíquotas do Portal da NFS-e | Alíquotas de ISSQN cadastradas pelos municípios no Sistema Nacional | Público, arquivo ZIP | CSV por UF e um TXT com tudo; publicado em 03/09/2026. A página diz cobrir os 5.571 municípios, mas o arquivo traz 5.341 e nenhuma linha do Distrito Federal. Leiaute na seção 6 |
 | FD-2 | API de Parâmetros Municipais (ADN NFS-e) | Convênio, alíquotas, regimes especiais, retenções e benefícios por município | Certificado ICP-Brasil (mTLS) | Opcional. Mais atual que o extrato, porém fora da restrição de custo zero |
 | FD-3 | Legislação no site da prefeitura ou da câmara | Código tributário municipal, leis do ISS, tabelas de alíquotas em HTML ou PDF | Público, web scraping | Fonte primária da extração. URLs semente curadas por município |
 | FD-4 | Querido Diário (Open Knowledge Brasil) | Diários oficiais municipais com busca por palavra-chave e território | Público, API | Serve para achar alterações recentes de alíquota e, na fase F6, leis de municípios fora dos 30 para os exemplos de treino. A cobertura varia por município e precisa ser conferida |
 | FD-5 | IBGE, API de localidades | Código de 7 dígitos e nome oficial de cada município | Público, API | Valida o registro de municípios |
-| FD-6 | Lista de serviços da LC 116/2003 e código de tributação nacional | Subitens da lista e o código nacional de 6 dígitos (por exemplo, 18.01.01) | Público | Chave de junção dos serviços entre a lei e a base nacional |
+| FD-6 | Lista de serviços da LC 116/2003 e código de tributação nacional | Subitens da lista e o código nacional de 6 dígitos (por exemplo, 18.01.01) | Público | Chave de junção dos serviços entre a lei e a base nacional. Lida do Anexo B da documentação da NFS-e, versão 1.01 de 22/01/2026 |
 
 Dados de terceiros não são versionados no repositório. O projeto baixa cada arquivo da origem, registra data e hash, e trabalha sobre a cópia local.
 
@@ -99,12 +99,13 @@ Banco único em SQLite, arquivo `dados/agents_iss.db`.
 | Entidade | Campos principais | Chave |
 |----------|-------------------|-------|
 | municipio | codigo_ibge, nome, uf, grupo, situacao | codigo_ibge |
-| servico | subitem_lc116, codigo_nacional, descricao | subitem_lc116 |
+| servico | subitem_lc116, descricao | subitem_lc116 |
+| codigo_nacional | codigo, subitem_lc116, descricao | codigo |
 | fonte | id, codigo_ibge, tipo, url, ativa | id |
 | documento | id, fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local | id |
 | trecho | id, documento_id, ordem, rotulo, texto | id |
 | achado | id, codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, execucao_id | id |
-| nfse_aliquota | codigo_ibge, codigo_nacional, aliquota, vigencia_inicio, extraido_em, origem | codigo_ibge, codigo_nacional, vigencia_inicio |
+| nfse_aliquota | codigo_ibge, codigo_nacional, aliquota, vigencia_inicio, vigencia_fim, extraido_em, origem | codigo_ibge, codigo_nacional, vigencia_inicio |
 | conciliacao | codigo_ibge, subitem_lc116, achado_id, aliquota_lei, aliquota_nfse, situacao, prioridade | codigo_ibge, subitem_lc116 |
 | validacao | id, codigo_ibge, subitem_lc116, decisao, aliquota_final, base_legal_final, nota, validado_em | id |
 | execucao | id, iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec | id |
@@ -114,12 +115,28 @@ A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `pra
 
 **Convenções do banco.** O comando de status conta a partir delas, então toda fase precisa segui-las:
 
-- Em `nfse_aliquota`, `aliquota` vazia registra que o cadastro nacional não tem o par.
+- `nfse_aliquota` tem, para cada município e código nacional, a alíquota vigente na data do extrato. `aliquota` vazia registra que não há alíquota vigente. Cada carga substitui a tabela inteira.
+- Um par só conta como carregado quando todos os códigos nacionais do subitem têm linha em `nfse_aliquota`.
 - Em `conciliacao`, `prioridade` vazia significa que o par não entrou na fila da tela.
 - Em `validacao`, vale a última linha do par. Confirmar, corrigir e rejeitar decidem o par; adiar não. O indicador de pares validados conta só confirmar e corrigir.
 - A situação do município é cumulativa. Coletado exige trecho em todas as fontes ativas.
 - Uma evidência só conta como válida se aparecer literalmente no trecho citado.
 - Uma execução só entra nos indicadores da matriz e do eixo de treino quando tem achado para todos os pares.
+
+**Leiaute do extrato (FD-1)**, perfilado na versão de 03/09/2026. O ZIP traz um CSV por UF (26; não há arquivo do Distrito Federal) e o arquivo `aliquotas-municipios-AAAAMMDD.txt` com todos os registros: 1.919.368 linhas, na mesma quantidade por UF que os CSVs. O projeto lê o TXT, e a data no nome dele é a data do extrato. Codificação UTF-8, separador `;`, sem aspas, uma linha de cabeçalho.
+
+| Coluna | Formato | Significado e observação |
+|--------|---------|--------------------------|
+| codigo_ibge | 7 dígitos | Município |
+| uf | 2 letras | |
+| nome_municipio | texto | |
+| codigo_servico | NN.NN.NN.NNN | Item, subitem, desdobro nacional e complemento municipal. Em toda a versão perfilada o complemento é 000 |
+| incidencia | NN.NN.NN.NNN | Sempre igual a codigo_servico na versão perfilada; o significado não é documentado e a coluna não é usada |
+| aliquota | percentual com vírgula decimal, ou vazio | Entre 2 e 5 nas linhas preenchidas; 18.983 linhas vazias |
+| dt_ini | AAAA-MM-DDT00:00:00 | Início da vigência |
+| dt_fim | AAAA-MM-DDT00:00:00, ou vazio | Fim da vigência, incluído no período; vazio quando está em aberto |
+
+A carga confere o cabeçalho e o formato de todas as linhas antes de gravar; qualquer desvio a interrompe sem alterar o banco. O comando `agents-iss nfse perfilar` escreve em `dados/relatorios` o relatório com colunas, tipos e contagem por UF.
 
 **Saída do agente extrator.** O modelo só pode responder neste formato, imposto por gramática no llama.cpp:
 
@@ -166,8 +183,8 @@ Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâ
 | RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Proposto |
 | RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Proposto |
 | RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Proposto |
-| RF-10 | Funcional | Essencial | A Ingestão NFS-e baixa o extrato público, registra data e hash e perfila o leiaute antes de carregar | Relatório de perfil lista colunas, tipos e contagem por UF; carga falha se o leiaute mudar | Proposto |
-| RF-11 | Funcional | Desejável | Adaptador para a API de Parâmetros Municipais, ativado só quando houver certificado configurado | Sem certificado, o adaptador não é chamado e nada falha | Proposto |
+| RF-10 | Funcional | Essencial | A Ingestão NFS-e baixa o extrato público, registra data e hash e perfila o leiaute antes de carregar | Relatório de perfil lista colunas, tipos e contagem por UF; carga falha se o leiaute mudar | Entregue |
+| RF-11 | Funcional | Desejável | Adaptador para a API de Parâmetros Municipais, ativado só quando houver certificado configurado | Sem certificado, o adaptador não é chamado e nada falha | Parcial |
 | RF-12 | Funcional | Essencial | O Conciliador classifica cada par em uma das cinco situações da seção 6 | Os 600 pares recebem situação; nenhum fica sem classificar | Proposto |
 | RF-13 | Funcional | Essencial | A Tela mostra, para cada par, a evidência da lei com link da fonte ao lado do registro da NFS-e | A pessoa decide sem abrir outro sistema | Proposto |
 | RF-14 | Funcional | Essencial | A Tela registra confirmar, corrigir, rejeitar ou adiar, com nota opcional e atalhos de teclado | Cada decisão grava uma linha em validacao com data e hora | Proposto |
@@ -235,36 +252,36 @@ As 26 capitais, o Distrito Federal e três polos de serviços paulistas fora da 
 <!-- painel:municipios -->
 | IBGE | Município | UF | Grupo | Situação | Observação |
 |------|-----------|----|-------|----------|------------|
-| 1200401 | Rio Branco | AC | Capital | A mapear | |
-| 2704302 | Maceió | AL | Capital | A mapear | |
+| 1200401 | Rio Branco | AC | Capital | A mapear | No extrato de 03/09/2026, sem alíquota vigente no código 10.05.01 |
+| 2704302 | Maceió | AL | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
 | 1600303 | Macapá | AP | Capital | A mapear | |
-| 1302603 | Manaus | AM | Capital | A mapear | Levantamento de terceiros em nov/2026 aponta ausência de alíquota no Sistema Nacional; conferir no extrato |
+| 1302603 | Manaus | AM | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
 | 2927408 | Salvador | BA | Capital | A mapear | |
-| 2304400 | Fortaleza | CE | Capital | A mapear | |
-| 5300108 | Brasília | DF | Distrito Federal | A mapear | O ISS é cobrado pelo Distrito Federal |
+| 2304400 | Fortaleza | CE | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
+| 5300108 | Brasília | DF | Distrito Federal | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. O Distrito Federal não tem arquivo no extrato |
 | 3205309 | Vitória | ES | Capital | A mapear | |
 | 5208707 | Goiânia | GO | Capital | A mapear | |
 | 2111300 | São Luís | MA | Capital | A mapear | |
 | 5103403 | Cuiabá | MT | Capital | A mapear | |
-| 5002704 | Campo Grande | MS | Capital | A mapear | |
-| 3106200 | Belo Horizonte | MG | Capital | A mapear | |
-| 1501402 | Belém | PA | Capital | A mapear | |
-| 2507507 | João Pessoa | PB | Capital | A mapear | |
+| 5002704 | Campo Grande | MS | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
+| 3106200 | Belo Horizonte | MG | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
+| 1501402 | Belém | PA | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
+| 2507507 | João Pessoa | PB | Capital | A mapear | No extrato de 03/09/2026, os 31 códigos pesquisados só têm períodos encerrados |
 | 4106902 | Curitiba | PR | Capital | A mapear | |
-| 2611606 | Recife | PE | Capital | A mapear | Levantamento de terceiros em nov/2026 aponta ausência de alíquota no Sistema Nacional; conferir no extrato |
-| 2211001 | Teresina | PI | Capital | A mapear | |
-| 3304557 | Rio de Janeiro | RJ | Capital | A mapear | |
+| 2611606 | Recife | PE | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
+| 2211001 | Teresina | PI | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
+| 3304557 | Rio de Janeiro | RJ | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
 | 2408102 | Natal | RN | Capital | A mapear | |
-| 4314902 | Porto Alegre | RS | Capital | A mapear | |
+| 4314902 | Porto Alegre | RS | Capital | A mapear | No extrato de 03/09/2026, sem alíquota vigente nos códigos 10.05.01 e 14.01.01 |
 | 1100205 | Porto Velho | RO | Capital | A mapear | |
 | 1400100 | Boa Vista | RR | Capital | A mapear | |
 | 4205407 | Florianópolis | SC | Capital | A mapear | |
-| 3550308 | São Paulo | SP | Capital | A mapear | |
+| 3550308 | São Paulo | SP | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
 | 2800308 | Aracaju | SE | Capital | A mapear | |
 | 1721000 | Palmas | TO | Capital | A mapear | |
 | 3534401 | Osasco | SP | Polo de serviços | A mapear | |
-| 3505708 | Barueri | SP | Polo de serviços | A mapear | Levantamento de terceiros em nov/2026 aponta ausência de alíquota no Sistema Nacional; conferir no extrato |
-| 3509502 | Campinas | SP | Polo de serviços | A mapear | |
+| 3505708 | Barueri | SP | Polo de serviços | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
+| 3509502 | Campinas | SP | Polo de serviços | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
 
 Cada município anda pelas situações abaixo, nesta ordem. A coluna Fase diz em que fase a situação é alcançada.
 
@@ -280,7 +297,7 @@ Cada município anda pelas situações abaixo, nesta ordem. A coluna Fase diz em
 
 ## 11. Serviços iniciais
 
-Vinte subitens da lista anexa à LC 116/2003: os nove de informática e onze de uso frequente. O código nacional de cada um é preenchido na ingestão, a partir da lista oficial.
+Vinte subitens da lista anexa à LC 116/2003: os nove de informática e onze de uso frequente. Os códigos nacionais são preenchidos na ingestão, a partir da lista oficial: os 20 subitens somam 31 códigos, e um subitem pode ter até cinco.
 
 <!-- painel:servicos -->
 | Subitem | Descrição resumida | Grupo |
@@ -321,6 +338,7 @@ agents-iss/
     municipios.yaml        registro de municípios e URLs semente
     servicos.yaml          subitens pesquisados
     coleta.yaml            intervalo por domínio, agente de usuário, limites
+    nfse.yaml              endereços do extrato, da lista de serviços e da API
     modelos.yaml           modelos GGUF e parâmetros de execução
     treino.yaml            municípios de treino, filtros e hiperparâmetros
   src/agents_iss/
@@ -362,13 +380,17 @@ agents-iss/
 | D-13 | Publicar o adaptador e os exemplos de treino sem nenhum campo vindo do extrato | Lei não tem proteção autoral (Lei 9.610/98, art. 8º, IV); o extrato tem licença sem derivações | Tomada |
 | D-14 | Código sob licença MIT | Curta e permissiva, para quem baixar o projeto reaproveitar | Tomada |
 | D-15 | Testes de ponta a ponta como mecanismo principal, com os modos de falha escritos antes do código | O teste exercita o que a pessoa usa: a linha de comando e o painel | Tomada |
+| D-16 | Entidade codigo_nacional, com um subitem ligado a vários códigos | A lista nacional desdobra os 20 subitens em 31 códigos, com alíquotas próprias | Tomada |
+| D-17 | Carregar só a alíquota vigente na data do extrato, ou a ausência; os períodos encerrados ficam no arquivo baixado | É o que a conciliação compara, e o histórico pode ser relido do extrato guardado | Tomada |
+| D-18 | O adaptador da API guarda as respostas como vieram, sem carregá-las em nfse_aliquota | O formato da resposta só aparece no Swagger, que exige certificado; nunca foi conferido contra a API real | Tomada |
+| D-19 | Como conciliar um par cujos códigos nacionais têm alíquotas diferentes (3 pares no extrato de 03/09/2026) ou só parte deles tem alíquota (2 pares) | A tabela conciliacao tem um só campo aliquota_nfse; decidir na fase F4 | Aberta |
 
 ## 14. Riscos
 
 | Risco | Efeito | Resposta |
 |-------|--------|----------|
-| Leiaute do extrato não documentado | A carga pode interpretar colunas errado | Perfilar antes de carregar, na fase F1, e falhar se o leiaute mudar |
-| Municípios sem alíquota cadastrada no Sistema Nacional | Muitos pares caem em AUSENTE_NA_BASE | É resultado, não defeito: a situação existe para isso |
+| Leiaute do extrato não documentado pelo portal | A carga pode interpretar colunas errado | Leiaute perfilado e descrito na seção 6; a carga falha se ele mudar |
+| Municípios sem alíquota cadastrada no Sistema Nacional: 281 dos 600 pares no extrato de 03/09/2026 (13 municípios fora do arquivo, João Pessoa só com períodos encerrados e o subitem 14.01 em Porto Alegre) | Muitos pares caem em AUSENTE_NA_BASE e há menos concordância para medir | É resultado, não defeito: a situação existe para isso. Considerar essa proporção ao amostrar o gabarito na F4 e ao separar os resultados na F5 |
 | Sites municipais heterogêneos e PDFs digitalizados | Coleta e normalização custam mais que o previsto | Sementes curadas, OCR como pendência explícita (RF-06) |
 | Modelo pequeno erra o formato da resposta | Achados inutilizáveis | Gramática obrigatória (RF-08) |
 | Evidência inventada pelo modelo | Alíquota falsa com aparência de fundamentada | Verificação literal da evidência (RF-09) e decisão humana |
@@ -421,16 +443,16 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 **Tarefas**
 
-- [ ] **T-06** Baixar o extrato de alíquotas e registrar data e hash
-- [ ] **T-07** Perfilar o leiaute do extrato e documentar as colunas na seção 6
-- [ ] **T-08** Carregar nfse_aliquota para os 30 municípios e os 20 subitens
-- [ ] **T-09** Conferir no extrato a situação de Manaus, Recife e Barueri
+- [x] **T-06** Baixar o extrato de alíquotas e registrar data e hash
+- [x] **T-07** Perfilar o leiaute do extrato e documentar as colunas na seção 6
+- [x] **T-08** Carregar nfse_aliquota para os 30 municípios e os 20 subitens
+- [x] **T-09** Conferir no extrato a situação de Manaus, Recife e Barueri
 
 **Critério de saída**
 
-- [ ] O leiaute do extrato está documentado nesta especificação
-- [ ] Os 600 pares têm alíquota carregada ou ausência registrada
-- [ ] Recarregar o mesmo extrato não duplica linhas
+- [x] O leiaute do extrato está documentado nesta especificação
+- [x] Os 600 pares têm alíquota carregada ou ausência registrada
+- [x] Recarregar o mesmo extrato não duplica linhas
 
 ### F2 · Coleta
 
@@ -579,7 +601,7 @@ O painel acompanha o processo por três leituras deste arquivo: as caixas marcad
 <!-- painel:indicadores -->
 | Indicador | Valor | Meta | Fase |
 |-----------|-------|------|------|
-| Pares com alíquota nacional carregada ou ausência registrada | 0 | 600 | F1 |
+| Pares com alíquota nacional carregada ou ausência registrada | 600 | 600 | F1 |
 | Municípios com legislação coletada | 0 | 30 | F2 |
 | Pares com achado e evidência válida | 0 | 600 | F3 |
 | Pares com situação na conciliação | 0 | 600 | F4 |

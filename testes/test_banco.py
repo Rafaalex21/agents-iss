@@ -2,12 +2,13 @@
 
 ENTIDADES = {
     "municipio": "codigo_ibge nome uf grupo situacao",
-    "servico": "subitem_lc116 codigo_nacional descricao",
+    "servico": "subitem_lc116 descricao",
+    "codigo_nacional": "codigo subitem_lc116 descricao",
     "fonte": "id codigo_ibge tipo url ativa",
     "documento": "id fonte_id url coletado_em sha256 tipo_mime caminho_local",
     "trecho": "id documento_id ordem rotulo texto",
     "achado": "id codigo_ibge subitem_lc116 aliquota base_legal vigencia_inicio evidencia trecho_id confianca execucao_id",
-    "nfse_aliquota": "codigo_ibge codigo_nacional aliquota vigencia_inicio extraido_em origem",
+    "nfse_aliquota": "codigo_ibge codigo_nacional aliquota vigencia_inicio vigencia_fim extraido_em origem",
     "conciliacao": "codigo_ibge subitem_lc116 achado_id aliquota_lei aliquota_nfse situacao prioridade",
     "validacao": "id codigo_ibge subitem_lc116 decisao aliquota_final base_legal_final nota validado_em",
     "execucao": "id iniciado_em modelo quantizacao tecnicas adaptador_sha256 versao_spec",
@@ -15,6 +16,7 @@ ENTIDADES = {
 CHAVES = {
     "municipio": ["codigo_ibge"],
     "servico": ["subitem_lc116"],
+    "codigo_nacional": ["codigo"],
     "nfse_aliquota": ["codigo_ibge", "codigo_nacional", "vigencia_inicio"],
     "conciliacao": ["codigo_ibge", "subitem_lc116"],
 }
@@ -27,7 +29,7 @@ def contar(projeto, tabela):
         return con.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0]
 
 
-def test_b01_dez_entidades_com_campos_e_chaves(com_banco):
+def test_b01_entidades_com_campos_e_chaves(com_banco):
     with com_banco.sql() as con:
         tabelas = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert tabelas == set(ENTIDADES)
@@ -49,12 +51,12 @@ def test_b02_registro_invalido_nao_cria_banco(projeto):
 
 def test_b03_rodar_de_novo_nao_duplica_nem_apaga(com_banco):
     with com_banco.sql() as con:
-        con.execute("UPDATE servico SET codigo_nacional = '01.01.01' WHERE subitem_lc116 = '1.01'")
+        con.execute("INSERT INTO codigo_nacional VALUES ('01.01.01', '1.01', 'Análise')")
     r = com_banco.rodar("banco", "criar")
     assert r.returncode == 0, r.stderr
     assert contar(com_banco, "municipio") == 30 and contar(com_banco, "servico") == 20
     with com_banco.sql() as con:
-        assert con.execute("SELECT codigo_nacional FROM servico WHERE subitem_lc116 = '1.01'").fetchone()[0] == "01.01.01"
+        assert con.execute("SELECT codigo, subitem_lc116 FROM codigo_nacional").fetchall() == [("01.01.01", "1.01")]
 
 
 def test_b04_fonte_retirada_fica_inativa(projeto):

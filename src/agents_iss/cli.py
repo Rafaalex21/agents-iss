@@ -1,10 +1,14 @@
 """Linha de comando do Agents ISS."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from . import banco, status
+from .nfse import ErroNfse, api, download, extrato
+from .nfse import carga as nfse_carga
+from .nfse import config as nfse_config
 from .registro import carga, ibge
 
 
@@ -55,6 +59,76 @@ def _status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _baixar(args: argparse.Namespace) -> int:
+    config = nfse_config.carregar(args.config)
+    falhas = 0
+    for tipo, url in (("extrato", config.extrato), ("lista_servicos", config.lista_servicos)):
+        try:
+            foto, nova = download.baixar(tipo, url, args.destino)
+        except ErroNfse as e:
+            print(f"Erro ({tipo}): {e}", file=sys.stderr)
+            falhas += 1
+            continue
+        situacao = "baixado" if nova else f"sem mudança desde {foto.baixado_em}"
+        tamanho = f"{foto.bytes:,}".replace(",", ".")
+        print(f"{tipo}: {foto.arquivo.as_posix()} ({tamanho} bytes), {situacao}")
+        print(f"  SHA-256 {foto.sha256}")
+    return 1 if falhas else 0
+
+
+def _gravar_relatorio(pasta: Path, arquivo: Path, texto: str) -> Path:
+    destino = pasta / f"perfil-{arquivo.stem}.md"
+    try:
+        pasta.mkdir(parents=True, exist_ok=True)
+        destino.write_text(texto, encoding="utf-8", newline="\n")
+    except OSError as e:
+        raise ErroNfse(f"não foi possível gravar o relatório em {destino.as_posix()}: {e}") from None
+    return destino
+
+
+def _perfilar(args: argparse.Namespace) -> int:
+    arquivo, sha256 = download.escolher(args.pasta, "extrato", args.extrato)
+    perfil, _ = extrato.ler(arquivo)
+    destino = _gravar_relatorio(args.relatorios, arquivo, extrato.relatorio(perfil, sha256))
+    print(
+        f"Extrato de {perfil.data_extrato}: {perfil.linhas} linhas, {perfil.municipios} municípios. "
+        f"Relatório em {destino.as_posix()}."
+    )
+    return 0
+
+
+def _carregar(args: argparse.Namespace) -> int:
+    arquivo, sha256 = download.escolher(args.pasta, "extrato", args.extrato)
+    lista, _ = download.escolher(args.pasta, "lista_servicos", args.lista)
+    resultado = nfse_carga.carregar(args.banco, arquivo, sha256, lista)
+    resumo = nfse_carga.resumo(resultado)
+    cobertura = "".join(f"- {linha}\n" for linha in [*resumo, *resultado.avisos])
+    destino = _gravar_relatorio(
+        args.relatorios,
+        arquivo,
+        f"{extrato.relatorio(resultado.perfil, sha256)}\n## Cobertura do Registro\n\n{cobertura}",
+    )
+    for aviso in resultado.avisos:
+        print(f"Aviso: {aviso}", file=sys.stderr)
+    print(f"Extrato usado: {arquivo.as_posix()}")
+    for linha in resumo:
+        print(linha)
+    print(f"Relatório em {destino.as_posix()}.")
+    return 0
+
+
+def _api(args: argparse.Namespace) -> int:
+    if not api.configurado(os.environ):
+        print(f"Adaptador da API desligado: nenhum certificado em {api.VARIAVEL_CERTIFICADO}. Nada foi chamado.")
+        return 0
+    base = nfse_config.carregar(args.config).api
+    guardadas, falhas, pasta = api.consultar(base, args.banco, os.environ, args.destino, args.intervalo)
+    for falha in falhas:
+        print(f"Erro: {falha}", file=sys.stderr)
+    print(f"{guardadas} respostas guardadas em {pasta.as_posix()}; nfse_aliquota não foi alterada.")
+    return 1 if falhas else 0
+
+
 def _analisador() -> argparse.ArgumentParser:
     raiz = argparse.ArgumentParser(prog="agents-iss", description="Pesquisa de alíquotas de ISS por agentes.")
     comandos = raiz.add_subparsers(required=True, metavar="comando")
@@ -74,6 +148,29 @@ def _analisador() -> argparse.ArgumentParser:
     criar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     criar.set_defaults(rodar=_criar)
 
+    nacional = comandos.add_parser("nfse", help="base nacional da NFS-e")
+    sub = nacional.add_subparsers(required=True, metavar="ação")
+    baixar = sub.add_parser("baixar", help="baixa o extrato de alíquotas e a lista de serviços, com data e hash")
+    baixar.add_argument("--config", type=Path, default=Path("config"))
+    baixar.add_argument("--destino", type=Path, default=download.PASTA_PADRAO)
+    baixar.set_defaults(rodar=_baixar)
+    perfilar = sub.add_parser("perfilar", help="confere o leiaute do extrato e escreve o relatório de perfil")
+    carregar = sub.add_parser("carregar", help="perfila e carrega as alíquotas no banco; pode ser repetido")
+    for comando, rodar in ((perfilar, _perfilar), (carregar, _carregar)):
+        comando.add_argument("--extrato", type=Path, help="padrão: o extrato baixado por último")
+        comando.add_argument("--pasta", type=Path, default=download.PASTA_PADRAO)
+        comando.add_argument("--relatorios", type=Path, default=Path("dados") / "relatorios")
+        comando.set_defaults(rodar=rodar)
+    carregar.add_argument("--lista", type=Path, help="padrão: a lista de serviços baixada por último")
+    carregar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+
+    consulta = sub.add_parser("api", help="API de Parâmetros Municipais; só com certificado configurado")
+    consulta.add_argument("--config", type=Path, default=Path("config"))
+    consulta.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    consulta.add_argument("--destino", type=Path, default=api.PASTA_PADRAO)
+    consulta.add_argument("--intervalo", type=float, default=1.0, help="segundos entre consultas")
+    consulta.set_defaults(rodar=_api)
+
     atualizar = comandos.add_parser("status", help="grava no SPEC.md a situação dos municípios e os indicadores")
     atualizar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     atualizar.add_argument("--spec", type=Path, default=Path("SPEC.md"))
@@ -89,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.rodar(args)
     except carga.ErroRegistro as e:
         print(f"Registro inválido:\n{e}", file=sys.stderr)
-    except (ibge.ErroIBGE, status.ErroStatus) as e:
+    except (ibge.ErroIBGE, status.ErroStatus, ErroNfse) as e:
         print(f"Erro: {e}", file=sys.stderr)
     return 1
 

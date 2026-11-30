@@ -142,14 +142,20 @@ def test_s08_vale_a_ultima_decisao(semente):
     assert indicador(projeto, "Pares validados na tela") == "1"
 
 
-def test_s09_s12_matriz_conta_so_execucao_completa_e_pares_com_milhar(semente):
+def test_s09_s12_c18_matriz_conta_so_execucao_completa_e_pares_com_milhar(semente):
     projeto = semente.projeto
     with projeto.sql() as con:
-        con.execute("UPDATE servico SET codigo_nacional = subitem_lc116 || '.01'")
+        con.execute(
+            "INSERT INTO codigo_nacional SELECT subitem_lc116 || '.' || n, subitem_lc116, descricao "
+            "FROM servico, (SELECT '01' AS n UNION SELECT '02')"
+        )
         codigos = [r[0] for r in con.execute("SELECT codigo_ibge FROM municipio")]
         con.execute(
             "INSERT INTO nfse_aliquota (codigo_ibge, codigo_nacional, aliquota, extraido_em, origem) "
-            "SELECT codigo_ibge, codigo_nacional, NULL, '2026-01-01', 'extrato' FROM municipio, servico"
+            "SELECT codigo_ibge, codigo, NULL, '2026-01-01', 'extrato' FROM municipio, codigo_nacional "
+            # C18: a Osasco falta um dos dois códigos do 1.01, então o par não conta
+            "WHERE NOT (codigo_ibge = ? AND codigo = '1.01.02')",
+            (OSASCO,),
         )
     trecho = coletar(semente, OSASCO)
     base, incompleta, ajustada = (
@@ -162,7 +168,7 @@ def test_s09_s12_matriz_conta_so_execucao_completa_e_pares_com_milhar(semente):
         semente.achados(codigo, ajustada, trecho)
     semente.achados(OSASCO, incompleta, trecho)
     ok(projeto)
-    assert indicador(projeto, "Pares com alíquota nacional carregada ou ausência registrada") == "600"
+    assert indicador(projeto, "Pares com alíquota nacional carregada ou ausência registrada") == "599"
     assert indicador(projeto, "Execuções da matriz de experimentos") == "1"
     assert indicador(projeto, "Execuções do eixo de treino") == "1"
 
