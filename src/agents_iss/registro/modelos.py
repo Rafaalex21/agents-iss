@@ -3,7 +3,16 @@
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StringConstraints,
+    model_validator,
+)
 
 UF = Literal[
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
@@ -32,6 +41,14 @@ class Fonte(Base):
     tipo: Texto
     url: UrlWeb
     ativa: StrictBool = True
+    # por que a fonte está desativada: a pendência que o relatório de cobertura mostra
+    motivo: Texto | None = None
+
+    @model_validator(mode="after")
+    def _inativa_tem_motivo(self):
+        if not self.ativa and not self.motivo:
+            raise ValueError("fonte inativa precisa do campo motivo")
+        return self
 
 
 class Municipio(Base):

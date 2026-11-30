@@ -6,9 +6,12 @@ import sys
 from pathlib import Path
 
 from . import banco, status
+from .coletor import ErroColeta, coleta
+from .coletor import config as coleta_config
 from .nfse import ErroNfse, api, download, extrato
 from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
+from .normalizador import ErroNormalizacao, normalizar
 from .registro import carga, ibge
 
 
@@ -129,6 +132,46 @@ def _api(args: argparse.Namespace) -> int:
     return 1 if falhas else 0
 
 
+def _coletar(args: argparse.Namespace) -> int:
+    config = coleta_config.carregar(args.config)
+
+    def avisar(fonte: coleta.Fonte, situacao: str, detalhe: str) -> None:
+        linha = f"{fonte.municipio}, {fonte.tipo}: {situacao}"
+        if situacao == "pendente":
+            print(f"{linha}: {detalhe}\n  {fonte.url}", file=sys.stderr, flush=True)
+        else:
+            print(f"{linha}{f' ({detalhe})' if detalhe else ''}", flush=True)
+
+    contagem, inativas = coleta.coletar(config, args.banco, args.destino, args.municipio, args.atualizar, avisar)
+    partes = [
+        _contagem(contagem["nova"], "nova", "novas"),
+        f"{contagem['sem mudança']} sem mudança",
+        _contagem(contagem["já coletada"], "já coletada", "já coletadas"),
+        _contagem(contagem["pendente"], "pendente", "pendentes"),
+    ]
+    print(f"Coleta: {', '.join(partes)}; {_contagem(inativas, 'inativa ignorada', 'inativas ignoradas')}.")
+    return 1 if contagem["pendente"] else 0
+
+
+def _normalizar(args: argparse.Namespace) -> int:
+    def avisar(nome: str, situacao: str, detalhe: str) -> None:
+        if situacao in ("pendente", "erro"):
+            print(f"{nome}: {situacao}: {detalhe}", file=sys.stderr, flush=True)
+        elif situacao == "normalizado":
+            print(f"{nome}: {detalhe}", flush=True)
+
+    contagem, destino = normalizar.normalizar(args.banco, args.relatorios, args.refazer, avisar)
+    partes = [
+        _contagem(contagem["normalizado"], "normalizado", "normalizados"),
+        _contagem(contagem["já normalizado"], "já normalizado", "já normalizados"),
+        _contagem(contagem["pendente"], "pendente", "pendentes"),
+    ]
+    if contagem["erro"]:
+        partes.append(f"{contagem['erro']} com erro")
+    print(f"Normalização: {', '.join(partes)}. Cobertura em {destino.as_posix()}.")
+    return 1 if contagem["erro"] else 0
+
+
 def _analisador() -> argparse.ArgumentParser:
     raiz = argparse.ArgumentParser(prog="agents-iss", description="Pesquisa de alíquotas de ISS por agentes.")
     comandos = raiz.add_subparsers(required=True, metavar="comando")
@@ -171,6 +214,22 @@ def _analisador() -> argparse.ArgumentParser:
     consulta.add_argument("--intervalo", type=float, default=1.0, help="segundos entre consultas")
     consulta.set_defaults(rodar=_api)
 
+    coletar = comandos.add_parser("coletar", help="fotografa a legislação das fontes ativas, com data e hash")
+    coletar.add_argument("--config", type=Path, default=Path("config"))
+    coletar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    coletar.add_argument("--destino", type=Path, default=coleta.PASTA_PADRAO)
+    coletar.add_argument(
+        "--municipio", type=int, action="append", default=[], metavar="IBGE", help="só este; pode ser repetido"
+    )
+    coletar.add_argument("--atualizar", action="store_true", help="pede de novo o que já tem fotografia")
+    coletar.set_defaults(rodar=_coletar)
+
+    cortar = comandos.add_parser("normalizar", help="corta as fotografias em trechos e escreve a cobertura")
+    cortar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    cortar.add_argument("--relatorios", type=Path, default=Path("dados") / "relatorios")
+    cortar.add_argument("--refazer", action="store_true", help="refaz os trechos que já existem")
+    cortar.set_defaults(rodar=_normalizar)
+
     atualizar = comandos.add_parser("status", help="grava no SPEC.md a situação dos municípios e os indicadores")
     atualizar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     atualizar.add_argument("--spec", type=Path, default=Path("SPEC.md"))
@@ -186,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.rodar(args)
     except carga.ErroRegistro as e:
         print(f"Registro inválido:\n{e}", file=sys.stderr)
-    except (ibge.ErroIBGE, status.ErroStatus, ErroNfse) as e:
+    except (ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao) as e:
         print(f"Erro: {e}", file=sys.stderr)
     return 1
 

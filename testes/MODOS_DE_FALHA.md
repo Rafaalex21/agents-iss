@@ -23,6 +23,7 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | R15 | Mesma URL duas vezes no município | Aponta a linha da repetição |
 | R16 | Lista vazia | Para com arquivo, linha e campo |
 | R17 | Vários erros | Todos aparecem de uma vez |
+| R18 | Fonte desativada sem dizer por quê | Aponta a linha e o campo motivo |
 
 ## Conferência no IBGE (RF-02)
 
@@ -125,3 +126,80 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | A05 | O servidor recusa várias consultas seguidas e o comando insiste | Para depois de cinco falhas seguidas |
 | A06 | Códigos nacionais ainda não carregados | Falha ensinando o comando |
 | A07 | Senha ou chave aparece na saída ou nos arquivos gravados | Nunca aparece |
+
+## F2 · Coletor (RF-03, RF-04)
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| K01 | robots.txt proíbe a URL | Não é pedida; a pendência diz robots |
+| K02 | robots.txt responde erro do servidor ou não responde | Nada é pedido ao domínio |
+| K03 | robots.txt ausente, recusado (4xx) ou uma página no lugar | A coleta segue (RFC 9309) |
+| K04 | Dois pedidos ao mesmo domínio sem o intervalo, contando robots e redirecionamentos | O intervalo vale para todos |
+| K05 | Crawl-delay do robots maior que o configurado é ignorado | Vale o maior |
+| K06 | Redirecionamento leva a caminho proibido | Não é pedido |
+| K07 | Redirecionamento em laço | Para e registra a pendência |
+| K08 | Recoletar sem mudança cria documento novo | Não cria |
+| K09 | Fonte já fotografada é pedida de novo | Só com --atualizar |
+| K10 | Conteúdo novo apaga a fotografia antiga | As duas ficam, cada uma com sua linha |
+| K11 | Fotografia apagada ou alterada no disco passa despercebida | Apagada é baixada de novo; alterada é acusada e não é sobrescrita |
+| K12 | Erro HTTP grava algo ou derruba as outras fontes | Nada gravado, pendência com o código, as outras seguem, saída com erro |
+| K13 | Download cortado vira fotografia | Nada gravado |
+| K14 | Página de erro com código 200 no lugar do PDF ou DOC | Recusa; DOC salvo pelo Word como página é aceito |
+| K15 | Servidor declara o tipo errado | O tipo vem do conteúdo |
+| K16 | Resposta vazia ou de tipo não suportado | Recusa |
+| K17 | Arquivo sem fim enche o disco | Interrompe no limite configurado |
+| K18 | Certificado inválido | Pendência; a verificação nunca é desligada |
+| K19 | Fonte inativa é pedida | Não é |
+| K20 | Pendência velha continua depois do sucesso, ou some ao recriar o banco | Sucesso limpa; recriar o banco preserva |
+| K21 | Pedido sem identificação | Todo pedido leva o agente do projeto |
+| K22 | config/coleta.yaml ausente, errado ou com intervalo zero | Falha apontando arquivo e campo, sem pedir nada |
+| K23 | Banco não existe | Falha sem criar |
+| K24 | Filtro por um município que não está no banco | Falha sem pedir nada |
+| K25 | Banco criado antes da F2 | Pede `banco criar`, que atualiza sem perder dados |
+| K26 | Servidor que não responde trava a coleta | Tempo limite e pendência |
+| K27 | O servidor fecha a conexão ociosa durante o intervalo e o pedido seguinte falha | Cada pedido abre a sua conexão |
+
+## F2 · Normalizador (RF-05, RF-06)
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| T01 | Uma forma de escrever o artigo não é reconhecida | Rótulo `art. N`; o que vem antes do primeiro é `preâmbulo` |
+| T02 | Parágrafos, incisos e alíneas se soltam do artigo | Ficam no trecho do artigo |
+| T03 | Item da lista de serviços sem rótulo próprio, ou número comum vira item | Um trecho `item N.NN` cada; depois dele o artigo continua |
+| T04 | Linha de tabela perde rótulo ou cabeçalho; tabela de diagramação esconde artigos | `tabela N, linha M` com o cabeçalho |
+| T05 | Referência a artigo ou citação entre aspas abre artigo novo | Não abre |
+| T06 | Texto riscado (revogado) vai para os trechos | Fica de fora |
+| T07 | Redação anterior entra como texto vigente | Fica de fora |
+| T08 | Acentos quebrados por causa da codificação | Texto correto |
+| T09 | Menu, script ou rodapé do site entram nos trechos | Só o conteúdo |
+| T10 | Formatação ou caractere invisível impede a evidência literal de conferir | Texto limpo |
+| T11 | Linha quebrada pelo PDF parte a frase, ou dois artigos ficam juntos | Frase unida e artigos separados |
+| T12 | Cabeçalho de página repetido entra no meio dos artigos | Removido; `(Revogado)` fica |
+| T13 | Artigo longo vira um trecho que não cabe no modelo | Partes de até 3.000 caracteres com o mesmo rótulo, sem perder texto |
+| T14 | PDF digitalizado segue para a extração | Pendência de OCR, sem trechos, no relatório (RF-06) |
+| T15 | Documento sem artigo, item nem tabela conta como coletado | Pendência |
+| T16 | Um documento que não abre derruba os outros | Pendência nele; os outros seguem |
+| T17 | Rodar de novo duplica trechos ou apaga os citados por achados | Não duplica; --refazer preserva os citados |
+| T18 | Fotografia alterada ou apagada é normalizada | Recusa, com pendência e saída com erro |
+| T19 | A posição no documento se perde | `ordem` segue o documento |
+| T20 | Trechos saem de uma fotografia antiga | Só a mais nova de cada fonte |
+| T21 | Documento é enviado a um serviço de OCR na nuvem | Nunca |
+| T22 | Banco não existe | Falha sem criar |
+| T23 | Artigo colado num título ou numa frase cortada do PDF, sem pontuação antes, fica dentro do anterior | Separado quando o texto dele começa com maiúscula; referência continua sem separar |
+| T24 | Nota entre traços com a redação antiga (modelo de Salvador) entra como texto vigente | Fica de fora; o texto entre duas notas permanece, e nota sem traço de fecho acaba no artigo seguinte ao vigente |
+| T25 | Fim de frase que o PDF marca como título vai para o trecho seguinte | Fica no trecho em que está |
+| T26 | Item da lista de serviços no meio da linha fica dentro do anterior | Separado depois de fim de frase |
+| T27 | Título de tabela ou texto solto depois dela recebe o rótulo do último artigo | `anexo` ou `após tabela N`; parágrafo, inciso e alínea seguem no artigo |
+| T28 | Inciso, parágrafo ou alínea que o PDF marca como título vai para o artigo seguinte | Fica no artigo em que está |
+| T29 | Subitem da lista de serviços com um só dígito depois do ponto fica dentro do item | Separado quando seguido de "Serviços" |
+| T30 | Documento que é só um anexo sai como `preâmbulo` | Primeira linha "ANEXO N" abre `anexo`; citar anexo na abertura não muda |
+| T31 | Lista de linhas curtas depois de um título é engolida pelo cabeçalho do trecho seguinte | No máximo 6 linhas de subtítulo; o resto vira trecho da seção |
+
+## F2 · Relatório de cobertura
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| V01 | Município pendente aparece sem o motivo | Todos os municípios, cada pendência com o motivo |
+| V02 | Município com uma fonte pendente aparece como coletado | Coletado só com trechos em todas as fontes ativas |
+| V03 | Fonte ainda não coletada some do relatório | Aparece como não coletada |
+| V04 | `status` e relatório discordam quando a fotografia nova não gera trechos | Os dois olham a fotografia mais nova |

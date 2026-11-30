@@ -1,0 +1,221 @@
+"""Corta os blocos em trechos rotulados por artigo, item da lista de serviços ou linha de tabela (RF-05)."""
+
+import re
+from collections import Counter
+
+from .blocos import Bloco, Linha, Tabela
+
+PREAMBULO = "preâmbulo"
+TAMANHO_MAXIMO = 3000
+ROTULOS_DE_LEI = ("art. ", "item ", "tabela ")
+
+_PALAVRA = r"(?:Art(?:igo)?|ART(?:IGO)?)"
+# atômico: sem ele, a busca "desiste" do º para escapar da negativa que reconhece referência
+_ARTIGO = re.compile(
+    rf"^(?>{_PALAVRA}\.?\s*(\d{{1,3}}(?:\.\d{{3}})+|\d+)(?:\s*(?:[ºª°]|o(?![A-Za-zÀ-ÿ])))?"
+    r"(?:-([A-Z])(?![A-Za-zÀ-ÿ0-9])|\s([A-Z])[-–](?!\s*\d))?)"
+    r"(?!\s*,)(?!\.?\s+(?:desta|deste|da|do|das|dos|e|ou|a|à|ao)\b)"
+)
+# artigo que começa no meio da linha, como nos PDFs
+_ARTIGO_NO_MEIO = re.compile(rf"\s*(?={_PALAVRA}\.?\s*\d)")
+_NUMERO = rf"{_PALAVRA}\.?\s*\d+(?:\.\d{{3}})*"
+# depois de fim de frase basta a pontuação que segue o número
+_APOS_PONTO = re.compile(rf"{_NUMERO}\s*(?:[ºª°.\-–—]|o\b)")
+# depois de uma palavra, só quando o texto do artigo começa com maiúscula
+_ABERTURA = re.compile(rf"{_NUMERO}\s*(?:[ºª°]|o\b)?(?:-[A-Z]\b)?\s*[.\-–—]?\s*[A-ZÀ-Ý]")
+_ULTIMA_PALAVRA = re.compile(r"[^\W\d_]+$")
+_ANTES_DE_REFERENCIA = frozenset(
+    "o a os as do da dos das no na nos nas ao aos à às pelo pela pelos pelas de em e ou com por para que como "
+    "ver vide cf conforme neste nesta nesse nessa deste desta desse dessa este esta esse essa aquele aquela "
+    "novo nova referido referida citado citada mesmo mesma seu sua um uma".split()
+)
+# item que começa no meio da linha, depois de fim de frase
+_ITEM_NO_MEIO = re.compile(
+    r"(?<=[.;)])\s+(?=\d{1,2}\.\d{2}\s*[-–—]\s*[A-ZÀ-Ý(]|\d{1,2}\s*[-–—]\s*(?i:serviços)\b)"
+)
+# marcador de lista que sobra na extração de alguns PDFs
+_MARCADOR = re.compile(r"^o\s+(?=(?:Art|ART)\.?\s*\d|ANEXO\b|TABELA\b)")
+_ITEM = re.compile(
+    r"^(\d{1,2}\.\d{2}(?:\.\d{1,3})?)(?!\d|,\d|\.\d|%)\s*[-–—.):]?\s*(?=[A-Za-zÀ-ÿ]|\((?i:vetado|revogado))"
+)
+_ITEM_INTEIRO = re.compile(r"^(\d{1,2})\s*[-–—.]\s*(?=(?i:serviços?)\b)")
+# subitem de um dígito só vale antes de "Serviços": "2.5 vezes" não é item
+_SUBITEM_CURTO = re.compile(r"^(\d{1,2}\.\d)(?!\d)\s*[-–—.]?\s*(?=(?i:serviços?)\b)")
+# documento que é, ele mesmo, um anexo
+_ABRE_ANEXO = re.compile(r"^ANEXO\s+(?:[IVXLC]+|\d+|ÚNICO)\b")
+_DISPOSITIVO = re.compile(r"^(?:§|Par[áa]grafo\b|[IVXLC]+\s*[-–—])")
+_ALINEA = re.compile(r"^[a-z]\)")
+_DIVISAO = re.compile(
+    r"^(?:LIVRO|T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O|ANEXO|TABELA|"
+    r"Livro|T[íi]tulo|Cap[íi]tulo|Se[çc][ãa]o|Subse[çc][ãa]o|Anexo)\b"
+)
+_NUMERO_DE_PAGINA = re.compile(r"^(?:p[áa]gina\s*)?\d+\s*(?:/|de)\s*\d+$", re.I)
+_NAO_E_CABECALHO = re.compile(r"%|R\$|UPF|(?i:revogad|vetad)")
+REPETICOES = 8
+SUBTITULOS = 6  # linhas curtas que ainda contam como parte de um título
+
+
+def _artigo(texto: str) -> str | None:
+    achado = _ARTIGO.match(texto)
+    if not achado:
+        return None
+    numero, letra = achado[1].replace(".", ""), achado[2] or achado[3]
+    return f"art. {numero}-{letra}" if letra else f"art. {numero}"
+
+
+def _item(texto: str) -> str | None:
+    achado = _ITEM.match(texto) or _ITEM_INTEIRO.match(texto) or _SUBITEM_CURTO.match(texto)
+    return f"item {achado[1]}" if achado else None
+
+
+def _titulo(linha: Linha) -> bool:
+    if linha.texto[0].islower():
+        return False  # é o fim de uma frase que o PDF marcou como título
+    if _DISPOSITIVO.match(linha.texto) or _ALINEA.match(linha.texto):
+        return False  # inciso, parágrafo ou alínea nunca é título
+    return linha.titulo or bool(_DIVISAO.match(linha.texto) and len(linha.texto) <= 80 and linha.texto[-1] != ".")
+
+
+def _sem_repeticoes(blocos: list[Bloco]) -> list[Bloco]:
+    """Tira números de página e o cabeçalho que se repete em todas as páginas."""
+    vezes = Counter(b.texto for b in blocos if isinstance(b, Linha))
+
+    def cabecalho(texto: str) -> bool:
+        if vezes[texto] < REPETICOES or not 8 <= len(texto) <= 150 or _NAO_E_CABECALHO.search(texto):
+            return False
+        estrutural = (_artigo, _item, _DISPOSITIVO.match, _ALINEA.match, _DIVISAO.match)
+        return not any(reconhece(texto) for reconhece in estrutural)
+
+    return [
+        b
+        for b in blocos
+        if isinstance(b, Tabela) or not (_NUMERO_DE_PAGINA.match(b.texto) or cabecalho(b.texto))
+    ]
+
+
+def _comeca_artigo(antes: str, depois: str) -> bool:
+    if antes.count("“") > antes.count("”") or not _artigo(depois):
+        return False  # citação aberta ou simples referência
+    if not antes:
+        return False
+    if antes[-1] in ".;:)”" or antes[-1].isdigit():
+        return bool(_APOS_PONTO.match(depois))
+    palavra = _ULTIMA_PALAVRA.search(antes)
+    return bool(palavra and palavra[0].lower() not in _ANTES_DE_REFERENCIA and _ABERTURA.match(depois))
+
+
+def _partir(linha: Linha) -> list[Linha]:
+    """Separa os artigos e itens que começam no meio da linha."""
+    texto, partes, inicio = _MARCADOR.sub("", linha.texto), [], 0
+    cortes = [
+        a for a in _ARTIGO_NO_MEIO.finditer(texto) if _comeca_artigo(texto[: a.start()], texto[a.end() :])
+    ]
+    cortes += [
+        a for a in _ITEM_NO_MEIO.finditer(texto) if texto[: a.start()].count("“") <= texto[: a.start()].count("”")
+    ]
+    for achado in sorted(cortes, key=lambda a: a.start()):
+        partes.append(texto[inicio : achado.start()].strip())
+        inicio = achado.end()
+    partes.append(texto[inicio:])
+    return [Linha(p, linha.titulo and n == 0, linha.italico) for n, p in enumerate(partes) if p]
+
+
+def _dividir(texto: str) -> list[str]:
+    """Partes de até TAMANHO_MAXIMO, cortando de preferência entre linhas, depois entre frases."""
+    pedacos: list[tuple[str, str]] = []  # (texto, separador que vem antes)
+    for linha in texto.split("\n"):
+        separador = "\n"
+        while len(linha) > TAMANHO_MAXIMO:
+            corte = max(linha.rfind(". ", 0, TAMANHO_MAXIMO), linha.rfind("; ", 0, TAMANHO_MAXIMO)) + 1
+            if corte <= 0:
+                corte = linha.rfind(" ", 0, TAMANHO_MAXIMO + 1)
+            if corte <= 0:
+                corte = TAMANHO_MAXIMO
+            pedacos.append((linha[:corte].rstrip(), separador))
+            linha, separador = linha[corte:].lstrip(), " "
+        pedacos.append((linha, separador))
+    partes: list[str] = []
+    for pedaco, separador in pedacos:
+        if partes and len(partes[-1]) + 1 + len(pedaco) <= TAMANHO_MAXIMO:
+            partes[-1] += separador + pedaco
+        else:
+            partes.append(pedaco)
+    return partes
+
+
+class _Montagem:
+    def __init__(self):
+        self.trechos: list[list] = []  # [rótulo, linhas]
+        self.secao = PREAMBULO  # o artigo (ou anexo) a que pertence o texto sem rótulo próprio
+        self.aberto: list | None = None
+        self.titulos: list[str] = []
+        self.subtitulos = 0
+        self.ultima_tabela = 0  # a tabela depois da qual ainda não veio artigo
+
+    def abrir(self, rotulo: str, *linhas: str) -> None:
+        self.aberto = [rotulo, [*self.titulos, *linhas]]
+        self.titulos = []
+        self.trechos.append(self.aberto)
+
+    def linha(self, linha: Linha) -> None:
+        texto = linha.texto
+        artigo, item = _artigo(texto), _item(texto)
+        if not self.trechos and _ABRE_ANEXO.match(texto):
+            self.secao = "anexo"
+            self.abrir(self.secao, texto)
+            return
+        if artigo:
+            self.secao, self.ultima_tabela = artigo, 0
+            self.abrir(artigo, texto)
+        elif item:
+            self.abrir(item, texto)
+        elif self.secao != PREAMBULO and _titulo(linha):
+            if texto.startswith(("ANEXO", "Anexo", "TABELA")):
+                self.secao = "anexo"
+            self.titulos.append(texto)
+            self.aberto, self.subtitulos = None, 0
+        elif (
+            self.titulos
+            and self.subtitulos < SUBTITULOS
+            and (texto.isupper() or (len(texto) <= 80 and texto[-1] not in ".;:"))
+        ):
+            self.titulos.append(texto)  # subtítulo
+            self.subtitulos += 1
+        elif self.aberto is None or self.titulos:
+            solto = self.ultima_tabela and not self.titulos and self.secao.startswith("art. ")
+            if solto and not (_DISPOSITIVO.match(texto) or _ALINEA.match(texto)):
+                self.abrir(f"após tabela {self.ultima_tabela}", texto)
+            else:
+                self.abrir(self.secao, texto)
+        elif _DISPOSITIVO.match(texto) and self.aberto[0].startswith(("item ", "após tabela")):
+            self.abrir(self.secao, texto)
+        else:
+            self.aberto[1].append(texto)
+
+    def tabela(self, numero: int, tabela: Tabela) -> None:
+        linhas = [" | ".join(celulas).rstrip(" |") for celulas in tabela.linhas]
+        cabecalho = None
+        if not any(c.isdigit() for c in linhas[0]):
+            cabecalho, linhas = linhas[0], linhas[1:]
+        for n, texto in enumerate(linhas, 1):
+            self.abrir(f"tabela {numero}, linha {n}", *([cabecalho] if cabecalho else []), texto)
+        self.aberto, self.ultima_tabela = None, numero
+
+    def terminar(self) -> list[tuple[str, str]]:
+        if self.titulos:
+            self.abrir(self.secao)
+        return [(rotulo, parte) for rotulo, linhas in self.trechos for parte in _dividir("\n".join(linhas))]
+
+
+def segmentar(blocos: list[Bloco]) -> list[tuple[str, str]]:
+    """(rótulo, texto) na ordem do documento."""
+    montagem = _Montagem()
+    tabelas = 0
+    for bloco in _sem_repeticoes(blocos):
+        if isinstance(bloco, Tabela):
+            tabelas += 1
+            montagem.tabela(tabelas, bloco)
+            continue
+        for linha in _partir(bloco):
+            montagem.linha(linha)
+    return montagem.terminar()

@@ -4,7 +4,7 @@ Agentic research of Brazilian municipal service tax (ISS) rates. A local model e
 
 The architecture and roadmap live in [SPEC.md](SPEC.md) (in Portuguese). `painel.html` is a dashboard that reads that file.
 
-**Status:** phases F0 (foundation) and F1 (national database) are done; collecting municipal law (F2) is next. The full installation guide is a deliverable of phase F7.
+**Status:** phases F0 (foundation) and F1 (national database) are done. In F2 (law collection), 17 of the 30 municipalities are collected and split into labelled passages; the other 13 have a recorded reason (see section 10 of the spec). The full installation guide is a deliverable of phase F7.
 
 The output supports human review only. The legal source remains each municipality's law.
 
@@ -50,6 +50,18 @@ Check the extract layout and load the rates of the registry's municipalities and
 `agents-iss nfse perfilar` writes only the profile report (columns, types, rows per state) to `dados/relatorios/`. The file addresses are in `config/nfse.yaml`; update them when the portal publishes a new version.
 
 `agents-iss nfse api` is an optional adapter for the municipal parameters API. It does nothing unless an ICP-Brasil certificate in PEM format is set through `AGENTS_ISS_NFSE_CERTIFICADO` (plus `AGENTS_ISS_NFSE_CHAVE` and `AGENTS_ISS_NFSE_SENHA` when needed). It has never been run against the real API and only stores the raw responses.
+
+Download each municipality's law as dated snapshots (SHA-256) under `dados/fotografias/`. The collector respects `robots.txt` and waits between requests to the same host (`config/coleta.yaml`); a full run takes several minutes:
+
+```powershell
+.venv\Scripts\agents-iss coletar
+```
+
+Split the snapshots into passages labelled by article, service list item or table row. Documents without a text layer are reported as pending OCR in `dados/relatorios/cobertura.md`:
+
+```powershell
+.venv\Scripts\agents-iss normalizar
+```
 
 Rewrite municipality status and indicators in `SPEC.md` from the database:
 

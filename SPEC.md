@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.5.0
+versao: 0.6.0
 status: Rascunho
 atualizado: 2026-11-30
 ---
@@ -59,7 +59,7 @@ O resultado é apoio à conferência. A fonte normativa continua sendo a lei mun
 | FD-1 | Extrato de alíquotas do Portal da NFS-e | Alíquotas de ISSQN cadastradas pelos municípios no Sistema Nacional | Público, arquivo ZIP | CSV por UF e um TXT com tudo; publicado em 03/09/2026. A página diz cobrir os 5.571 municípios, mas o arquivo traz 5.341 e nenhuma linha do Distrito Federal. Leiaute na seção 6 |
 | FD-2 | API de Parâmetros Municipais (ADN NFS-e) | Convênio, alíquotas, regimes especiais, retenções e benefícios por município | Certificado ICP-Brasil (mTLS) | Opcional. Mais atual que o extrato, porém fora da restrição de custo zero |
 | FD-3 | Legislação no site da prefeitura ou da câmara | Código tributário municipal, leis do ISS, tabelas de alíquotas em HTML ou PDF | Público, web scraping | Fonte primária da extração. URLs semente curadas por município |
-| FD-4 | Querido Diário (Open Knowledge Brasil) | Diários oficiais municipais com busca por palavra-chave e território | Público, API | Serve para achar alterações recentes de alíquota e, na fase F6, leis de municípios fora dos 30 para os exemplos de treino. A cobertura varia por município e precisa ser conferida |
+| FD-4 | Querido Diário (Open Knowledge Brasil) | Diários oficiais municipais com busca por palavra-chave e território | Público, API | Serve para achar alterações recentes de alíquota e, na fase F6, leis de municípios fora dos 30 para os exemplos de treino. A cobertura varia por município. Em 30/11/2026, 26 dos 30 tinham coletor no repositório do projeto; os períodos disponíveis não foram conferidos, porque a API respondeu erro 503. O robots.txt da API declara `ai-train=no` (ver seção 14) |
 | FD-5 | IBGE, API de localidades | Código de 7 dígitos e nome oficial de cada município | Público, API | Valida o registro de municípios |
 | FD-6 | Lista de serviços da LC 116/2003 e código de tributação nacional | Subitens da lista e o código nacional de 6 dígitos (por exemplo, 18.01.01) | Público | Chave de junção dos serviços entre a lei e a base nacional. Lida do Anexo B da documentação da NFS-e, versão 1.01 de 22/01/2026 |
 
@@ -73,8 +73,8 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 | ID | Componente | Trilha | Etapa | Recebe de | Entrega | Responsabilidade | Tecnologia |
 |----|------------|--------|-------|-----------|---------|------------------|------------|
 | C1 | Registro | Legislação municipal | 1 | | pares e URLs semente | Guardar em YAML o que será pesquisado. Ampliar o projeto é acrescentar linhas aqui | YAML, Pydantic |
-| C2 | Coletor | Legislação municipal | 2 | C1 | fotografias datadas | Baixar com cache, respeitar robots.txt e limite por domínio, gravar cada documento com data e hash | httpx, Playwright só quando a página exigir |
-| C3 | Normalizador | Legislação municipal | 3 | C2 | trechos com origem | Converter HTML e PDF em texto, separar por artigo, item e linha de tabela, manter a posição no documento | selectolax, PyMuPDF |
+| C2 | Coletor | Legislação municipal | 2 | C1 | fotografias datadas | Baixar com cache, respeitar robots.txt e limite por domínio, gravar cada documento com data e hash | httpx, protego, truststore |
+| C3 | Normalizador | Legislação municipal | 3 | C2 | trechos com origem | Converter HTML, PDF e Word em texto, separar por artigo, item e linha de tabela, manter a ordem no documento | selectolax, anydoc |
 | C4 | Índice de busca | Legislação municipal | 4 | C3 | trechos candidatos | Busca híbrida, lexical e vetorial, com reranker. Reaproveita o projeto de Graph RAG | BM25, embeddings locais, reranker |
 | C5 | Agente extrator | Legislação municipal | 5 | C4 | achado com evidência | Para cada par, buscar trechos, extrair a alíquota em JSON restrito por esquema e conferir que a evidência citada existe no documento | Harness próprio, llama.cpp |
 | C6 | Ingestão NFS-e | Base nacional NFS-e | 5 | | alíquota cadastrada | Baixar o extrato público, perfilar o leiaute, carregar por município e código de serviço. Adaptador opcional para a API com certificado | Python, SQLite |
@@ -101,8 +101,8 @@ Banco único em SQLite, arquivo `dados/agents_iss.db`.
 | municipio | codigo_ibge, nome, uf, grupo, situacao | codigo_ibge |
 | servico | subitem_lc116, descricao | subitem_lc116 |
 | codigo_nacional | codigo, subitem_lc116, descricao | codigo |
-| fonte | id, codigo_ibge, tipo, url, ativa | id |
-| documento | id, fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local | id |
+| fonte | id, codigo_ibge, tipo, url, ativa, pendencia | id |
+| documento | id, fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local, pendencia | id |
 | trecho | id, documento_id, ordem, rotulo, texto | id |
 | achado | id, codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, execucao_id | id |
 | nfse_aliquota | codigo_ibge, codigo_nacional, aliquota, vigencia_inicio, vigencia_fim, extraido_em, origem | codigo_ibge, codigo_nacional, vigencia_inicio |
@@ -119,7 +119,9 @@ A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `pra
 - Um par só conta como carregado quando todos os códigos nacionais do subitem têm linha em `nfse_aliquota`.
 - Em `conciliacao`, `prioridade` vazia significa que o par não entrou na fila da tela.
 - Em `validacao`, vale a última linha do par. Confirmar, corrigir e rejeitar decidem o par; adiar não. O indicador de pares validados conta só confirmar e corrigir.
-- A situação do município é cumulativa. Coletado exige trecho em todas as fontes ativas.
+- A situação do município é cumulativa. Coletado exige trecho no documento mais recente de todas as fontes ativas.
+- `fonte.pendencia` guarda por que a fonte está inativa (o motivo escrito no Registro) ou a falha da última coleta. `documento.pendencia` guarda por que o documento não virou trechos, como a falta de camada de texto.
+- `trecho.rotulo` vale `art. N` (com letra, `art. N-A`), `item N`, `tabela N, linha M`, `preâmbulo`, `anexo` ou `após tabela N`, o texto solto depois de uma tabela. Texto com mais de 3.000 caracteres é dividido em trechos de mesmo rótulo.
 - Uma evidência só conta como válida se aparecer literalmente no trecho citado.
 - Uma execução só entra nos indicadores da matriz e do eixo de treino quando tem achado para todos os pares.
 
@@ -176,10 +178,10 @@ Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâ
 |----|------|------------|-----------|--------------------|----------|
 | RF-01 | Funcional | Essencial | O Registro define municípios, serviços e fontes em arquivos YAML validados na carga | Arquivo inválido interrompe a execução com mensagem que aponta linha e campo | Entregue |
 | RF-02 | Funcional | Essencial | Os códigos de município do Registro são conferidos contra a API de localidades do IBGE | Código inexistente ou nome divergente falha a validação | Entregue |
-| RF-03 | Funcional | Essencial | O Coletor grava cada documento como fotografia imutável com URL, data e SHA-256 | Recoletar a mesma URL sem mudança de conteúdo não cria documento novo | Proposto |
-| RF-04 | Funcional | Essencial | O Coletor respeita robots.txt e um intervalo mínimo por domínio, configurável | Teste com servidor local comprova bloqueio por robots e o intervalo entre requisições | Proposto |
-| RF-05 | Funcional | Essencial | O Normalizador converte HTML e PDF com texto em trechos rotulados por artigo, item ou linha de tabela | Em amostra de 20 documentos, 95% dos trechos mantêm o rótulo correto | Proposto |
-| RF-06 | Funcional | Importante | PDF sem camada de texto é marcado como pendente de OCR e não segue para a extração | O documento aparece no relatório de cobertura com o motivo | Proposto |
+| RF-03 | Funcional | Essencial | O Coletor grava cada documento como fotografia imutável com URL, data e SHA-256 | Recoletar a mesma URL sem mudança de conteúdo não cria documento novo | Entregue |
+| RF-04 | Funcional | Essencial | O Coletor respeita robots.txt e um intervalo mínimo por domínio, configurável | Teste com servidor local comprova bloqueio por robots e o intervalo entre requisições | Entregue |
+| RF-05 | Funcional | Essencial | O Normalizador converte HTML e PDF com texto em trechos rotulados por artigo, item ou linha de tabela | Em amostra de 20 documentos, 95% dos trechos mantêm o rótulo correto | Entregue |
+| RF-06 | Funcional | Importante | PDF sem camada de texto é marcado como pendente de OCR e não segue para a extração | O documento aparece no relatório de cobertura com o motivo | Entregue |
 | RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Proposto |
 | RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Proposto |
 | RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Proposto |
@@ -252,36 +254,36 @@ As 26 capitais, o Distrito Federal e três polos de serviços paulistas fora da 
 <!-- painel:municipios -->
 | IBGE | Município | UF | Grupo | Situação | Observação |
 |------|-----------|----|-------|----------|------------|
-| 1200401 | Rio Branco | AC | Capital | A mapear | No extrato de 03/09/2026, sem alíquota vigente no código 10.05.01 |
-| 2704302 | Maceió | AL | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 1600303 | Macapá | AP | Capital | A mapear | |
-| 1302603 | Manaus | AM | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
-| 2927408 | Salvador | BA | Capital | A mapear | |
-| 2304400 | Fortaleza | CE | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 5300108 | Brasília | DF | Distrito Federal | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. O Distrito Federal não tem arquivo no extrato |
-| 3205309 | Vitória | ES | Capital | A mapear | |
-| 5208707 | Goiânia | GO | Capital | A mapear | |
-| 2111300 | São Luís | MA | Capital | A mapear | |
-| 5103403 | Cuiabá | MT | Capital | A mapear | |
-| 5002704 | Campo Grande | MS | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 3106200 | Belo Horizonte | MG | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 1501402 | Belém | PA | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 2507507 | João Pessoa | PB | Capital | A mapear | No extrato de 03/09/2026, os 31 códigos pesquisados só têm períodos encerrados |
-| 4106902 | Curitiba | PR | Capital | A mapear | |
-| 2611606 | Recife | PE | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
-| 2211001 | Teresina | PI | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 3304557 | Rio de Janeiro | RJ | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 2408102 | Natal | RN | Capital | A mapear | |
-| 4314902 | Porto Alegre | RS | Capital | A mapear | No extrato de 03/09/2026, sem alíquota vigente nos códigos 10.05.01 e 14.01.01 |
-| 1100205 | Porto Velho | RO | Capital | A mapear | |
-| 1400100 | Boa Vista | RR | Capital | A mapear | |
-| 4205407 | Florianópolis | SC | Capital | A mapear | |
-| 3550308 | São Paulo | SP | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
-| 2800308 | Aracaju | SE | Capital | A mapear | |
-| 1721000 | Palmas | TO | Capital | A mapear | |
-| 3534401 | Osasco | SP | Polo de serviços | A mapear | |
-| 3505708 | Barueri | SP | Polo de serviços | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
-| 3509502 | Campinas | SP | Polo de serviços | A mapear | Fora do extrato de 03/09/2026: nenhuma linha |
+| 1200401 | Rio Branco | AC | Capital | Fontes mapeadas | No extrato de 03/09/2026, sem alíquota vigente no código 10.05.01. Pendência da F2: código tributário em PDF sem camada de texto (OCR) |
+| 2704302 | Maceió | AL | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: a fonte achada é um recorte de diário oficial embaralhado e incompleto |
+| 1600303 | Macapá | AP | Capital | Coletado | |
+| 1302603 | Manaus | AM | Capital | Fontes mapeadas | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026. Pendência da F2: código tributário com 9 páginas sem camada de texto (OCR) |
+| 2927408 | Salvador | BA | Capital | Coletado | |
+| 2304400 | Fortaleza | CE | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 5300108 | Brasília | DF | Distrito Federal | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. O Distrito Federal não tem arquivo no extrato. Pendência da F2: o certificado do SINJ-DF não passa na verificação e o robots.txt do outro portal não permite o PDF |
+| 3205309 | Vitória | ES | Capital | Coletado | |
+| 5208707 | Goiânia | GO | Capital | A mapear | Pendência da F2: a fonte achada é o código revogado; falta o texto da LC 344/2021 |
+| 2111300 | São Luís | MA | Capital | A mapear | Pendência da F2: a lei está em imagem no diário oficial (OCR) |
+| 5103403 | Cuiabá | MT | Capital | Coletado | |
+| 5002704 | Campo Grande | MS | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 3106200 | Belo Horizonte | MG | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 1501402 | Belém | PA | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: o servidor não respondeu na coleta |
+| 2507507 | João Pessoa | PB | Capital | Fontes mapeadas | No extrato de 03/09/2026, os 31 códigos pesquisados só têm períodos encerrados. Pendência da F2: PDF sem camada de texto (OCR) |
+| 4106902 | Curitiba | PR | Capital | Fontes mapeadas | Pendência da F2: uma página sem camada de texto (OCR) |
+| 2611606 | Recife | PE | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
+| 2211001 | Teresina | PI | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: a fonte passou a redirecionar para um portal sem o texto da lei |
+| 3304557 | Rio de Janeiro | RJ | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 2408102 | Natal | RN | Capital | Coletado | |
+| 4314902 | Porto Alegre | RS | Capital | Fontes mapeadas | No extrato de 03/09/2026, sem alíquota vigente nos códigos 10.05.01 e 14.01.01. Pendência da F2: o arquivo .doc do código tributário não pôde ser convertido |
+| 1100205 | Porto Velho | RO | Capital | Coletado | |
+| 1400100 | Boa Vista | RR | Capital | Fontes mapeadas | Pendência da F2: PDF sem camada de texto (OCR) |
+| 4205407 | Florianópolis | SC | Capital | Coletado | |
+| 3550308 | São Paulo | SP | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 2800308 | Aracaju | SE | Capital | Coletado | |
+| 1721000 | Palmas | TO | Capital | Coletado | |
+| 3534401 | Osasco | SP | Polo de serviços | A mapear | Pendência da F2: texto localizado só em portal com proteção antirrobô, que não é contornada |
+| 3505708 | Barueri | SP | Polo de serviços | Coletado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
+| 3509502 | Campinas | SP | Polo de serviços | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
 
 Cada município anda pelas situações abaixo, nesta ordem. A coluna Fase diz em que fase a situação é alcançada.
 
@@ -337,7 +339,7 @@ agents-iss/
   config/
     municipios.yaml        registro de municípios e URLs semente
     servicos.yaml          subitens pesquisados
-    coleta.yaml            intervalo por domínio, agente de usuário, limites
+    coleta.yaml            intervalo por domínio, tempo limite e tamanho máximo
     nfse.yaml              endereços do extrato, da lista de serviços e da API
     modelos.yaml           modelos GGUF e parâmetros de execução
     treino.yaml            municípios de treino, filtros e hiperparâmetros
@@ -357,6 +359,7 @@ agents-iss/
     exportacao/            C10
     treino/                C11
   notebooks/               cadernos de treino para Kaggle e Colab
+  scripts/                 utilitários de desenvolvimento, como a amostra dos rótulos
   dados/                   fora do versionamento: fotografias, banco, extratos, adaptadores
   testes/
 ```
@@ -384,6 +387,9 @@ agents-iss/
 | D-17 | Carregar só a alíquota vigente na data do extrato, ou a ausência; os períodos encerrados ficam no arquivo baixado | É o que a conciliação compara, e o histórico pode ser relido do extrato guardado | Tomada |
 | D-18 | O adaptador da API guarda as respostas como vieram, sem carregá-las em nfse_aliquota | O formato da resposta só aparece no Swagger, que exige certificado; nunca foi conferido contra a API real | Tomada |
 | D-19 | Como conciliar um par cujos códigos nacionais têm alíquotas diferentes (3 pares no extrato de 03/09/2026) ou só parte deles tem alíquota (2 pares) | A tabela conciliacao tem um só campo aliquota_nfse; decidir na fase F4 | Aberta |
+| D-20 | PDF e Word convertidos com anydoc, só na máquina local | Escolha do autor; o OCR hospedado da biblioteca enviaria o documento a terceiros e teria custo, por isso fica desligado | Tomada |
+| D-21 | Certificados conferidos pelo repositório do Windows (truststore) | Há sites municipais com cadeia incompleta; a verificação nunca é desligada | Tomada |
+| D-22 | Fonte que não é o texto vigente fica inativa no Registro, com o motivo | Evita contar como coletado um texto revogado, ilegível ou incompleto | Tomada |
 
 ## 14. Riscos
 
@@ -400,6 +406,9 @@ agents-iss/
 | Modelo burla a recompensa no GRPO | Cita trecho literal que não sustenta a alíquota | Recompensa exige a alíquota dentro da evidência (RF-23) |
 | Cota gratuita de nuvem muda ou some | O treino para no meio | Checkpoints (RNF-06) e GPU local como alternativa |
 | ISS em extinção: transição de 2029 a 2032 e fim em 2033 | O domínio tem prazo de validade | A arquitetura não depende do tributo; serve a outras pesquisas normativas por jurisdição |
+| O robots.txt da API do Querido Diário declara `ai-train=no` e bloqueia robôs de IA | As leis obtidas por lá podem não servir de exemplo de treino (T-24) | Decidir antes da F6: usar outra origem oficial ou pedir autorização à Open Knowledge Brasil |
+| Tachado de PDF reconhecido só em parte (visto em Aracaju e Natal) | Redação antiga convive com a vigente | Na F3, preferir a última versão de um artigo repetido; a pessoa confere a evidência |
+| PDF em duas colunas, tabela não reconhecida (Salvador) e item de tabela de taxas rotulado como item de serviço | Trecho com frase embaralhada ou rótulo enganoso | Evidência literal, decisão humana e medida no gabarito |
 
 ## 15. Fases
 
@@ -466,16 +475,16 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 **Tarefas**
 
-- [ ] **T-10** Mapear as URLs semente dos 30 municípios
-- [ ] **T-11** Implementar o Coletor com cache, robots.txt e limite por domínio
-- [ ] **T-12** Implementar o Normalizador para HTML e PDF com texto
-- [ ] **T-13** Conferir a cobertura do Querido Diário para os 30 municípios
+- [x] **T-10** Mapear as URLs semente dos 30 municípios
+- [x] **T-11** Implementar o Coletor com cache, robots.txt e limite por domínio
+- [x] **T-12** Implementar o Normalizador para HTML e PDF com texto
+- [ ] **T-13** Conferir a cobertura do Querido Diário para os 30 municípios (parcial: 26 têm coletor; períodos não conferidos, API fora do ar)
 
 **Critério de saída**
 
-- [ ] Os 30 municípios estão em Coletado ou têm pendência justificada
-- [ ] O teste de robots.txt e de intervalo por domínio passa
-- [ ] Em amostra de 20 documentos, 95% dos trechos têm o rótulo correto
+- [x] Os 30 municípios estão em Coletado ou têm pendência justificada
+- [x] O teste de robots.txt e de intervalo por domínio passa
+- [x] Em amostra de 20 documentos, 95% dos trechos têm o rótulo correto (198 de 200, conferidos pelo agente de desenvolvimento, sem revisão humana)
 
 ### F3 · Extração
 
@@ -602,7 +611,7 @@ O painel acompanha o processo por três leituras deste arquivo: as caixas marcad
 | Indicador | Valor | Meta | Fase |
 |-----------|-------|------|------|
 | Pares com alíquota nacional carregada ou ausência registrada | 600 | 600 | F1 |
-| Municípios com legislação coletada | 0 | 30 | F2 |
+| Municípios com legislação coletada | 17 | 30 | F2 |
 | Pares com achado e evidência válida | 0 | 600 | F3 |
 | Pares com situação na conciliação | 0 | 600 | F4 |
 | Pares validados na tela | 0 | 300 | F4 |

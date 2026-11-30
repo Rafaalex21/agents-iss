@@ -15,11 +15,12 @@ ETAPAS = ("A mapear", "Fontes mapeadas", "Coletado", "Extraído", "Conciliado", 
 # Uma consulta por etapa, na ordem da esteira: os municípios que cumprem a condição dela.
 _CONDICOES = (
     "SELECT codigo_ibge FROM fonte WHERE ativa = 1",
-    # coletado: nenhuma fonte ativa sem trecho
+    # coletado: nenhuma fonte ativa cuja fotografia mais nova esteja sem trecho
     """SELECT codigo_ibge FROM fonte WHERE ativa = 1
        EXCEPT
        SELECT f.codigo_ibge FROM fonte f WHERE f.ativa = 1 AND NOT EXISTS (
-         SELECT 1 FROM documento d JOIN trecho t ON t.documento_id = d.id WHERE d.fonte_id = f.id)""",
+         SELECT 1 FROM trecho t
+         WHERE t.documento_id = (SELECT MAX(d.id) FROM documento d WHERE d.fonte_id = f.id))""",
     """SELECT codigo_ibge FROM achado GROUP BY codigo_ibge
        HAVING COUNT(DISTINCT subitem_lc116) = (SELECT COUNT(*) FROM servico)""",
     """SELECT codigo_ibge FROM conciliacao GROUP BY codigo_ibge

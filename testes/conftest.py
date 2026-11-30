@@ -37,12 +37,19 @@ def spec_zerado(texto: str) -> str:
     return re.sub(r"(?m)^(\| (?:Pares|Municípios|Execuções|Exemplos) [^|\n]*\|) [\d.]+ \|", r"\1 0 |", texto)
 
 
+def sem_fontes(texto: str) -> str:
+    """O Registro sem as URLs reais, para o teste não depender delas."""
+    return re.sub(r"(?m)^    fontes:(?: \[\])?\n(?:      .*\n)*", "    fontes: []\n", texto)
+
+
 class Projeto:
     """Cópia descartável do SPEC, do painel e do Registro."""
 
     def __init__(self, pasta: Path):
         self.pasta = pasta
         shutil.copytree(RAIZ / "config", pasta / "config")
+        registro = (RAIZ / "config" / "municipios.yaml").read_text(encoding="utf-8")
+        self.gravar("municipios.yaml", sem_fontes(registro))
         shutil.copy(RAIZ / "painel.html", pasta / "painel.html")
         texto = (RAIZ / "SPEC.md").read_text(encoding="utf-8")
         (pasta / "SPEC.md").write_text(spec_zerado(texto), encoding="utf-8", newline="\n")
@@ -92,6 +99,24 @@ def com_banco(projeto: Projeto) -> Projeto:
     r = projeto.rodar("banco", "criar")
     assert r.returncode == 0, r.stderr
     return projeto
+
+
+# ---------- certificados descartáveis ----------
+
+
+def certificado(pasta, nome: str, *extra: str, senha: str | None = None):
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl não encontrado")
+    cert, chave = pasta / f"{nome}.crt", pasta / f"{nome}.key"
+    protecao = ["-passout", f"pass:{senha}"] if senha else ["-nodes"]
+    subprocess.run(
+        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-days", "1", "-subj", f"/CN={nome}",
+         "-keyout", str(chave), "-out", str(cert), *protecao, *extra],
+        check=True,
+        capture_output=True,
+    )  # fmt: skip
+    return cert, chave
 
 
 # ---------- IBGE falso ----------

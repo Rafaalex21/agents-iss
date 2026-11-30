@@ -1,2 +1,5 @@
-# Intervalo por domínio, agente de usuário e limites do Coletor (C2).
-# Preenchido na fase F2, tarefa T-11.
+# Coleta educada (C2), usada pelo comando `agents-iss coletar`.
+# Além do intervalo, o Coletor respeita o robots.txt de cada site e o Crawl-delay, quando maior.
+intervalo_segundos: 5      # espera mínima entre dois pedidos ao mesmo domínio
+tempo_limite_segundos: 60  # sem resposta nesse tempo, a fonte fica pendente
+tamanho_maximo_mb: 50      # arquivo maior que isso não é gravado

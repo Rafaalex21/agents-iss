@@ -1,153 +1,241 @@
 # Registro de municípios e URLs semente (C1). Ampliar o projeto é acrescentar itens aqui.
-# Cada fonte: tipo, url e ativa (opcional, padrão true). As URLs semente entram na fase F2 (T-10).
+# Cada fonte: tipo (codigo_tributario, lei_iss, regulamento_iss ou tabela_aliquotas), url e ativa
+# (opcional, padrão true). Fonte inativa precisa de motivo: é a pendência justificada do município.
+# URLs semente mapeadas em 30/11/2026 (T-10). Só fontes oficiais (D-08).
 municipios:
   - codigo_ibge: 1200401
     nome: Rio Branco
     uf: AC
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://sapl.riobranco.ac.leg.br/media/sapl/public/normajuridica/2003/1175/lei_1508-otimizado_1.pdf"
   - codigo_ibge: 2704302
     nome: Maceió
     uf: AL
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://www.maceio.al.leg.br/documentos/docs/doc.php?filepath=leis&id=6393"
+        ativa: false
+        motivo: "o arquivo é um recorte de diário oficial com as colunas embaralhadas e a lei incompleta; falta apontar o texto vigente (conferido em 30/11/2026)"
   - codigo_ibge: 1600303
     nome: Macapá
     uf: AP
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://macapa.ap.gov.br/portal/wp-content/uploads/2023/03/LEI_COMPLEMENTAR_N_144_2021_PMM_com_alteracoes.pdf"
   - codigo_ibge: 1302603
     nome: Manaus
     uf: AM
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: lei_iss
+        url: "https://sistemas.sefaz.am.gov.br/cca/legislacao/Lei_714_03.pdf"
+      - tipo: codigo_tributario
+        url: "https://sapl.cmm.am.gov.br/media/sapl/public/normajuridica/1983/1215/lei_n_1697_de_20_dez_1983_cod_trib_atualizado.pdf"
   - codigo_ibge: 2927408
     nome: Salvador
     uf: BA
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://www2.sefaz.salvador.ba.gov.br/storage/9497/CTRMS---CONSOLIDADO---ate-PL-9.877-2025.pdf"
+      - tipo: tabela_aliquotas
+        url: "https://www2.sefaz.salvador.ba.gov.br/storage/9732/3.-Anexo-III--Tabela-Receita-II---ISS---Alt-Lei-9.534-9.562-e-9.601-24,-9.767-23-E-9.823.2024.pdf"
   - codigo_ibge: 2304400
     nome: Fortaleza
     uf: CE
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://sapl.fortaleza.ce.leg.br/ta/1029/text"
   - codigo_ibge: 5300108
     nome: Brasília
     uf: DF
     grupo: Distrito Federal
-    fontes: []
+    fontes:
+      - tipo: regulamento_iss
+        url: "https://www.sinj.df.gov.br/sinj/Norma/46110/Decreto_25508_19_01_2005.html"
+        ativa: false
+        motivo: "o certificado do SINJ-DF não passa na verificação; o portal da Receita do DF exige JavaScript e o robots.txt do egov.df.gov.br não permite o PDF (conferido em 30/11/2026)"
   - codigo_ibge: 3205309
     nome: Vitória
     uf: ES
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: lei_iss
+        url: "https://camarasempapel.cmv.es.gov.br/Arquivo/Documents/legislacao/html/L60752003.html"
   - codigo_ibge: 5208707
     nome: Goiânia
     uf: GO
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://www.goiania.go.gov.br/download/financas/novoctm.pdf"
+        ativa: false
+        motivo: "o arquivo é o código antigo (Lei 5.040/1975), revogado pela Lei Complementar 344/2021; falta apontar o texto vigente (conferido em 30/11/2026)"
   - codigo_ibge: 2111300
     nome: São Luís
     uf: MA
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://www.semfaz.saoluis.ma.gov.br/arquivos/1560868523.pdf"
+        ativa: false
+        motivo: "o diário oficial tem camada de texto só nos cabeçalhos, e a lei está em imagem (precisaria de OCR); falta apontar um texto consolidado (conferido em 30/11/2026)"
   - codigo_ibge: 5103403
     nome: Cuiabá
     uf: MT
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://legislativo.camaracuiaba.mt.gov.br/Arquivo/Documents/legislacao/html/c431997.HTML"
   - codigo_ibge: 5002704
     nome: Campo Grande
     uf: MS
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://prefcg-repositorio.campogrande.ms.gov.br/wp-cdn/uploads/sites/29/2017/02/20131003110018.pdf"
+      - tipo: tabela_aliquotas
+        url: "https://cdn.campogrande.ms.gov.br/portal/prod/uploads/sites/29/2024/07/Lista-de-Servicos.pdf"
   - codigo_ibge: 3106200
     nome: Belo Horizonte
     uf: MG
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: lei_iss
+        url: "https://fazenda.pbh.gov.br/internet/legislacao/findkey.asp?key=L8725"
   - codigo_ibge: 1501402
     nome: Belém
     uf: PA
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: lei_iss
+        url: "http://www.belem.pa.gov.br/semaj/app/Sistema/view_lei.php?lei=8293&ano=2003&tipo=1"
+        ativa: false
+        motivo: "o servidor não respondeu (tempo esgotado e depois erro 500) em 30/11/2026"
   - codigo_ibge: 2507507
     nome: João Pessoa
     uf: PB
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://sapl.joaopessoa.pb.leg.br/media/sapl/public/normajuridica/2008/14201/14201_texto_integral.pdf"
   - codigo_ibge: 4106902
     nome: Curitiba
     uf: PR
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://mid.curitiba.pr.gov.br/2023/00373531.pdf"
   - codigo_ibge: 2611606
     nome: Recife
     uf: PE
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://recifeemdia.recife.pe.gov.br/sites/default/files/CTM_COMPILADO.pdf"
   - codigo_ibge: 2211001
     nome: Teresina
     uf: PI
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://semf.pmt.pi.gov.br/legislacao-tributaria/"
+        ativa: false
+        motivo: "a página da SEMF passou a redirecionar para o portal novo, sem o texto da lei; semf.teresina.pi.gov.br não responde (conferido em 30/11/2026)"
   - codigo_ibge: 3304557
     nome: Rio de Janeiro
     uf: RJ
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://e.camara.rj.gov.br/Arquivo/Documents/legislacao/html/l6911984.html"
   - codigo_ibge: 2408102
     nome: Natal
     uf: RN
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://natal.rn.gov.br/sefin/legislacao/lei/lei3.882_39.pdf"
   - codigo_ibge: 4314902
     nome: Porto Alegre
     uf: RS
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://legislacao.portoalegre.rs.gov.br/media/sapl/public/normajuridica/sirel/lc%2007.doc"
+      - tipo: tabela_aliquotas
+        url: "https://legislacao.portoalegre.rs.gov.br/media/sapl/public/anexonormajuridica/2022/211/lc_966_anexo.pdf"
   - codigo_ibge: 1100205
     nome: Porto Velho
     uf: RO
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://www.portovelho.ro.gov.br/uploads/arquivos/leis/2020/11/44/1624307340lc-no-199-2004-versao-compliada-com-as-alteracoes-editadas-ate-dezembro-2020.pdf"
+      - tipo: regulamento_iss
+        url: "https://sapl.portovelho.ro.leg.br/ta/7519/text"
   - codigo_ibge: 1400100
     nome: Boa Vista
     uf: RR
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://sapl.boavista.rr.leg.br/media/sapl/public/normajuridica/2009/2566/lei_no_1223_de_29_de_dezembro_de_2009.pdf"
   - codigo_ibge: 4205407
     nome: Florianópolis
     uf: SC
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://sistemas.sc.gov.br/cmf/pesquisa/docs/1997/LCPMF/LEICOM007_97.DOC"
   - codigo_ibge: 3550308
     nome: São Paulo
     uf: SP
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: lei_iss
+        url: "https://legislacao.prefeitura.sp.gov.br/lei-13701-de-24-de-dezembro-de-2003/consolidado"
   - codigo_ibge: 2800308
     nome: Aracaju
     uf: SE
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://www.aracaju.se.leg.br/transparencia/acesso-a-informacao/ouvidoria/20241107111545/lei-ordinaria-1547-1989-aracaju-se-consolidada-27-12-2023.pdf"
   - codigo_ibge: 1721000
     nome: Palmas
     uf: TO
     grupo: Capital
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://legislativo.palmas.to.gov.br/media/leis/lei-complementar-285-2013-10-31-15-9-2022-14-56-38.pdf"
   - codigo_ibge: 3534401
     nome: Osasco
     uf: SP
     grupo: Polo de serviços
-    fontes: []
+    fontes:
+      - tipo: codigo_tributario
+        url: "https://sf.osasco.sp.gov.br/financas/legislacao/demais-legislacoes"
+        ativa: false
+        motivo: "o texto da LC 404/2022 só foi localizado no portal da Secretaria de Finanças, que usa proteção antirrobô; ela não é contornada (conferido em 30/11/2026)"
   - codigo_ibge: 3505708
     nome: Barueri
     uf: SP
     grupo: Polo de serviços
-    fontes: []
+    fontes:
+      - tipo: tabela_aliquotas
+        url: "https://portal.barueri.sp.gov.br/arquivos/sites/sfn/ANEXO_II_Lista_de_Servicos_com_Codigos_e_Aliquotas.pdf"
+      - tipo: tabela_aliquotas
+        url: "https://portal.barueri.sp.gov.br/arquivos/sites/sfn/downloads/TabelacodigosPJ.pdf"
   - codigo_ibge: 3509502
     nome: Campinas
     uf: SP
     grupo: Polo de serviços
-    fontes: []
+    fontes:
+      - tipo: lei_iss
+        url: "https://bibliotecajuridica.campinas.sp.gov.br/index/visualizaratualizada/id/85556"

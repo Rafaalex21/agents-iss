@@ -95,6 +95,13 @@ def test_r04_nao_utf8(projeto):
             id="r15_url_repetida",
         ),
         pytest.param("servicos.yaml", "servicos: []\n", 1, "servicos", id="r16_lista_vazia"),
+        pytest.param(
+            "municipios.yaml",
+            "municipios:\n" + MUNICIPIO + "    fontes:\n      - tipo: lei\n        url: https://a.test/x\n        ativa: false\n",
+            7,
+            "motivo",
+            id="r18_inativa_sem_motivo",
+        ),
     ],
 )
 def test_arquivo_invalido_aponta_linha_e_campo(projeto, arquivo, texto, linha, campo):

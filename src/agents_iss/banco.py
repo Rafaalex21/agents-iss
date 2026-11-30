@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS fonte (
   tipo        TEXT NOT NULL,
   url         TEXT NOT NULL,
   ativa       INTEGER NOT NULL DEFAULT 1 CHECK (ativa IN (0, 1)),
+  pendencia   TEXT,
   UNIQUE (codigo_ibge, url)
 );
 CREATE TABLE IF NOT EXISTS documento (
@@ -46,7 +47,8 @@ CREATE TABLE IF NOT EXISTS documento (
   coletado_em   TEXT NOT NULL,
   sha256        TEXT NOT NULL,
   tipo_mime     TEXT,
-  caminho_local TEXT NOT NULL
+  caminho_local TEXT NOT NULL,
+  pendencia     TEXT
 );
 CREATE TABLE IF NOT EXISTS trecho (
   id           INTEGER PRIMARY KEY,
@@ -130,16 +132,24 @@ def _colunas(con: sqlite3.Connection, tabela: str) -> set[str]:
 
 
 def esquema_atual(con: sqlite3.Connection) -> bool:
-    return bool(_colunas(con, "codigo_nacional")) and "vigencia_fim" in _colunas(con, "nfse_aliquota")
+    return (
+        bool(_colunas(con, "codigo_nacional"))
+        and "vigencia_fim" in _colunas(con, "nfse_aliquota")
+        and all("pendencia" in _colunas(con, tabela) for tabela in ("fonte", "documento"))
+    )
 
 
 def _atualizar_esquema(con: sqlite3.Connection) -> None:
-    """Leva um banco da fase F0 ao esquema atual."""
+    """Leva um banco de uma fase anterior ao esquema atual."""
     if "codigo_nacional" in _colunas(con, "servico"):
         con.execute("ALTER TABLE servico DROP COLUMN codigo_nacional")
     antiga = _colunas(con, "nfse_aliquota")
     if antiga and "vigencia_fim" not in antiga:
         con.execute("DROP TABLE nfse_aliquota")  # cópia do extrato: `nfse carregar` refaz
+    for tabela in ("fonte", "documento"):
+        colunas = _colunas(con, tabela)
+        if colunas and "pendencia" not in colunas:
+            con.execute(f"ALTER TABLE {tabela} ADD COLUMN pendencia TEXT")
 
 
 def criar(caminho: Path, registro: Registro) -> list[str]:
@@ -158,16 +168,31 @@ def criar(caminho: Path, registro: Registro) -> list[str]:
             "ON CONFLICT (subitem_lc116) DO UPDATE SET descricao = excluded.descricao",
             [(s.subitem_lc116, s.descricao) for s in registro.servicos],
         )
-        con.execute("UPDATE fonte SET ativa = 0")
-        con.executemany(
-            "INSERT INTO fonte (codigo_ibge, tipo, url, ativa) VALUES (?, ?, ?, ?) "
-            "ON CONFLICT (codigo_ibge, url) DO UPDATE SET tipo = excluded.tipo, ativa = excluded.ativa",
-            [(m.codigo_ibge, f.tipo, f.url, int(f.ativa)) for m in registro.municipios for f in m.fontes],
-        )
+        _carregar_fontes(con, registro)
         return [
             *_retirar(con, "municipio", "codigo_ibge", {m.codigo_ibge for m in registro.municipios}),
             *_retirar(con, "servico", "subitem_lc116", {s.subitem_lc116 for s in registro.servicos}),
         ]
+
+
+def _carregar_fontes(con: sqlite3.Connection, registro: Registro) -> None:
+    """A fonte que saiu do Registro fica inativa. A pendência da inativa é o motivo do Registro;
+    a da ativa é a que o Coletor anotou."""
+    fontes = [
+        (m.codigo_ibge, f.tipo, f.url, int(f.ativa), None if f.ativa else f.motivo)
+        for m in registro.municipios
+        for f in m.fontes
+    ]
+    registradas = {(codigo, url) for codigo, _, url, _, _ in fontes}
+    saiu = [chave for chave in con.execute("SELECT codigo_ibge, url FROM fonte") if chave not in registradas]
+    con.executemany("UPDATE fonte SET ativa = 0 WHERE codigo_ibge = ? AND url = ?", saiu)
+    con.executemany(
+        "INSERT INTO fonte (codigo_ibge, tipo, url, ativa, pendencia) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT (codigo_ibge, url) DO UPDATE SET tipo = excluded.tipo, ativa = excluded.ativa, "
+        "pendencia = CASE WHEN excluded.ativa = 0 THEN excluded.pendencia "
+        "WHEN fonte.ativa = 0 THEN NULL ELSE fonte.pendencia END",
+        fontes,
+    )
 
 
 def _retirar(con: sqlite3.Connection, tabela: str, chave: str, no_registro: set) -> list[str]:

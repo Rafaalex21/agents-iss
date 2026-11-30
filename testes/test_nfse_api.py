@@ -6,14 +6,14 @@ pelo openssl e descartados com a pasta do teste.
 
 import hashlib
 import json
-import shutil
 import ssl
-import subprocess
 import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+
+from conftest import certificado
 
 OSASCO = 3534401
 SENHA = "segredo-de-teste"
@@ -26,21 +26,6 @@ CODIGOS = ["01.01.01", "01.02.01", "01.03.01", "01.03.02", "01.04.01", "01.05.01
 def ambiente_limpo(monkeypatch):
     for variavel in VARIAVEIS:
         monkeypatch.delenv(variavel, raising=False)
-
-
-def certificado(pasta, nome: str, *extra: str, senha: str | None = None):
-    openssl = shutil.which("openssl")
-    if openssl is None:
-        pytest.skip("openssl não encontrado")
-    cert, chave = pasta / f"{nome}.crt", pasta / f"{nome}.key"
-    protecao = ["-passout", f"pass:{senha}"] if senha else ["-nodes"]
-    subprocess.run(
-        [openssl, "req", "-x509", "-newkey", "rsa:2048", "-days", "1", "-subj", f"/CN={nome}",
-         "-keyout", str(chave), "-out", str(cert), *protecao, *extra],
-        check=True,
-        capture_output=True,
-    )  # fmt: skip
-    return cert, chave
 
 
 @pytest.fixture
