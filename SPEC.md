@@ -440,17 +440,17 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-03** Validar os 30 códigos de município contra o IBGE
 - [x] **T-04** Criar o banco SQLite com as entidades da seção 6
 - [x] **T-05** Implementar o comando de status, que regrava a situação dos municípios e os indicadores neste arquivo
-- [ ] **T-38** Publicar o repositório no GitHub, público, depois da auditoria de segurança do histórico inteiro
-- [ ] **T-39** Ligar as proteções do repositório: varredura de segredos com bloqueio no push, Dependabot, CodeQL, relato privado de vulnerabilidade e regra que impede apagar a main ou reescrever o histórico dela
-- [ ] **T-40** Rodar a suíte de testes no GitHub Actions a cada push e pull request, em Windows, com o OCR e os artefatos dos testes
-- [ ] **T-41** Apresentar o repositório: descrição, tópicos, selos e diagrama da esteira no README, e política de segurança
+- [x] **T-38** Publicar o repositório no GitHub, público, depois da auditoria de segurança do histórico inteiro
+- [x] **T-39** Ligar as proteções do repositório: varredura de segredos com bloqueio no push, Dependabot, CodeQL, relato privado de vulnerabilidade e regra que impede apagar a main ou reescrever o histórico dela
+- [x] **T-40** Rodar a suíte de testes no GitHub Actions a cada push e pull request, em Windows, com o OCR e os artefatos dos testes
+- [x] **T-41** Apresentar o repositório: descrição, tópicos, selos e diagrama da esteira no README, e política de segurança
 
 **Critério de saída**
 
 - [x] A validação do Registro passa com 30 municípios e 20 serviços
 - [x] O banco existe com as dez entidades da seção 6
 - [x] Rodar o comando de status muda este arquivo e o painel mostra a mudança
-- [ ] Os testes passam no GitHub Actions e a auditoria de segurança não tem achado crítico nem alto
+- [x] Os testes passam no GitHub Actions e a auditoria de segurança não tem achado crítico nem alto
 
 ### F1 · Base nacional
 

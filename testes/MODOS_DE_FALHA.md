@@ -194,6 +194,7 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | T29 | Subitem da lista de serviços com um só dígito depois do ponto fica dentro do item | Separado quando seguido de "Serviços" |
 | T30 | Documento que é só um anexo sai como `preâmbulo` | Primeira linha "ANEXO N" abre `anexo`; citar anexo na abertura não muda |
 | T31 | Lista de linhas curtas depois de um título é engolida pelo cabeçalho do trecho seguinte | No máximo 6 linhas de subtítulo; o resto vira trecho da seção |
+| T32 | Documento baixado com texto montado para isso (colchetes, `<>` ou barras repetidas) trava a conversão por retrocesso exponencial da expressão regular | A conversão termina em tempo proporcional ao texto |
 
 ## F2 · OCR local (RF-06)
 

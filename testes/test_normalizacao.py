@@ -2,6 +2,8 @@
 
 import hashlib
 import re
+import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -653,6 +655,13 @@ def test_t21_nada_e_enviado_para_ocr_remoto(acervo, monkeypatch):
     finally:
         servidor.shutdown()
         servidor.server_close()
+
+
+@pytest.mark.parametrize("veneno", ["![](" + "<>" * 40, "[](" + "<>" * 40, "[" + "\\Z" * 40 + "](x"])
+def test_t32_texto_montado_nao_trava_a_conversao(veneno):
+    """O Markdown vem de documentos baixados da internet; a expressão regular não pode retroceder sem fim."""
+    codigo = "import sys; from agents_iss.normalizador.blocos import de_markdown; de_markdown(sys.stdin.read())"
+    subprocess.run([sys.executable, "-c", codigo], input=veneno, encoding="utf-8", timeout=10, check=True)
 
 
 def test_t22_sem_banco(projeto):

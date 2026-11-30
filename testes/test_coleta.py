@@ -408,6 +408,7 @@ def test_k18_certificado_invalido(site, tmp_path):
     pasta = tmp_path / "certificados"
     pasta.mkdir()
     contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    contexto.minimum_version = ssl.TLSVersion.TLSv1_2
     contexto.load_cert_chain(*certificado(pasta, "127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"))
     seguro = Site(site.projeto)
     servidor = servidor_de(seguro, contexto)

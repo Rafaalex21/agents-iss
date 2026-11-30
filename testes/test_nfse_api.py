@@ -70,6 +70,7 @@ def api(projeto, tmp_path, monkeypatch):
             pass
 
     contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    contexto.minimum_version = ssl.TLSVersion.TLSv1_2
     contexto.load_cert_chain(*do_servidor)
     contexto.verify_mode = ssl.CERT_REQUIRED
     contexto.load_verify_locations(do_cliente[0])

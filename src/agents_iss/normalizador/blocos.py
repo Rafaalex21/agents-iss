@@ -175,8 +175,11 @@ _RISCADOS_MD = (
     re.compile(r"(?<!\\)<(s|strike|del)>.*?</\1>", re.S),
     re.compile(r"(?<!\\)~~(?=\S)(?:(?!\n[ \t]*\n).)+?(?<=\S)~~", re.S),
 )
-_IMAGEM = re.compile(r"(?<!\\)!\[[^\]]*\]\((?:<[^>]*>|[^()\s]|\([^()]*\))*\)")
-_LIGACAO = re.compile(r"(?<!\\)\[((?:\\.|[^\[\]])*)\]\((?:<[^>]*>|[^()\s]|\([^()]*\))*\)")
+# o endereço do link: <...>, um caractere comum ou (...). As alternativas não se sobrepõem (o "<" só abre a
+# primeira, a barra só abre o escape), para o texto de um documento baixado não travar a expressão
+_ENDERECO = r"\((?:<[^>]*>|[^()\s<]|\([^()]*\))*\)"
+_IMAGEM = re.compile(r"(?<!\\)!\[[^\]]*\]" + _ENDERECO)
+_LIGACAO = re.compile(r"(?<!\\)\[((?:\\.|[^\[\]\\])*)\]" + _ENDERECO)
 _QUEBRA = re.compile(r"(?<!\\)<br\s*/?>", re.I)
 _MARCA_HTML = re.compile(r"(?<!\\)</?(?:u|sup|sub|span|b|i|em|strong)\b[^<>]*>", re.I)
 _BARRA = re.compile(r"(?<!\\)\|")
