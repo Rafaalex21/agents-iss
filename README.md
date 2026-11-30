@@ -1,12 +1,44 @@
 # Agents ISS
 
+[![tests](https://github.com/Rafaalex21/agents-iss/actions/workflows/testes.yml/badge.svg)](https://github.com/Rafaalex21/agents-iss/actions/workflows/testes.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
+![runs locally](https://img.shields.io/badge/runs-100%25%20local-brightgreen.svg)
+
 Agentic research of Brazilian municipal service tax (ISS) rates. A local model extracts each rate from municipal law, with literal evidence, and the result is reconciled with the national e-invoice (NFS-e) database and validated by a person.
+
+Everything runs on one Windows machine, with no paid service: collection, OCR, models and review.
 
 The architecture and roadmap live in [SPEC.md](SPEC.md) (in Portuguese). `painel.html` is a dashboard that reads that file.
 
 **Status:** phases F0 (foundation) and F1 (national database) are done. In F2 (law collection), 21 of the 30 municipalities are collected and split into labelled passages, scanned pages included (local OCR); the other 9 have a recorded reason (see section 10 of the spec). The full installation guide is a deliverable of phase F7.
 
 The output supports human review only. The legal source remains each municipality's law.
+
+## How it works
+
+Two tracks meet at reconciliation: one reads the law, the other reads the national register. Nothing counts as validated until a person decides it on the review screen.
+
+```mermaid
+flowchart LR
+  R[Registry<br/>YAML] --> C[Collector<br/>dated snapshots]
+  C --> N[Normalizer<br/>passages + local OCR]
+  N --> I[Search index]
+  I --> A[Extraction agent<br/>local LLM, literal evidence]
+  X[NFS-e extract<br/>national register] --> L[Loader]
+  A --> K[Reconciler]
+  L --> K
+  K --> V[Review screen<br/>a person decides]
+  V --> E[Export and evaluation]
+```
+
+| Phase | What it delivers | State |
+|---|---|---|
+| F0 · Foundation | Registry, SQLite database, status command, dashboard | Done |
+| F1 · National database | NFS-e extract downloaded, profiled and loaded | Done |
+| F2 · Collection | Law snapshots split into labelled passages, with local OCR | In progress |
+| F3 · Extraction | Search index and agent with grammar-constrained output | Next |
+| F4–F7 | Reconciliation, review screen, evaluation, training, publication | Planned |
 
 ## Quick start (Windows, PowerShell)
 
@@ -70,7 +102,7 @@ OCR needs Tesseract and the Portuguese model, installed once (without them, scan
 ```powershell
 winget install --id UB-Mannheim.TesseractOCR
 New-Item -ItemType Directory -Force dados\ocr\tessdata
-Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_best/raw/main/por.traineddata -OutFile dados\ocr\tessdata\por.traineddata
+Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_best/raw/9ddc24e750eec0994223a9edc3fcb434a2244f3b/por.traineddata -OutFile dados\ocr\tessdata\por.traineddata
 ```
 
 Rewrite municipality status and indicators in `SPEC.md` from the database:
@@ -87,7 +119,11 @@ The tests are end-to-end: they run the command line and open the dashboard in Mi
 .venv\Scripts\python -m pytest
 ```
 
-Artifacts (JUnit report, screenshots and Playwright trace) are written to `test-results/`.
+Artifacts (JUnit report, screenshots and Playwright trace) are written to `test-results/`. GitHub Actions runs the same suite on Windows for every push to `main` and every pull request, with Tesseract installed, and keeps those artifacts for 14 days.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 
 ## License
 

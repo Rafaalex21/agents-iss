@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.7.0
+versao: 0.8.0
 status: Rascunho
 atualizado: 2026-11-30
 ---
@@ -335,6 +335,8 @@ agents-iss/
   painel.html              painel que lê o SPEC.md
   README.md                instalação e uso, em inglês
   LICENSE                  MIT
+  SECURITY.md              como relatar uma vulnerabilidade em particular
+  .github/                 testes no GitHub Actions e Dependabot
   pyproject.toml           pacote e dependências
   requirements.lock        versões testadas
   .githooks/               pre-commit que procura segredos com gitleaks
@@ -342,6 +344,7 @@ agents-iss/
     municipios.yaml        registro de municípios e URLs semente
     servicos.yaml          subitens pesquisados
     coleta.yaml            intervalo por domínio, tempo limite e tamanho máximo
+    ocr.yaml               Tesseract, resolução e limites de conferência do OCR
     nfse.yaml              endereços do extrato, da lista de serviços e da API
     modelos.yaml           modelos GGUF e parâmetros de execução
     treino.yaml            municípios de treino, filtros e hiperparâmetros
@@ -393,6 +396,7 @@ agents-iss/
 | D-21 | Certificados conferidos pelo repositório do Windows (truststore) | Há sites municipais com cadeia incompleta; a verificação nunca é desligada | Tomada |
 | D-22 | Fonte que não é o texto vigente fica inativa no Registro, com o motivo | Evita contar como coletado um texto revogado, ilegível ou incompleto | Tomada |
 | D-23 | OCR local híbrido: o RapidOCR (PP-OCRv6) lê e o Tesseract confere, só nas páginas sem camada de texto, na CPU | No comparativo de 30/11/2026 o RapidOCR acertou mais os números, mas misturou colunas e perdeu linhas sem baixar a confiança. A leitura do Tesseract mostra o que ele deixou de ver. O OCR hospedado continua desligado (D-20) | Tomada |
+| D-24 | Repositório público no GitHub, com o histórico inteiro auditado antes do primeiro push | O projeto é de portfólio e de pesquisa aberta; nada de terceiros entra no repositório (`dados/` fica fora) e os commits usam o e-mail noreply | Tomada |
 
 ## 14. Riscos
 
@@ -424,7 +428,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - **Trilha:** Tronco
 - **Objetivo:** Deixar o projeto executável do zero e o monitoramento funcionando antes de qualquer coleta.
 - **Entradas:** Esta especificação
-- **Entregáveis:** Repositório com a estrutura da seção 12; Registro carregado e validado; Banco SQLite criado; Comando de status
+- **Entregáveis:** Repositório com a estrutura da seção 12; Registro carregado e validado; Banco SQLite criado; Comando de status; Repositório público no GitHub, protegido e com testes automáticos
 - **Componentes:** C1
 - **Requisitos:** RF-01, RF-02, RF-18
 - **Depende de:** nenhuma
@@ -436,12 +440,17 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-03** Validar os 30 códigos de município contra o IBGE
 - [x] **T-04** Criar o banco SQLite com as entidades da seção 6
 - [x] **T-05** Implementar o comando de status, que regrava a situação dos municípios e os indicadores neste arquivo
+- [ ] **T-38** Publicar o repositório no GitHub, público, depois da auditoria de segurança do histórico inteiro
+- [ ] **T-39** Ligar as proteções do repositório: varredura de segredos com bloqueio no push, Dependabot, CodeQL, relato privado de vulnerabilidade e regra que impede apagar a main ou reescrever o histórico dela
+- [ ] **T-40** Rodar a suíte de testes no GitHub Actions a cada push e pull request, em Windows, com o OCR e os artefatos dos testes
+- [ ] **T-41** Apresentar o repositório: descrição, tópicos, selos e diagrama da esteira no README, e política de segurança
 
 **Critério de saída**
 
 - [x] A validação do Registro passa com 30 municípios e 20 serviços
 - [x] O banco existe com as dez entidades da seção 6
 - [x] Rodar o comando de status muda este arquivo e o painel mostra a mudança
+- [ ] Os testes passam no GitHub Actions e a auditoria de segurança não tem achado crítico nem alto
 
 ### F1 · Base nacional
 

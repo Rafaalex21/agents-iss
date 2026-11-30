@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # as actions do CI estão fixadas por SHA; o Dependabot propõe o SHA novo com a versão no comentário
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5

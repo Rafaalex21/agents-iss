@@ -1,0 +1,56 @@
+name: testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    # Windows 11 é a plataforma do projeto (RNF-01); o runner já traz o Edge que os testes do painel usam
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      # modelo português do Tesseract fixado num commit, conferido pelo SHA-256
+      TESSDATA_URL: https://github.com/tesseract-ocr/tessdata_best/raw/9ddc24e750eec0994223a9edc3fcb434a2244f3b/por.traineddata
+      TESSDATA_SHA256: 711de9dbb8052067bd42f16b9119967f30bada80d57e2ef24f65d09f531adb04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Instalar o pacote com as versões testadas
+        run: python -m pip install -c requirements.lock -e ".[dev]"
+
+      - name: Instalar o Tesseract e o modelo português (OCR local)
+        shell: pwsh
+        run: |
+          choco install tesseract --no-progress -y
+          New-Item -ItemType Directory -Force dados/ocr/tessdata | Out-Null
+          Invoke-WebRequest $env:TESSDATA_URL -OutFile dados/ocr/tessdata/por.traineddata
+          $hash = (Get-FileHash dados/ocr/tessdata/por.traineddata -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:TESSDATA_SHA256) { throw "por.traineddata com SHA-256 inesperado: $hash" }
+
+      - name: Rodar os testes de ponta a ponta
+        run: python -m pytest -rs
+
+      - name: Guardar relatório, capturas e traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resultados-dos-testes
+          path: test-results/
+          retention-days: 14
