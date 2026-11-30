@@ -2,7 +2,59 @@
 
 import io
 import zipfile
+from pathlib import Path
 from xml.sax.saxutils import escape
+
+import pypdfium2 as pdfium
+import pytest
+from PIL import Image, ImageDraw, ImageFont
+
+FONTE_TTF = Path("C:/Windows/Fonts/arial.ttf")
+
+
+def digitalizada(*linhas, angulo: float = 0.0, largura: int = 1240, altura: int = 877) -> Image.Image:
+    """Uma página digitalizada a 150 dpi, meia folha A4.
+
+    Cada linha é um texto, que começa na margem, ou uma tupla de (x, texto) para pôr colunas lado a lado.
+    `angulo` gira a folha, como uma cópia torta.
+    """
+    if not FONTE_TTF.is_file():
+        pytest.skip("fonte Arial não encontrada")
+    fonte = ImageFont.truetype(str(FONTE_TTF), 30)
+    imagem = Image.new("L", (largura, altura), 255)
+    desenho = ImageDraw.Draw(imagem)
+    for n, linha in enumerate(linhas):
+        partes = [(70, linha)] if isinstance(linha, str) else linha
+        for x, texto in partes:
+            desenho.text((x, 70 + 46 * n), texto, font=fonte, fill=0)
+    if angulo:
+        imagem = imagem.rotate(angulo, resample=Image.Resampling.BICUBIC, fillcolor=255)
+    return imagem
+
+
+def em_branco() -> Image.Image:
+    return Image.new("L", (1240, 877), 255)
+
+
+def misto(*paginas: list[str] | Image.Image) -> bytes:
+    """PDF com páginas de texto (lista de linhas) e páginas digitalizadas (imagem), na ordem dada."""
+    final = pdfium.PdfDocument.new()
+    partes = []
+    for pagina in paginas:
+        if isinstance(pagina, list):
+            conteudo = pdf(pagina)
+        else:
+            saida = io.BytesIO()
+            pagina.save(saida, "PDF", resolution=150)
+            conteudo = saida.getvalue()
+        parte = pdfium.PdfDocument(conteudo)
+        partes.append(parte)
+        final.import_pages(parte)
+    saida = io.BytesIO()
+    final.save(saida)
+    for parte in [final, *partes]:
+        parte.close()
+    return saida.getvalue()
 
 
 def _pdf(objetos: list[bytes]) -> bytes:

@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.6.0
+versao: 0.7.0
 status: Rascunho
 atualizado: 2026-11-30
 ---
@@ -74,7 +74,7 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 |----|------------|--------|-------|-----------|---------|------------------|------------|
 | C1 | Registro | Legislação municipal | 1 | | pares e URLs semente | Guardar em YAML o que será pesquisado. Ampliar o projeto é acrescentar linhas aqui | YAML, Pydantic |
 | C2 | Coletor | Legislação municipal | 2 | C1 | fotografias datadas | Baixar com cache, respeitar robots.txt e limite por domínio, gravar cada documento com data e hash | httpx, protego, truststore |
-| C3 | Normalizador | Legislação municipal | 3 | C2 | trechos com origem | Converter HTML, PDF e Word em texto, separar por artigo, item e linha de tabela, manter a ordem no documento | selectolax, anydoc |
+| C3 | Normalizador | Legislação municipal | 3 | C2 | trechos com origem | Converter HTML, PDF e Word em texto, ler por OCR local as páginas sem camada de texto, separar por artigo, item e linha de tabela, manter a ordem no documento | selectolax, anydoc, RapidOCR, Tesseract |
 | C4 | Índice de busca | Legislação municipal | 4 | C3 | trechos candidatos | Busca híbrida, lexical e vetorial, com reranker. Reaproveita o projeto de Graph RAG | BM25, embeddings locais, reranker |
 | C5 | Agente extrator | Legislação municipal | 5 | C4 | achado com evidência | Para cada par, buscar trechos, extrair a alíquota em JSON restrito por esquema e conferir que a evidência citada existe no documento | Harness próprio, llama.cpp |
 | C6 | Ingestão NFS-e | Base nacional NFS-e | 5 | | alíquota cadastrada | Baixar o extrato público, perfilar o leiaute, carregar por município e código de serviço. Adaptador opcional para a API com certificado | Python, SQLite |
@@ -103,7 +103,8 @@ Banco único em SQLite, arquivo `dados/agents_iss.db`.
 | codigo_nacional | codigo, subitem_lc116, descricao | codigo |
 | fonte | id, codigo_ibge, tipo, url, ativa, pendencia | id |
 | documento | id, fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local, pendencia | id |
-| trecho | id, documento_id, ordem, rotulo, texto | id |
+| trecho | id, documento_id, ordem, rotulo, texto, paginas_ocr | id |
+| ocr_pagina | documento_id, pagina, confianca, cobertura, situacao | documento_id, pagina |
 | achado | id, codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, execucao_id | id |
 | nfse_aliquota | codigo_ibge, codigo_nacional, aliquota, vigencia_inicio, vigencia_fim, extraido_em, origem | codigo_ibge, codigo_nacional, vigencia_inicio |
 | conciliacao | codigo_ibge, subitem_lc116, achado_id, aliquota_lei, aliquota_nfse, situacao, prioridade | codigo_ibge, subitem_lc116 |
@@ -119,8 +120,9 @@ A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `pra
 - Um par só conta como carregado quando todos os códigos nacionais do subitem têm linha em `nfse_aliquota`.
 - Em `conciliacao`, `prioridade` vazia significa que o par não entrou na fila da tela.
 - Em `validacao`, vale a última linha do par. Confirmar, corrigir e rejeitar decidem o par; adiar não. O indicador de pares validados conta só confirmar e corrigir.
-- A situação do município é cumulativa. Coletado exige trecho no documento mais recente de todas as fontes ativas.
-- `fonte.pendencia` guarda por que a fonte está inativa (o motivo escrito no Registro) ou a falha da última coleta. `documento.pendencia` guarda por que o documento não virou trechos, como a falta de camada de texto.
+- A situação do município é cumulativa. Coletado exige trecho, e nenhuma pendência, no documento mais recente de todas as fontes ativas.
+- `fonte.pendencia` guarda por que a fonte está inativa (o motivo escrito no Registro) ou a falha da última coleta. `documento.pendencia` guarda por que o documento não virou trechos, como a falta de camada de texto, ou o que ainda falta conferir à mão, como a página que o OCR leu mal.
+- `trecho.paginas_ocr` lista as páginas lidas por OCR de onde veio o texto, como `3,4`; fica vazio no texto que veio da camada de texto. `ocr_pagina.situacao` vale `lida` (virou trechos), `revisar` (ficou para conferir) ou `em branco`. `confianca` é a do RapidOCR no que leu, de 0 a 100; `cobertura` é a fração do texto lido pelo Tesseract que o RapidOCR também leu. Os limites ficam em `config/ocr.yaml`.
 - `trecho.rotulo` vale `art. N` (com letra, `art. N-A`), `item N`, `tabela N, linha M`, `preâmbulo`, `anexo` ou `após tabela N`, o texto solto depois de uma tabela. Texto com mais de 3.000 caracteres é dividido em trechos de mesmo rótulo.
 - Uma evidência só conta como válida se aparecer literalmente no trecho citado.
 - Uma execução só entra nos indicadores da matriz e do eixo de treino quando tem achado para todos os pares.
@@ -181,7 +183,7 @@ Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâ
 | RF-03 | Funcional | Essencial | O Coletor grava cada documento como fotografia imutável com URL, data e SHA-256 | Recoletar a mesma URL sem mudança de conteúdo não cria documento novo | Entregue |
 | RF-04 | Funcional | Essencial | O Coletor respeita robots.txt e um intervalo mínimo por domínio, configurável | Teste com servidor local comprova bloqueio por robots e o intervalo entre requisições | Entregue |
 | RF-05 | Funcional | Essencial | O Normalizador converte HTML e PDF com texto em trechos rotulados por artigo, item ou linha de tabela | Em amostra de 20 documentos, 95% dos trechos mantêm o rótulo correto | Entregue |
-| RF-06 | Funcional | Importante | PDF sem camada de texto é marcado como pendente de OCR e não segue para a extração | O documento aparece no relatório de cobertura com o motivo | Entregue |
+| RF-06 | Funcional | Importante | Página de PDF sem camada de texto é lida por OCR local, na CPU: o RapidOCR lê e o Tesseract confere. Página lida mal, ou OCR indisponível, vira pendência e não segue para a extração | Cada trecho lido por OCR registra as páginas de origem; cada página fica no banco com confiança e cobertura; a pendência aparece no relatório de cobertura com o motivo | Entregue |
 | RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Proposto |
 | RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Proposto |
 | RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Proposto |
@@ -254,10 +256,10 @@ As 26 capitais, o Distrito Federal e três polos de serviços paulistas fora da 
 <!-- painel:municipios -->
 | IBGE | Município | UF | Grupo | Situação | Observação |
 |------|-----------|----|-------|----------|------------|
-| 1200401 | Rio Branco | AC | Capital | Fontes mapeadas | No extrato de 03/09/2026, sem alíquota vigente no código 10.05.01. Pendência da F2: código tributário em PDF sem camada de texto (OCR) |
+| 1200401 | Rio Branco | AC | Capital | Fontes mapeadas | No extrato de 03/09/2026, sem alíquota vigente no código 10.05.01. Pendência da F2: código tributário digitalizado; lido por OCR local, 12 das 56 páginas ficaram para conferir à mão (cópia torta e desbotada) |
 | 2704302 | Maceió | AL | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: a fonte achada é um recorte de diário oficial embaralhado e incompleto |
 | 1600303 | Macapá | AP | Capital | Coletado | |
-| 1302603 | Manaus | AM | Capital | Fontes mapeadas | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026. Pendência da F2: código tributário com 9 páginas sem camada de texto (OCR) |
+| 1302603 | Manaus | AM | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026. Código tributário com 9 páginas digitalizadas, em colunas, lidas por OCR local |
 | 2927408 | Salvador | BA | Capital | Coletado | |
 | 2304400 | Fortaleza | CE | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
 | 5300108 | Brasília | DF | Distrito Federal | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. O Distrito Federal não tem arquivo no extrato. Pendência da F2: o certificado do SINJ-DF não passa na verificação e o robots.txt do outro portal não permite o PDF |
@@ -268,15 +270,15 @@ As 26 capitais, o Distrito Federal e três polos de serviços paulistas fora da 
 | 5002704 | Campo Grande | MS | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
 | 3106200 | Belo Horizonte | MG | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
 | 1501402 | Belém | PA | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: o servidor não respondeu na coleta |
-| 2507507 | João Pessoa | PB | Capital | Fontes mapeadas | No extrato de 03/09/2026, os 31 códigos pesquisados só têm períodos encerrados. Pendência da F2: PDF sem camada de texto (OCR) |
-| 4106902 | Curitiba | PR | Capital | Fontes mapeadas | Pendência da F2: uma página sem camada de texto (OCR) |
+| 2507507 | João Pessoa | PB | Capital | Coletado | No extrato de 03/09/2026, os 31 códigos pesquisados só têm períodos encerrados. PDF digitalizado, lido por OCR local |
+| 4106902 | Curitiba | PR | Capital | Coletado | Uma página digitalizada (anexo de alíquotas), lida por OCR local |
 | 2611606 | Recife | PE | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
 | 2211001 | Teresina | PI | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: a fonte passou a redirecionar para um portal sem o texto da lei |
 | 3304557 | Rio de Janeiro | RJ | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
 | 2408102 | Natal | RN | Capital | Coletado | |
 | 4314902 | Porto Alegre | RS | Capital | Fontes mapeadas | No extrato de 03/09/2026, sem alíquota vigente nos códigos 10.05.01 e 14.01.01. Pendência da F2: o arquivo .doc do código tributário não pôde ser convertido |
 | 1100205 | Porto Velho | RO | Capital | Coletado | |
-| 1400100 | Boa Vista | RR | Capital | Fontes mapeadas | Pendência da F2: PDF sem camada de texto (OCR) |
+| 1400100 | Boa Vista | RR | Capital | Coletado | PDF digitalizado, em duas colunas, lido por OCR local |
 | 4205407 | Florianópolis | SC | Capital | Coletado | |
 | 3550308 | São Paulo | SP | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
 | 2800308 | Aracaju | SE | Capital | Coletado | |
@@ -390,6 +392,7 @@ agents-iss/
 | D-20 | PDF e Word convertidos com anydoc, só na máquina local | Escolha do autor; o OCR hospedado da biblioteca enviaria o documento a terceiros e teria custo, por isso fica desligado | Tomada |
 | D-21 | Certificados conferidos pelo repositório do Windows (truststore) | Há sites municipais com cadeia incompleta; a verificação nunca é desligada | Tomada |
 | D-22 | Fonte que não é o texto vigente fica inativa no Registro, com o motivo | Evita contar como coletado um texto revogado, ilegível ou incompleto | Tomada |
+| D-23 | OCR local híbrido: o RapidOCR (PP-OCRv6) lê e o Tesseract confere, só nas páginas sem camada de texto, na CPU | No comparativo de 30/11/2026 o RapidOCR acertou mais os números, mas misturou colunas e perdeu linhas sem baixar a confiança. A leitura do Tesseract mostra o que ele deixou de ver. O OCR hospedado continua desligado (D-20) | Tomada |
 
 ## 14. Riscos
 
@@ -397,7 +400,7 @@ agents-iss/
 |-------|--------|----------|
 | Leiaute do extrato não documentado pelo portal | A carga pode interpretar colunas errado | Leiaute perfilado e descrito na seção 6; a carga falha se ele mudar |
 | Municípios sem alíquota cadastrada no Sistema Nacional: 281 dos 600 pares no extrato de 03/09/2026 (13 municípios fora do arquivo, João Pessoa só com períodos encerrados e o subitem 14.01 em Porto Alegre) | Muitos pares caem em AUSENTE_NA_BASE e há menos concordância para medir | É resultado, não defeito: a situação existe para isso. Considerar essa proporção ao amostrar o gabarito na F4 e ao separar os resultados na F5 |
-| Sites municipais heterogêneos e PDFs digitalizados | Coleta e normalização custam mais que o previsto | Sementes curadas, OCR como pendência explícita (RF-06) |
+| Sites municipais heterogêneos e PDFs digitalizados | Coleta e normalização custam mais que o previsto | Sementes curadas; OCR local conferido, e a página lida mal vira pendência explícita (RF-06) |
 | Modelo pequeno erra o formato da resposta | Achados inutilizáveis | Gramática obrigatória (RF-08) |
 | Evidência inventada pelo modelo | Alíquota falsa com aparência de fundamentada | Verificação literal da evidência (RF-09) e decisão humana |
 | Extrato desatualizado em relação ao cadastro vivo | Divergências que já foram corrigidas | Registrar a data do extrato na tela; adaptador da API como opção |
@@ -468,7 +471,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - **Trilha:** Legislação municipal
 - **Objetivo:** Ter a legislação de ISS dos 30 municípios fotografada e separada em trechos.
 - **Entradas:** URLs semente de cada município; Registro
-- **Entregáveis:** Fontes mapeadas por município; Fotografias com data e hash; Trechos rotulados; Relatório de cobertura com as pendências de OCR
+- **Entregáveis:** Fontes mapeadas por município; Fotografias com data e hash; Trechos rotulados; Relatório de cobertura com as pendências
 - **Componentes:** C2, C3
 - **Requisitos:** RF-03, RF-04, RF-05, RF-06
 - **Depende de:** F0
@@ -478,6 +481,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-10** Mapear as URLs semente dos 30 municípios
 - [x] **T-11** Implementar o Coletor com cache, robots.txt e limite por domínio
 - [x] **T-12** Implementar o Normalizador para HTML e PDF com texto
+- [x] **T-37** Ler por OCR local as páginas sem camada de texto, com conferência
 - [ ] **T-13** Conferir a cobertura do Querido Diário para os 30 municípios (parcial: 26 têm coletor; períodos não conferidos, API fora do ar)
 
 **Critério de saída**
@@ -611,7 +615,7 @@ O painel acompanha o processo por três leituras deste arquivo: as caixas marcad
 | Indicador | Valor | Meta | Fase |
 |-----------|-------|------|------|
 | Pares com alíquota nacional carregada ou ausência registrada | 600 | 600 | F1 |
-| Municípios com legislação coletada | 17 | 30 | F2 |
+| Municípios com legislação coletada | 21 | 30 | F2 |
 | Pares com achado e evidência válida | 0 | 600 | F3 |
 | Pares com situação na conciliação | 0 | 600 | F4 |
 | Pares validados na tela | 0 | 300 | F4 |

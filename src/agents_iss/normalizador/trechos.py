@@ -117,7 +117,7 @@ def _partir(linha: Linha) -> list[Linha]:
         partes.append(texto[inicio : achado.start()].strip())
         inicio = achado.end()
     partes.append(texto[inicio:])
-    return [Linha(p, linha.titulo and n == 0, linha.italico) for n, p in enumerate(partes) if p]
+    return [Linha(p, linha.titulo and n == 0, linha.italico, linha.pagina) for n, p in enumerate(partes) if p]
 
 
 def _dividir(texto: str) -> list[str]:
@@ -145,20 +145,28 @@ def _dividir(texto: str) -> list[str]:
 
 class _Montagem:
     def __init__(self):
-        self.trechos: list[list] = []  # [rótulo, linhas]
+        self.trechos: list[list] = []  # [rótulo, linhas, páginas lidas por OCR]
         self.secao = PREAMBULO  # o artigo (ou anexo) a que pertence o texto sem rótulo próprio
         self.aberto: list | None = None
         self.titulos: list[str] = []
+        self.paginas_dos_titulos: set[int] = set()
+        self.pagina: int | None = None  # a página lida por OCR de onde vem a linha atual
         self.subtitulos = 0
         self.ultima_tabela = 0  # a tabela depois da qual ainda não veio artigo
 
     def abrir(self, rotulo: str, *linhas: str) -> None:
-        self.aberto = [rotulo, [*self.titulos, *linhas]]
-        self.titulos = []
+        paginas = self.paginas_dos_titulos | ({self.pagina} if linhas and self.pagina else set())
+        self.aberto = [rotulo, [*self.titulos, *linhas], paginas]
+        self.titulos, self.paginas_dos_titulos = [], set()
         self.trechos.append(self.aberto)
 
+    def titulo(self, texto: str) -> None:
+        self.titulos.append(texto)
+        if self.pagina:
+            self.paginas_dos_titulos.add(self.pagina)
+
     def linha(self, linha: Linha) -> None:
-        texto = linha.texto
+        texto, self.pagina = linha.texto, linha.pagina
         artigo, item = _artigo(texto), _item(texto)
         if not self.trechos and _ABRE_ANEXO.match(texto):
             self.secao = "anexo"
@@ -172,14 +180,14 @@ class _Montagem:
         elif self.secao != PREAMBULO and _titulo(linha):
             if texto.startswith(("ANEXO", "Anexo", "TABELA")):
                 self.secao = "anexo"
-            self.titulos.append(texto)
+            self.titulo(texto)
             self.aberto, self.subtitulos = None, 0
         elif (
             self.titulos
             and self.subtitulos < SUBTITULOS
             and (texto.isupper() or (len(texto) <= 80 and texto[-1] not in ".;:"))
         ):
-            self.titulos.append(texto)  # subtítulo
+            self.titulo(texto)  # subtítulo
             self.subtitulos += 1
         elif self.aberto is None or self.titulos:
             solto = self.ultima_tabela and not self.titulos and self.secao.startswith("art. ")
@@ -191,8 +199,11 @@ class _Montagem:
             self.abrir(self.secao, texto)
         else:
             self.aberto[1].append(texto)
+            if self.pagina:
+                self.aberto[2].add(self.pagina)
 
     def tabela(self, numero: int, tabela: Tabela) -> None:
+        self.pagina = None
         linhas = [" | ".join(celulas).rstrip(" |") for celulas in tabela.linhas]
         cabecalho = None
         if not any(c.isdigit() for c in linhas[0]):
@@ -201,14 +212,18 @@ class _Montagem:
             self.abrir(f"tabela {numero}, linha {n}", *([cabecalho] if cabecalho else []), texto)
         self.aberto, self.ultima_tabela = None, numero
 
-    def terminar(self) -> list[tuple[str, str]]:
+    def terminar(self) -> list[tuple[str, str, str | None]]:
         if self.titulos:
             self.abrir(self.secao)
-        return [(rotulo, parte) for rotulo, linhas in self.trechos for parte in _dividir("\n".join(linhas))]
+        return [
+            (rotulo, parte, ",".join(map(str, sorted(paginas))) or None)
+            for rotulo, linhas, paginas in self.trechos
+            for parte in _dividir("\n".join(linhas))
+        ]
 
 
-def segmentar(blocos: list[Bloco]) -> list[tuple[str, str]]:
-    """(rótulo, texto) na ordem do documento."""
+def segmentar(blocos: list[Bloco]) -> list[tuple[str, str, str | None]]:
+    """(rótulo, texto, páginas lidas por OCR) na ordem do documento. As páginas vêm como "3,4", ou None."""
     montagem = _Montagem()
     tabelas = 0
     for bloco in _sem_repeticoes(blocos):

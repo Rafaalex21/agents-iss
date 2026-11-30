@@ -55,7 +55,17 @@ CREATE TABLE IF NOT EXISTS trecho (
   documento_id INTEGER NOT NULL REFERENCES documento,
   ordem        INTEGER NOT NULL,
   rotulo       TEXT,
-  texto        TEXT NOT NULL
+  texto        TEXT NOT NULL,
+  paginas_ocr  TEXT  -- páginas lidas por OCR de onde veio o texto, como "3,4"
+);
+-- cada página que passou pelo OCR local; situacao: lida, revisar ou em branco
+CREATE TABLE IF NOT EXISTS ocr_pagina (
+  documento_id INTEGER NOT NULL REFERENCES documento,
+  pagina       INTEGER NOT NULL,
+  confianca    REAL,
+  cobertura    REAL,
+  situacao     TEXT NOT NULL CHECK (situacao IN ('lida', 'revisar', 'em branco')),
+  PRIMARY KEY (documento_id, pagina)
 );
 CREATE TABLE IF NOT EXISTS achado (
   id              INTEGER PRIMARY KEY,
@@ -136,6 +146,8 @@ def esquema_atual(con: sqlite3.Connection) -> bool:
         bool(_colunas(con, "codigo_nacional"))
         and "vigencia_fim" in _colunas(con, "nfse_aliquota")
         and all("pendencia" in _colunas(con, tabela) for tabela in ("fonte", "documento"))
+        and "paginas_ocr" in _colunas(con, "trecho")
+        and bool(_colunas(con, "ocr_pagina"))
     )
 
 
@@ -150,6 +162,9 @@ def _atualizar_esquema(con: sqlite3.Connection) -> None:
         colunas = _colunas(con, tabela)
         if colunas and "pendencia" not in colunas:
             con.execute(f"ALTER TABLE {tabela} ADD COLUMN pendencia TEXT")
+    trecho = _colunas(con, "trecho")
+    if trecho and "paginas_ocr" not in trecho:
+        con.execute("ALTER TABLE trecho ADD COLUMN paginas_ocr TEXT")
 
 
 def criar(caminho: Path, registro: Registro) -> list[str]:

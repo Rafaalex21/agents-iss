@@ -4,7 +4,7 @@ Agentic research of Brazilian municipal service tax (ISS) rates. A local model e
 
 The architecture and roadmap live in [SPEC.md](SPEC.md) (in Portuguese). `painel.html` is a dashboard that reads that file.
 
-**Status:** phases F0 (foundation) and F1 (national database) are done. In F2 (law collection), 17 of the 30 municipalities are collected and split into labelled passages; the other 13 have a recorded reason (see section 10 of the spec). The full installation guide is a deliverable of phase F7.
+**Status:** phases F0 (foundation) and F1 (national database) are done. In F2 (law collection), 21 of the 30 municipalities are collected and split into labelled passages, scanned pages included (local OCR); the other 9 have a recorded reason (see section 10 of the spec). The full installation guide is a deliverable of phase F7.
 
 The output supports human review only. The legal source remains each municipality's law.
 
@@ -57,10 +57,20 @@ Download each municipality's law as dated snapshots (SHA-256) under `dados/fotog
 .venv\Scripts\agents-iss coletar
 ```
 
-Split the snapshots into passages labelled by article, service list item or table row. Documents without a text layer are reported as pending OCR in `dados/relatorios/cobertura.md`:
+Split the snapshots into passages labelled by article, service list item or table row. Pending documents and their reasons go to `dados/relatorios/cobertura.md`:
 
 ```powershell
 .venv\Scripts\agents-iss normalizar
+```
+
+PDF pages without a text layer go through local OCR, on the CPU; no page leaves the machine. RapidOCR reads the page and Tesseract reads it again as a check. A page where RapidOCR missed text that Tesseract found, or where its confidence is low, becomes a pending item to review by hand instead of passages. Each OCR passage records its pages, and `ocr_pagina` keeps the confidence and coverage of each page. Thresholds are in `config/ocr.yaml`. A document already read by OCR is not read again unless you pass `--refazer`.
+
+OCR needs Tesseract and the Portuguese model, installed once (without them, scanned documents stay pending with the reason):
+
+```powershell
+winget install --id UB-Mannheim.TesseractOCR
+New-Item -ItemType Directory -Force dados\ocr\tessdata
+Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_best/raw/main/por.traineddata -OutFile dados\ocr\tessdata\por.traineddata
 ```
 
 Rewrite municipality status and indicators in `SPEC.md` from the database:
@@ -71,7 +81,7 @@ Rewrite municipality status and indicators in `SPEC.md` from the database:
 
 ## Tests
 
-The tests are end-to-end: they run the command line and open the dashboard in Microsoft Edge. External services are replaced by local fakes. The API adapter tests need `openssl` on the path and are skipped without it.
+The tests are end-to-end: they run the command line and open the dashboard in Microsoft Edge. External services are replaced by local fakes. The API adapter tests need `openssl` on the path and are skipped without it. The OCR tests that read pages need Tesseract and `dados/ocr/tessdata/por.traineddata`, and are skipped without them.
 
 ```powershell
 .venv\Scripts\python -m pytest

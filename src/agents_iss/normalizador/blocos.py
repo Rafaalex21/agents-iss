@@ -15,6 +15,7 @@ class Linha:
     texto: str
     titulo: bool = False
     italico: bool = False  # a maior parte das letras
+    pagina: int | None = None  # a página, quando a linha veio do OCR
 
 
 @dataclass

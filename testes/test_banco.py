@@ -6,7 +6,8 @@ ENTIDADES = {
     "codigo_nacional": "codigo subitem_lc116 descricao",
     "fonte": "id codigo_ibge tipo url ativa pendencia",
     "documento": "id fonte_id url coletado_em sha256 tipo_mime caminho_local pendencia",
-    "trecho": "id documento_id ordem rotulo texto",
+    "trecho": "id documento_id ordem rotulo texto paginas_ocr",
+    "ocr_pagina": "documento_id pagina confianca cobertura situacao",
     "achado": "id codigo_ibge subitem_lc116 aliquota base_legal vigencia_inicio evidencia trecho_id confianca execucao_id",
     "nfse_aliquota": "codigo_ibge codigo_nacional aliquota vigencia_inicio vigencia_fim extraido_em origem",
     "conciliacao": "codigo_ibge subitem_lc116 achado_id aliquota_lei aliquota_nfse situacao prioridade",
@@ -19,6 +20,7 @@ CHAVES = {
     "codigo_nacional": ["codigo"],
     "nfse_aliquota": ["codigo_ibge", "codigo_nacional", "vigencia_inicio"],
     "conciliacao": ["codigo_ibge", "subitem_lc116"],
+    "ocr_pagina": ["documento_id", "pagina"],
 }
 FONTE = "    fontes:\n      - tipo: html\n        url: https://a.test/lei\n"
 MUNICIPIO = "municipios:\n  - codigo_ibge: 3534401\n    nome: Osasco\n    uf: SP\n    grupo: Polo de serviços\n"

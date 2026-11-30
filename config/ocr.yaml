@@ -1,0 +1,8 @@
+# OCR local (RF-06), usado pelo comando `agents-iss normalizar` nas páginas de PDF sem camada de texto.
+# O RapidOCR lê a página; o Tesseract lê a mesma página para conferir. Tudo na CPU, nada sai da máquina.
+tesseract: ""                  # caminho do tesseract.exe; vazio procura no PATH e em C:\Program Files\Tesseract-OCR
+tessdata: dados/ocr/tessdata   # pasta com o por.traineddata
+dpi: 300                       # resolução em que a página é desenhada para o OCR
+confianca_minima: 93           # confiança do RapidOCR no que leu, de 0 a 100; abaixo disso a página fica para conferir
+cobertura_minima: 0.9          # fração do texto lido pelo Tesseract que o RapidOCR também leu; idem
+threads: 4                     # núcleos da CPU para cada motor

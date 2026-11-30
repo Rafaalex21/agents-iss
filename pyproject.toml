@@ -17,6 +17,12 @@ dependencies = [
   "truststore>=0.10,<0.11",
   "selectolax>=0.4,<2",
   "firecrawl-anydoc>=0.2.4,<0.3",
+  # OCR local das páginas sem camada de texto (RF-06); o Tesseract é instalado à parte
+  "pypdfium2>=5.15,<6",
+  "rapidocr>=3.10,<4",
+  "onnxruntime>=1.32,<2",
+  "pillow>=13,<14",
+  "numpy>=2.5,<3",
 ]
 
 [project.optional-dependencies]

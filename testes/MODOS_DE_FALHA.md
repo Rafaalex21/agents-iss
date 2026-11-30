@@ -195,6 +195,24 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | T30 | Documento que é só um anexo sai como `preâmbulo` | Primeira linha "ANEXO N" abre `anexo`; citar anexo na abertura não muda |
 | T31 | Lista de linhas curtas depois de um título é engolida pelo cabeçalho do trecho seguinte | No máximo 6 linhas de subtítulo; o resto vira trecho da seção |
 
+## F2 · OCR local (RF-06)
+
+O RapidOCR lê; o Tesseract confere. Só páginas sem camada de texto passam pelo OCR, na CPU.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| O01 | PDF só de imagem continua pendente, ou os trechos não dizem que vieram de OCR | Trechos rotulados, cada um com as páginas lidas por OCR |
+| O02 | PDF com páginas de texto e de imagem perde a ordem ou uma das partes | Texto e OCR na ordem das páginas; trechos da camada de texto sem página de OCR |
+| O03 | Página em duas colunas mistura as colunas na mesma linha, inclusive quando um cabeçalho de diário atravessa o vão entre elas | Coluna da esquerda inteira antes da direita |
+| O04 | Linha de tabela de alíquotas se parte ou junta o número de outra linha | Item e alíquota na mesma linha |
+| O05 | Página que o RapidOCR leu mal (cobre bem menos texto que o Tesseract, ou confiança baixa) vira trecho | Pendência de revisão citando a página; as outras páginas viram trechos; o município não conta como coletado |
+| O06 | Página em branco vira pendência ou trecho vazio | Nenhum dos dois; documento só com páginas em branco continua pendente de OCR |
+| O07 | Tesseract ou dados do português ausentes derrubam a normalização, ou o RapidOCR segue sem conferência | Pendência "OCR local indisponível", com o motivo; os outros documentos seguem |
+| O08 | Documento com pendência de OCR não é tentado de novo | Tentado a cada execução |
+| O09 | Página digitalizada torta junta linhas vizinhas da tabela | Endireitada antes da leitura; linhas preservadas |
+| O10 | A confiança de cada página se perde | Cada página lida por OCR fica no banco com confiança, cobertura e situação |
+| O11 | config/ocr.yaml errado faz o OCR rodar com valores inválidos | Falha apontando arquivo e campo |
+
 ## F2 · Relatório de cobertura
 
 | ID | Como pode falhar | Comportamento exigido |

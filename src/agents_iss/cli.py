@@ -11,7 +11,7 @@ from .coletor import config as coleta_config
 from .nfse import ErroNfse, api, download, extrato
 from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
-from .normalizador import ErroNormalizacao, normalizar
+from .normalizador import ErroNormalizacao, normalizar, ocr
 from .registro import carga, ibge
 
 
@@ -160,7 +160,8 @@ def _normalizar(args: argparse.Namespace) -> int:
         elif situacao == "normalizado":
             print(f"{nome}: {detalhe}", flush=True)
 
-    contagem, destino = normalizar.normalizar(args.banco, args.relatorios, args.refazer, avisar)
+    config_ocr = ocr.carregar(args.config)
+    contagem, destino = normalizar.normalizar(args.banco, args.relatorios, args.refazer, avisar, config_ocr)
     partes = [
         _contagem(contagem["normalizado"], "normalizado", "normalizados"),
         _contagem(contagem["já normalizado"], "já normalizado", "já normalizados"),
@@ -227,6 +228,7 @@ def _analisador() -> argparse.ArgumentParser:
     cortar = comandos.add_parser("normalizar", help="corta as fotografias em trechos e escreve a cobertura")
     cortar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     cortar.add_argument("--relatorios", type=Path, default=Path("dados") / "relatorios")
+    cortar.add_argument("--config", type=Path, default=Path("config"))
     cortar.add_argument("--refazer", action="store_true", help="refaz os trechos que já existem")
     cortar.set_defaults(rodar=_normalizar)
 
