@@ -1,0 +1,8 @@
+#!/bin/sh
+# Bloqueia o commit se o gitleaks achar um segredo no que está preparado.
+# Ativar neste clone: git config core.hooksPath .githooks
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks não encontrado. Instale-o antes de commitar." >&2
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner

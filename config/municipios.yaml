@@ -1,0 +1,153 @@
+# Registro de municípios e URLs semente (C1). Ampliar o projeto é acrescentar itens aqui.
+# Cada fonte: tipo, url e ativa (opcional, padrão true). As URLs semente entram na fase F2 (T-10).
+municipios:
+  - codigo_ibge: 1200401
+    nome: Rio Branco
+    uf: AC
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2704302
+    nome: Maceió
+    uf: AL
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 1600303
+    nome: Macapá
+    uf: AP
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 1302603
+    nome: Manaus
+    uf: AM
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2927408
+    nome: Salvador
+    uf: BA
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2304400
+    nome: Fortaleza
+    uf: CE
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 5300108
+    nome: Brasília
+    uf: DF
+    grupo: Distrito Federal
+    fontes: []
+  - codigo_ibge: 3205309
+    nome: Vitória
+    uf: ES
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 5208707
+    nome: Goiânia
+    uf: GO
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2111300
+    nome: São Luís
+    uf: MA
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 5103403
+    nome: Cuiabá
+    uf: MT
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 5002704
+    nome: Campo Grande
+    uf: MS
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 3106200
+    nome: Belo Horizonte
+    uf: MG
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 1501402
+    nome: Belém
+    uf: PA
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2507507
+    nome: João Pessoa
+    uf: PB
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 4106902
+    nome: Curitiba
+    uf: PR
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2611606
+    nome: Recife
+    uf: PE
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2211001
+    nome: Teresina
+    uf: PI
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 3304557
+    nome: Rio de Janeiro
+    uf: RJ
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2408102
+    nome: Natal
+    uf: RN
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 4314902
+    nome: Porto Alegre
+    uf: RS
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 1100205
+    nome: Porto Velho
+    uf: RO
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 1400100
+    nome: Boa Vista
+    uf: RR
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 4205407
+    nome: Florianópolis
+    uf: SC
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 3550308
+    nome: São Paulo
+    uf: SP
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 2800308
+    nome: Aracaju
+    uf: SE
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 1721000
+    nome: Palmas
+    uf: TO
+    grupo: Capital
+    fontes: []
+  - codigo_ibge: 3534401
+    nome: Osasco
+    uf: SP
+    grupo: Polo de serviços
+    fontes: []
+  - codigo_ibge: 3505708
+    nome: Barueri
+    uf: SP
+    grupo: Polo de serviços
+    fontes: []
+  - codigo_ibge: 3509502
+    nome: Campinas
+    uf: SP
+    grupo: Polo de serviços
+    fontes: []

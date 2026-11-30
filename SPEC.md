@@ -1,0 +1,630 @@
+---
+projeto: Agents ISS
+titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
+versao: 0.4.0
+status: Rascunho
+atualizado: 2026-11-30
+---
+
+# Agents ISS
+
+Especificação de arquitetura. Este arquivo é a fonte da verdade do projeto: o painel lê este Markdown e não guarda nenhum dado próprio. Para mudar o painel, muda-se este texto.
+
+## 1. Visão
+
+Cada município define em lei a alíquota de ISS de cada serviço, e cada um publica essa lei à sua maneira. A base nacional da NFS-e reúne as alíquotas que as prefeituras cadastraram, mas cadastro e lei nem sempre coincidem, e há municípios sem alíquota cadastrada.
+
+O Agents ISS faz três coisas:
+
+1. Coleta a legislação municipal por web scraping e extrai dela, com um agente rodando em modelo local, a alíquota de cada serviço, sempre com o trecho da lei como evidência.
+2. Junta esse achado com a alíquota cadastrada na base nacional da NFS-e e classifica cada par município × serviço: confere, diverge ou falta.
+3. Leva os casos a uma tela de validação, em que uma pessoa confirma, corrige ou rejeita. Cada decisão vira gabarito.
+
+O gabarito fecha o ciclo: com ele se mede o agente e se responde à pergunta de engenharia do projeto, que é quanto o harness em volta de um modelo pequeno o aproxima de um modelo maior. Uma fase de treino acrescenta a segunda metade da pergunta: quanto um ajuste fino barato substitui o tamanho do modelo e o próprio harness.
+
+O resultado é apoio à conferência. A fonte normativa continua sendo a lei municipal.
+
+## 2. Escopo
+
+**Dentro do escopo da versão 1**
+
+- 30 municípios e 20 subitens da lista de serviços, o que dá 600 pares.
+- Alíquota nominal prevista em lei para cada par, com base legal e vigência.
+- Conciliação com o extrato público de alíquotas da NFS-e.
+- Tela de validação local e exportação do conjunto validado.
+- Avaliação do agente contra o gabarito.
+- Ajuste fino do reranker e do modelo de 4B, com dados de municípios fora dos 30 e sem gasto, e comparação com o modelo de 14B.
+
+**Fora do escopo**
+
+- Emissão de nota fiscal ou qualquer operação com dados de contribuintes.
+- Alíquota efetiva de casos particulares: Simples Nacional, benefícios fiscais, sociedades uniprofissionais, retenções.
+- Regras de local de incidência do imposto.
+- Mais de 30 municípios na versão mantida pelo autor. Quem baixar o projeto amplia por configuração, sem mexer em código. Os municípios extras usados só como fonte de exemplos de treino não entram na pesquisa nem na tela.
+- Ajuste fino do modelo de 14B ou maiores, e modelo professor acessado por API.
+
+## 3. Restrições
+
+- **Custo zero.** Nenhuma API paga, nenhum serviço em nuvem obrigatório. O treino pode usar cota gratuita de nuvem (Kaggle, Colab), sem crédito pago, e tem a GPU local como alternativa.
+- **Ambiente.** Windows 11, GPU Radeon RX 9070 de 16 GB, 32 GB de RAM. Inferência pelo llama.cpp, com modelos em GGUF.
+- **Sem certificado digital por padrão.** A API de parâmetros municipais da NFS-e exige certificado ICP-Brasil; o adaptador existe, mas vem desligado.
+- **Só dados públicos.** Nada de código, prompt ou dado de empregador entra no repositório.
+- **Coleta educada.** Respeito a robots.txt, limite de requisições por domínio, cache em disco e identificação clara do coletor.
+- **Reprodutível.** Toda execução parte de fotografias datadas dos documentos, nunca da página ao vivo.
+
+## 4. Fontes de dados
+
+| ID | Fonte | O que traz | Acesso | Observação |
+|------|-------|-----------|--------|------------|
+| FD-1 | Extrato de alíquotas do Portal da NFS-e | Alíquotas de ISSQN cadastradas pelos municípios no Sistema Nacional | Público, arquivo ZIP | CSV por UF e um TXT com tudo; a página diz cobrir os 5.571 municípios; publicado em 03/09/2026. O leiaute das colunas não está documentado na página |
+| FD-2 | API de Parâmetros Municipais (ADN NFS-e) | Convênio, alíquotas, regimes especiais, retenções e benefícios por município | Certificado ICP-Brasil (mTLS) | Opcional. Mais atual que o extrato, porém fora da restrição de custo zero |
+| FD-3 | Legislação no site da prefeitura ou da câmara | Código tributário municipal, leis do ISS, tabelas de alíquotas em HTML ou PDF | Público, web scraping | Fonte primária da extração. URLs semente curadas por município |
+| FD-4 | Querido Diário (Open Knowledge Brasil) | Diários oficiais municipais com busca por palavra-chave e território | Público, API | Serve para achar alterações recentes de alíquota e, na fase F6, leis de municípios fora dos 30 para os exemplos de treino. A cobertura varia por município e precisa ser conferida |
+| FD-5 | IBGE, API de localidades | Código de 7 dígitos e nome oficial de cada município | Público, API | Valida o registro de municípios |
+| FD-6 | Lista de serviços da LC 116/2003 e código de tributação nacional | Subitens da lista e o código nacional de 6 dígitos (por exemplo, 18.01.01) | Público | Chave de junção dos serviços entre a lei e a base nacional |
+
+Dados de terceiros não são versionados no repositório. O projeto baixa cada arquivo da origem, registra data e hash, e trabalha sobre a cópia local.
+
+## 5. Arquitetura
+
+Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda lê a lei; a da direita lê o cadastro nacional. O que sai da conciliação só vira dado confiável depois de passar pela tela de validação.
+
+<!-- painel:componentes -->
+| ID | Componente | Trilha | Etapa | Recebe de | Entrega | Responsabilidade | Tecnologia |
+|----|------------|--------|-------|-----------|---------|------------------|------------|
+| C1 | Registro | Legislação municipal | 1 | | pares e URLs semente | Guardar em YAML o que será pesquisado. Ampliar o projeto é acrescentar linhas aqui | YAML, Pydantic |
+| C2 | Coletor | Legislação municipal | 2 | C1 | fotografias datadas | Baixar com cache, respeitar robots.txt e limite por domínio, gravar cada documento com data e hash | httpx, Playwright só quando a página exigir |
+| C3 | Normalizador | Legislação municipal | 3 | C2 | trechos com origem | Converter HTML e PDF em texto, separar por artigo, item e linha de tabela, manter a posição no documento | selectolax, PyMuPDF |
+| C4 | Índice de busca | Legislação municipal | 4 | C3 | trechos candidatos | Busca híbrida, lexical e vetorial, com reranker. Reaproveita o projeto de Graph RAG | BM25, embeddings locais, reranker |
+| C5 | Agente extrator | Legislação municipal | 5 | C4 | achado com evidência | Para cada par, buscar trechos, extrair a alíquota em JSON restrito por esquema e conferir que a evidência citada existe no documento | Harness próprio, llama.cpp |
+| C6 | Ingestão NFS-e | Base nacional NFS-e | 5 | | alíquota cadastrada | Baixar o extrato público, perfilar o leiaute, carregar por município e código de serviço. Adaptador opcional para a API com certificado | Python, SQLite |
+| C7 | Conciliador | Convergência | 6 | C5, C6 | situação do par | Juntar achado e cadastro pela chave município e serviço, aplicar as regras e montar a fila por prioridade | SQL |
+| C8 | **Tela de validação** | Convergência | 7 | C7 | decisão humana | Mostrar lei e cadastro lado a lado; registrar confirmar, corrigir, rejeitar ou adiar | FastAPI, HTMX |
+| C9 | Avaliação | Convergência | 8 | C8 | métricas por configuração | Medir o agente contra o gabarito e comparar modelos e técnicas | Python, pytest |
+| C10 | Exportação | Convergência | 8 | C8 | conjunto validado | Gerar CSV e Parquet do que foi validado, com relatório de cobertura | Python |
+| C11 | Treino | Treino | 9 | C2, C5, C6, C9 | reranker ajustado e adaptador LoRA | Montar exemplos de treino com municípios fora dos 30, ajustar o reranker e o modelo de 4B, exportar o adaptador em GGUF e devolver os dois ao Índice e ao Agente | Unsloth, sentence-transformers, Kaggle |
+
+**Princípios**
+
+- **Evidência obrigatória.** Achado sem trecho literal da lei não entra na conciliação como alíquota; entra como "sem evidência".
+- **A pessoa decide.** Nenhuma alíquota é dada por validada sem passar pela tela.
+- **Etapas retomáveis.** Cada componente lê e grava no banco local; interromper e continuar não repete trabalho.
+- **Configuração em vez de código.** Município novo, serviço novo ou fonte nova entram pelo Registro.
+- **Treina-se a habilidade, não o fato.** O treino ensina a ler a lei e citar a evidência. Nenhuma alíquota dos 30 municípios é vista no treino, para o modelo não decorar valores que mudam com a lei.
+
+## 6. Contratos de dados
+
+Banco único em SQLite, arquivo `dados/agents_iss.db`.
+
+| Entidade | Campos principais | Chave |
+|----------|-------------------|-------|
+| municipio | codigo_ibge, nome, uf, grupo, situacao | codigo_ibge |
+| servico | subitem_lc116, codigo_nacional, descricao | subitem_lc116 |
+| fonte | id, codigo_ibge, tipo, url, ativa | id |
+| documento | id, fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local | id |
+| trecho | id, documento_id, ordem, rotulo, texto | id |
+| achado | id, codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, execucao_id | id |
+| nfse_aliquota | codigo_ibge, codigo_nacional, aliquota, vigencia_inicio, extraido_em, origem | codigo_ibge, codigo_nacional, vigencia_inicio |
+| conciliacao | codigo_ibge, subitem_lc116, achado_id, aliquota_lei, aliquota_nfse, situacao, prioridade | codigo_ibge, subitem_lc116 |
+| validacao | id, codigo_ibge, subitem_lc116, decisao, aliquota_final, base_legal_final, nota, validado_em | id |
+| execucao | id, iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec | id |
+| exemplo_treino | id, codigo_ibge, subitem_lc116, origem, prompt, resposta, filtros, execucao_id | id |
+
+A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `prata` (rótulo automático que passou nos filtros de RF-20) ou `negativo` (par montado para ensinar a abstenção). O campo `adaptador_sha256` fica vazio nas execuções com o modelo base.
+
+**Convenções do banco.** O comando de status conta a partir delas, então toda fase precisa segui-las:
+
+- Em `nfse_aliquota`, `aliquota` vazia registra que o cadastro nacional não tem o par.
+- Em `conciliacao`, `prioridade` vazia significa que o par não entrou na fila da tela.
+- Em `validacao`, vale a última linha do par. Confirmar, corrigir e rejeitar decidem o par; adiar não. O indicador de pares validados conta só confirmar e corrigir.
+- A situação do município é cumulativa. Coletado exige trecho em todas as fontes ativas.
+- Uma evidência só conta como válida se aparecer literalmente no trecho citado.
+- Uma execução só entra nos indicadores da matriz e do eixo de treino quando tem achado para todos os pares.
+
+**Saída do agente extrator.** O modelo só pode responder neste formato, imposto por gramática no llama.cpp:
+
+```json
+{
+  "type": "object",
+  "required": ["encontrou", "aliquota_percentual", "base_legal", "evidencia", "trecho_id", "confianca"],
+  "properties": {
+    "encontrou": { "type": "boolean" },
+    "aliquota_percentual": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+    "base_legal": { "type": ["string", "null"] },
+    "vigencia_inicio": { "type": ["string", "null"] },
+    "evidencia": { "type": ["string", "null"] },
+    "trecho_id": { "type": ["string", "null"] },
+    "confianca": { "type": "string", "enum": ["alta", "media", "baixa"] },
+    "observacao": { "type": ["string", "null"] }
+  }
+}
+```
+
+**Situações da conciliação**
+
+| Situação | Condição | Prioridade na fila |
+|----------|----------|--------------------|
+| DIVERGE | Lei e cadastro têm alíquota e elas diferem em mais de 0,01 ponto percentual | 1 |
+| FORA_DA_FAIXA | Alíquota da lei abaixo de 2% ou acima de 5%. É sinal de alerta, não erro: há exceções legais | 2 |
+| AUSENTE_NA_BASE | A lei tem alíquota e o cadastro nacional não tem para o par | 3 |
+| SEM_EVIDENCIA | O agente não achou alíquota, ou a evidência citada não confere com o documento | 4 |
+| CONFERE | Lei e cadastro têm a mesma alíquota | 5, por amostragem |
+
+Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâncias estão erradas dos dois lados.
+
+## 7. Requisitos
+
+<!-- painel:requisitos -->
+| ID | Tipo | Prioridade | Requisito | Critério de aceite | Situação |
+|----|------|------------|-----------|--------------------|----------|
+| RF-01 | Funcional | Essencial | O Registro define municípios, serviços e fontes em arquivos YAML validados na carga | Arquivo inválido interrompe a execução com mensagem que aponta linha e campo | Entregue |
+| RF-02 | Funcional | Essencial | Os códigos de município do Registro são conferidos contra a API de localidades do IBGE | Código inexistente ou nome divergente falha a validação | Entregue |
+| RF-03 | Funcional | Essencial | O Coletor grava cada documento como fotografia imutável com URL, data e SHA-256 | Recoletar a mesma URL sem mudança de conteúdo não cria documento novo | Proposto |
+| RF-04 | Funcional | Essencial | O Coletor respeita robots.txt e um intervalo mínimo por domínio, configurável | Teste com servidor local comprova bloqueio por robots e o intervalo entre requisições | Proposto |
+| RF-05 | Funcional | Essencial | O Normalizador converte HTML e PDF com texto em trechos rotulados por artigo, item ou linha de tabela | Em amostra de 20 documentos, 95% dos trechos mantêm o rótulo correto | Proposto |
+| RF-06 | Funcional | Importante | PDF sem camada de texto é marcado como pendente de OCR e não segue para a extração | O documento aparece no relatório de cobertura com o motivo | Proposto |
+| RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Proposto |
+| RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Proposto |
+| RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Proposto |
+| RF-10 | Funcional | Essencial | A Ingestão NFS-e baixa o extrato público, registra data e hash e perfila o leiaute antes de carregar | Relatório de perfil lista colunas, tipos e contagem por UF; carga falha se o leiaute mudar | Proposto |
+| RF-11 | Funcional | Desejável | Adaptador para a API de Parâmetros Municipais, ativado só quando houver certificado configurado | Sem certificado, o adaptador não é chamado e nada falha | Proposto |
+| RF-12 | Funcional | Essencial | O Conciliador classifica cada par em uma das cinco situações da seção 6 | Os 600 pares recebem situação; nenhum fica sem classificar | Proposto |
+| RF-13 | Funcional | Essencial | A Tela mostra, para cada par, a evidência da lei com link da fonte ao lado do registro da NFS-e | A pessoa decide sem abrir outro sistema | Proposto |
+| RF-14 | Funcional | Essencial | A Tela registra confirmar, corrigir, rejeitar ou adiar, com nota opcional e atalhos de teclado | Cada decisão grava uma linha em validacao com data e hora | Proposto |
+| RF-15 | Funcional | Importante | A fila da Tela segue a prioridade da conciliação e permite filtrar por município, serviço e situação | Filtros combinam entre si e a ordem respeita a prioridade | Proposto |
+| RF-16 | Funcional | Essencial | A Exportação gera CSV e Parquet apenas com pares validados, com base legal e fonte | Arquivo reabre sem perda e traz uma linha por par validado | Proposto |
+| RF-17 | Funcional | Essencial | A Avaliação mede o agente contra o gabarito por configuração de execução | Relatório traz acurácia exata, cobertura, evidência válida e abstenção correta, com intervalo de confiança | Proposto |
+| RF-18 | Funcional | Importante | O comando de status regrava no SPEC.md a situação de cada município e a tabela de indicadores, e nada além disso | Rodar o comando duas vezes sem mudança no banco não altera o arquivo; o painel mostra os novos números | Entregue |
+| RF-19 | Funcional | Essencial | O conjunto de treino é montado só com municípios de fora dos 30 desta especificação, com origem e filtros de cada exemplo registrados | Teste automático confirma que nenhum codigo_ibge de exemplo_treino está na seção 10 | Proposto |
+| RF-20 | Funcional | Essencial | Um rótulo prata só entra no treino quando a evidência confere literalmente, as amostras da autoconsistência concordam e a alíquota bate com o extrato da NFS-e | Amostra de 50 exemplos prata conferida à mão tem ao menos 95% de rótulos corretos | Proposto |
+| RF-21 | Funcional | Importante | O reranker ajustado é comparado ao original na recuperação nos 5 primeiros, medida no gabarito | O ganho sai com intervalo de confiança; sem ganho, o original continua em uso | Proposto |
+| RF-22 | Funcional | Essencial | O adaptador LoRA do modelo de 4B é exportado em GGUF e carregado pelo llama.cpp sobre o modelo base | A mesma execução roda com e sem adaptador mudando só a configuração | Proposto |
+| RF-23 | Funcional | Desejável | O GRPO usa como recompensa as verificações de RF-08, RF-09 e RN-01, mais a abstenção correta, e exige que a alíquota apareça na evidência citada | Testes unitários cobrem a recompensa, inclusive evidência literal que não contém a alíquota | Proposto |
+| RN-01 | Regra | Essencial | A comparação de alíquotas usa tolerância de 0,01 ponto percentual | Teste unitário cobre os limites da tolerância | Proposto |
+| RN-02 | Regra | Importante | Alíquota fora de 2% a 5% gera alerta e nunca é descartada automaticamente | O par vai para a fila com a situação FORA_DA_FAIXA | Proposto |
+| RNF-01 | Não funcional | Essencial | O projeto roda inteiro em Windows 11 com uma GPU de 16 GB, sem serviço pago | Instalação limpa seguindo o README chega à tela de validação | Proposto |
+| RNF-02 | Não funcional | Essencial | Acrescentar um município exige apenas editar o Registro | Um 31º município percorre o fluxo sem alteração de código | Proposto |
+| RNF-03 | Não funcional | Importante | Toda etapa é retomável e idempotente | Interromper e reexecutar não duplica documentos, achados nem validações | Proposto |
+| RNF-04 | Não funcional | Importante | Cada execução registra modelo, quantização, técnicas, adaptador e versão desta especificação | Dois resultados quaisquer podem ser comparados pela tabela execucao | Proposto |
+| RNF-05 | Não funcional | Desejável | A fila completa dos 600 pares é processada em uma noite na máquina de referência | Execução completa em até 8 horas com o modelo de 14B | Proposto |
+| RNF-06 | Não funcional | Essencial | O treino não tem custo: roda na GPU local ou em cota gratuita de nuvem, e retoma de checkpoint quando a sessão cai | Uma sessão interrompida continua do último checkpoint sem recomeçar | Proposto |
+
+## 8. Tela de validação
+
+Aplicação web local, servida em `localhost`, sem login.
+
+- **Fila, à esquerda.** Pares ordenados pela prioridade da conciliação, com a situação em destaque e filtros por município, serviço e situação.
+- **Lei, ao centro.** Alíquota extraída, base legal, vigência e a evidência literal com o entorno do trecho. Link para a fotografia do documento e para a URL de origem.
+- **Cadastro nacional, à direita.** Alíquota da NFS-e, código nacional, data do extrato.
+- **Decisão, embaixo.** Confirmar a alíquota da lei, corrigir informando o valor e a base legal, rejeitar o achado ou adiar. Nota livre.
+- **Teclado.** Uma tecla por decisão e setas para andar na fila, porque são 600 pares.
+- **Rastro.** Nenhuma decisão é apagada; corrigir uma validação grava outra linha.
+
+## 9. Avaliação
+
+O gabarito são as linhas de `validacao` com decisão confirmar ou corrigir.
+
+| Métrica | Definição |
+|---------|-----------|
+| Acurácia exata | Pares em que a alíquota do agente é igual à do gabarito, dentro da tolerância |
+| Cobertura | Pares em que o agente devolveu alíquota com evidência válida |
+| Evidência válida | Achados cuja evidência confere literalmente com o documento |
+| Abstenção correta | Pares sem alíquota na lei coletada em que o agente respondeu que não encontrou |
+| Recuperação nos 5 primeiros | Pares em que o trecho do gabarito está entre os 5 candidatos do Índice |
+
+**Matriz de experimentos.** Cada célula é uma execução completa sobre o mesmo conjunto de fotografias. A matriz mínima tem 10 execuções: dois modelos por cinco níveis de harness.
+
+- Modelos: um de 4B e um de 14B, ambos em GGUF e em Q4.
+- Nível 0: resposta livre, sem restrição.
+- Nível 1: saída restrita por gramática.
+- Nível 2: mais a verificação literal da evidência.
+- Nível 3: mais autoconsistência com várias amostras.
+- Nível 4: mais uma segunda passada de refinamento.
+
+Só se comparam configurações depois de 300 pares validados. As diferenças são relatadas com intervalo de confiança por bootstrap.
+
+**Eixo de treino.** Na fase F6, a matriz ganha até quatro execuções, todas sobre as mesmas fotografias: o 4B ajustado por LoRA e o 4B ajustado mais GRPO, cada um nos níveis 2 e 4. A comparação que interessa é o 4B ajustado no nível 2 contra o 14B no nível 4. O reranker ajustado entra como ablação separada, medido pela recuperação nos 5 primeiros.
+
+- O gabarito dos 30 municípios nunca é usado no treino; ele só mede.
+- Como os rótulos prata favorecem os casos em que lei e cadastro concordam, os resultados do eixo de treino saem separados por situação da conciliação.
+
+## 10. Municípios iniciais
+
+As 26 capitais, o Distrito Federal e três polos de serviços paulistas fora da capital. A lista é configuração: troca-se à vontade no Registro.
+
+<!-- painel:municipios -->
+| IBGE | Município | UF | Grupo | Situação | Observação |
+|------|-----------|----|-------|----------|------------|
+| 1200401 | Rio Branco | AC | Capital | A mapear | |
+| 2704302 | Maceió | AL | Capital | A mapear | |
+| 1600303 | Macapá | AP | Capital | A mapear | |
+| 1302603 | Manaus | AM | Capital | A mapear | Levantamento de terceiros em nov/2026 aponta ausência de alíquota no Sistema Nacional; conferir no extrato |
+| 2927408 | Salvador | BA | Capital | A mapear | |
+| 2304400 | Fortaleza | CE | Capital | A mapear | |
+| 5300108 | Brasília | DF | Distrito Federal | A mapear | O ISS é cobrado pelo Distrito Federal |
+| 3205309 | Vitória | ES | Capital | A mapear | |
+| 5208707 | Goiânia | GO | Capital | A mapear | |
+| 2111300 | São Luís | MA | Capital | A mapear | |
+| 5103403 | Cuiabá | MT | Capital | A mapear | |
+| 5002704 | Campo Grande | MS | Capital | A mapear | |
+| 3106200 | Belo Horizonte | MG | Capital | A mapear | |
+| 1501402 | Belém | PA | Capital | A mapear | |
+| 2507507 | João Pessoa | PB | Capital | A mapear | |
+| 4106902 | Curitiba | PR | Capital | A mapear | |
+| 2611606 | Recife | PE | Capital | A mapear | Levantamento de terceiros em nov/2026 aponta ausência de alíquota no Sistema Nacional; conferir no extrato |
+| 2211001 | Teresina | PI | Capital | A mapear | |
+| 3304557 | Rio de Janeiro | RJ | Capital | A mapear | |
+| 2408102 | Natal | RN | Capital | A mapear | |
+| 4314902 | Porto Alegre | RS | Capital | A mapear | |
+| 1100205 | Porto Velho | RO | Capital | A mapear | |
+| 1400100 | Boa Vista | RR | Capital | A mapear | |
+| 4205407 | Florianópolis | SC | Capital | A mapear | |
+| 3550308 | São Paulo | SP | Capital | A mapear | |
+| 2800308 | Aracaju | SE | Capital | A mapear | |
+| 1721000 | Palmas | TO | Capital | A mapear | |
+| 3534401 | Osasco | SP | Polo de serviços | A mapear | |
+| 3505708 | Barueri | SP | Polo de serviços | A mapear | Levantamento de terceiros em nov/2026 aponta ausência de alíquota no Sistema Nacional; conferir no extrato |
+| 3509502 | Campinas | SP | Polo de serviços | A mapear | |
+
+Cada município anda pelas situações abaixo, nesta ordem. A coluna Fase diz em que fase a situação é alcançada.
+
+<!-- painel:esteira -->
+| Situação | Fase | Significado |
+|----------|------|-------------|
+| A mapear | | Nada feito ainda |
+| Fontes mapeadas | F2 | URLs semente da legislação conferidas e gravadas no Registro |
+| Coletado | F2 | Documentos fotografados e separados em trechos |
+| Extraído | F3 | O agente rodou os 20 serviços do município |
+| Conciliado | F4 | Os pares do município têm situação atribuída |
+| Validado | F4 | Os pares do município na fila foram decididos na tela |
+
+## 11. Serviços iniciais
+
+Vinte subitens da lista anexa à LC 116/2003: os nove de informática e onze de uso frequente. O código nacional de cada um é preenchido na ingestão, a partir da lista oficial.
+
+<!-- painel:servicos -->
+| Subitem | Descrição resumida | Grupo |
+|---------|--------------------|-------|
+| 1.01 | Análise e desenvolvimento de sistemas | Informática |
+| 1.02 | Programação | Informática |
+| 1.03 | Processamento, armazenamento ou hospedagem de dados | Informática |
+| 1.04 | Elaboração de programas de computador | Informática |
+| 1.05 | Licenciamento ou cessão de direito de uso de programas | Informática |
+| 1.06 | Assessoria e consultoria em informática | Informática |
+| 1.07 | Suporte técnico em informática | Informática |
+| 1.08 | Planejamento, confecção e manutenção de páginas eletrônicas | Informática |
+| 1.09 | Disponibilização de conteúdo de áudio, vídeo, imagem e texto pela internet | Informática |
+| 4.03 | Hospitais, clínicas, laboratórios e congêneres | Saúde |
+| 7.02 | Execução de obras de construção civil | Construção |
+| 8.02 | Instrução, treinamento e avaliação de conhecimentos | Educação |
+| 10.05 | Agenciamento, corretagem ou intermediação de bens móveis ou imóveis | Intermediação |
+| 11.02 | Vigilância, segurança ou monitoramento | Segurança |
+| 14.01 | Manutenção e conservação de máquinas, veículos e equipamentos | Manutenção |
+| 15.01 | Administração de fundos, consórcios, cartões e carteiras | Financeiro |
+| 17.01 | Assessoria ou consultoria de qualquer natureza | Apoio técnico |
+| 17.06 | Propaganda e publicidade | Apoio técnico |
+| 17.14 | Advocacia | Apoio técnico |
+| 17.19 | Contabilidade | Apoio técnico |
+
+## 12. Estrutura do repositório
+
+```text
+agents-iss/
+  SPEC.md                  esta especificação
+  painel.html              painel que lê o SPEC.md
+  README.md                instalação e uso, em inglês
+  LICENSE                  MIT
+  pyproject.toml           pacote e dependências
+  requirements.lock        versões testadas
+  .githooks/               pre-commit que procura segredos com gitleaks
+  config/
+    municipios.yaml        registro de municípios e URLs semente
+    servicos.yaml          subitens pesquisados
+    coleta.yaml            intervalo por domínio, agente de usuário, limites
+    modelos.yaml           modelos GGUF e parâmetros de execução
+    treino.yaml            municípios de treino, filtros e hiperparâmetros
+  src/agents_iss/
+    cli.py                 linha de comando agents-iss
+    banco.py               esquema do banco da seção 6
+    status.py              comando de status
+    registro/              C1
+    coletor/               C2
+    normalizador/          C3
+    indice/                C4
+    agente/                C5
+    nfse/                  C6
+    conciliador/           C7
+    tela/                  C8
+    avaliacao/             C9
+    exportacao/            C10
+    treino/                C11
+  notebooks/               cadernos de treino para Kaggle e Colab
+  dados/                   fora do versionamento: fotografias, banco, extratos, adaptadores
+  testes/
+```
+
+## 13. Decisões
+
+| ID | Decisão | Motivo | Situação |
+|----|---------|--------|----------|
+| D-01 | SQLite como único banco | Um arquivo, sem serviço, suficiente para 600 pares e para milhares | Tomada |
+| D-02 | llama.cpp como servidor de inferência, pela API compatível com OpenAI | Roda em Windows com Radeon por Vulkan ou HIP e aceita gramática | Tomada |
+| D-03 | Harness próprio, sem framework de agentes | O harness é o objeto de estudo; framework esconderia o que se quer medir | Tomada |
+| D-04 | Tela em FastAPI com HTMX | Sem cadeia de build de front-end; a tela é simples. Angular fica como alternativa se a tela crescer | Aberta |
+| D-05 | Extrato público como base nacional padrão; API com certificado opcional | Mantém custo zero e permite que qualquer pessoa reproduza | Tomada |
+| D-06 | Não versionar dados de terceiros | A página do extrato é publicada sob licença sem derivações; o projeto baixa da origem | Tomada |
+| D-07 | URLs semente curadas à mão para os 30 municípios | Descoberta automática de fontes é problema à parte; fica para depois | Tomada |
+| D-08 | Apenas fontes oficiais na coleta | Agregadores privados de leis têm termos de uso próprios | Tomada |
+| D-09 | Treino só com municípios fora dos 30; o gabarito só mede | Evita que o modelo decore alíquotas e mantém a matriz da F5 comparável | Tomada |
+| D-10 | Rótulos prata gerados pelo 14B local no nível 4 e filtrados pela concordância com o extrato | Duas fontes independentes que concordam dão rótulo confiável sem custo e sem rotular à mão | Tomada |
+| D-11 | Kaggle como caminho padrão do treino, com Unsloth; GPU local como alternativa | O treino com ROCm no Windows ainda tem atrito; o Kaggle dá GPU NVIDIA em cota semanal gratuita | Tomada |
+| D-12 | Modelo base com licença Apache 2.0 e mesma família nos tamanhos 4B e 14B | Permite publicar o adaptador e comparar tamanhos sem trocar de família. Candidatos: Qwen3, Qwen3.5, Gemma 4 | Aberta |
+| D-13 | Publicar o adaptador e os exemplos de treino sem nenhum campo vindo do extrato | Lei não tem proteção autoral (Lei 9.610/98, art. 8º, IV); o extrato tem licença sem derivações | Tomada |
+| D-14 | Código sob licença MIT | Curta e permissiva, para quem baixar o projeto reaproveitar | Tomada |
+| D-15 | Testes de ponta a ponta como mecanismo principal, com os modos de falha escritos antes do código | O teste exercita o que a pessoa usa: a linha de comando e o painel | Tomada |
+
+## 14. Riscos
+
+| Risco | Efeito | Resposta |
+|-------|--------|----------|
+| Leiaute do extrato não documentado | A carga pode interpretar colunas errado | Perfilar antes de carregar, na fase F1, e falhar se o leiaute mudar |
+| Municípios sem alíquota cadastrada no Sistema Nacional | Muitos pares caem em AUSENTE_NA_BASE | É resultado, não defeito: a situação existe para isso |
+| Sites municipais heterogêneos e PDFs digitalizados | Coleta e normalização custam mais que o previsto | Sementes curadas, OCR como pendência explícita (RF-06) |
+| Modelo pequeno erra o formato da resposta | Achados inutilizáveis | Gramática obrigatória (RF-08) |
+| Evidência inventada pelo modelo | Alíquota falsa com aparência de fundamentada | Verificação literal da evidência (RF-09) e decisão humana |
+| Extrato desatualizado em relação ao cadastro vivo | Divergências que já foram corrigidas | Registrar a data do extrato na tela; adaptador da API como opção |
+| Contaminação entre treino e teste | O ganho do treino sai inflado | Separação por município (D-09) e teste automático (RF-19) |
+| Rótulos prata enviesados para os casos fáceis | O modelo ajustado melhora onde já ia bem | Exemplos de abstenção e resultado separado por situação da conciliação |
+| Modelo burla a recompensa no GRPO | Cita trecho literal que não sustenta a alíquota | Recompensa exige a alíquota dentro da evidência (RF-23) |
+| Cota gratuita de nuvem muda ou some | O treino para no meio | Checkpoints (RNF-06) e GPU local como alternativa |
+| ISS em extinção: transição de 2029 a 2032 e fim em 2033 | O domínio tem prazo de validade | A arquitetura não depende do tributo; serve a outras pesquisas normativas por jurisdição |
+
+## 15. Fases
+
+O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega e um critério de saída. A fase só conta como concluída quando todas as tarefas e todos os critérios estão marcados. F1 e F2 podem correr em paralelo depois de F0, e as duas trilhas se encontram em F4. O treino (F6) só começa com a linha de base da F5 pronta, para haver com o que comparar.
+
+<!-- painel:fases -->
+
+### F0 · Fundação
+
+- **Trilha:** Tronco
+- **Objetivo:** Deixar o projeto executável do zero e o monitoramento funcionando antes de qualquer coleta.
+- **Entradas:** Esta especificação
+- **Entregáveis:** Repositório com a estrutura da seção 12; Registro carregado e validado; Banco SQLite criado; Comando de status
+- **Componentes:** C1
+- **Requisitos:** RF-01, RF-02, RF-18
+- **Depende de:** nenhuma
+
+**Tarefas**
+
+- [x] **T-01** Criar o repositório com a estrutura da seção 12 e o ambiente Python
+- [x] **T-02** Escrever os esquemas do Registro e carregar municípios e serviços desta especificação
+- [x] **T-03** Validar os 30 códigos de município contra o IBGE
+- [x] **T-04** Criar o banco SQLite com as entidades da seção 6
+- [x] **T-05** Implementar o comando de status, que regrava a situação dos municípios e os indicadores neste arquivo
+
+**Critério de saída**
+
+- [x] A validação do Registro passa com 30 municípios e 20 serviços
+- [x] O banco existe com as dez entidades da seção 6
+- [x] Rodar o comando de status muda este arquivo e o painel mostra a mudança
+
+### F1 · Base nacional
+
+- **Trilha:** Base nacional NFS-e
+- **Objetivo:** Ter, para cada par, a alíquota cadastrada no Sistema Nacional ou o registro de que ela não existe.
+- **Entradas:** Extrato público de alíquotas (FD-1); Registro
+- **Entregáveis:** Extrato baixado com data e hash; Relatório de perfil do leiaute; Tabela nfse_aliquota carregada
+- **Componentes:** C6
+- **Requisitos:** RF-10, RF-11
+- **Depende de:** F0
+
+**Tarefas**
+
+- [ ] **T-06** Baixar o extrato de alíquotas e registrar data e hash
+- [ ] **T-07** Perfilar o leiaute do extrato e documentar as colunas na seção 6
+- [ ] **T-08** Carregar nfse_aliquota para os 30 municípios e os 20 subitens
+- [ ] **T-09** Conferir no extrato a situação de Manaus, Recife e Barueri
+
+**Critério de saída**
+
+- [ ] O leiaute do extrato está documentado nesta especificação
+- [ ] Os 600 pares têm alíquota carregada ou ausência registrada
+- [ ] Recarregar o mesmo extrato não duplica linhas
+
+### F2 · Coleta
+
+- **Trilha:** Legislação municipal
+- **Objetivo:** Ter a legislação de ISS dos 30 municípios fotografada e separada em trechos.
+- **Entradas:** URLs semente de cada município; Registro
+- **Entregáveis:** Fontes mapeadas por município; Fotografias com data e hash; Trechos rotulados; Relatório de cobertura com as pendências de OCR
+- **Componentes:** C2, C3
+- **Requisitos:** RF-03, RF-04, RF-05, RF-06
+- **Depende de:** F0
+
+**Tarefas**
+
+- [ ] **T-10** Mapear as URLs semente dos 30 municípios
+- [ ] **T-11** Implementar o Coletor com cache, robots.txt e limite por domínio
+- [ ] **T-12** Implementar o Normalizador para HTML e PDF com texto
+- [ ] **T-13** Conferir a cobertura do Querido Diário para os 30 municípios
+
+**Critério de saída**
+
+- [ ] Os 30 municípios estão em Coletado ou têm pendência justificada
+- [ ] O teste de robots.txt e de intervalo por domínio passa
+- [ ] Em amostra de 20 documentos, 95% dos trechos têm o rótulo correto
+
+### F3 · Extração
+
+- **Trilha:** Legislação municipal
+- **Objetivo:** Obter, para cada par, um achado com evidência literal da lei.
+- **Entradas:** Trechos da fase F2; Modelo GGUF local
+- **Entregáveis:** Índice de busca; Agente com saída por gramática e verificação de evidência; Primeira execução completa registrada
+- **Componentes:** C4, C5
+- **Requisitos:** RF-07, RF-08, RF-09, RNF-04, RNF-05
+- **Depende de:** F2
+
+**Tarefas**
+
+- [ ] **T-14** Integrar o Índice de busca a partir do projeto de Graph RAG
+- [ ] **T-15** Subir o llama.cpp com um modelo de 14B e saída por gramática
+- [ ] **T-16** Implementar o laço do Agente com verificação de evidência
+- [ ] **T-17** Rodar a primeira execução completa nos 600 pares
+
+**Critério de saída**
+
+- [ ] Nenhuma resposta fora do esquema nos 600 pares
+- [ ] Toda evidência aceita confere literalmente com o trecho citado
+- [ ] A execução está registrada com modelo, quantização e técnicas
+
+### F4 · Conciliação e validação
+
+- **Trilha:** Tronco
+- **Objetivo:** Classificar cada par e formar o gabarito pela decisão de uma pessoa.
+- **Entradas:** Achados da fase F3; Alíquotas da fase F1
+- **Entregáveis:** Conciliador; Tela de validação; 300 pares validados
+- **Componentes:** C7, C8
+- **Requisitos:** RF-12, RF-13, RF-14, RF-15, RN-01, RN-02
+- **Depende de:** F1, F3
+
+**Tarefas**
+
+- [ ] **T-18** Implementar o Conciliador com as cinco situações
+- [ ] **T-19** Construir a Tela de validação com fila, comparação e decisões
+- [ ] **T-20** Validar os primeiros 300 pares
+
+**Critério de saída**
+
+- [ ] Os 600 pares têm situação atribuída
+- [ ] 300 pares estão validados na tela
+- [ ] Cada decisão está gravada com data e hora, sem sobrescrita
+
+### F5 · Avaliação
+
+- **Trilha:** Tronco
+- **Objetivo:** Medir o agente contra o gabarito e responder quanto o harness compensa o tamanho do modelo.
+- **Entradas:** Gabarito da fase F4; Fotografias da fase F2
+- **Entregáveis:** Métricas da seção 9 implementadas; Matriz de 10 execuções rodada; Relatório com intervalos de confiança
+- **Componentes:** C9
+- **Requisitos:** RF-17
+- **Depende de:** F4
+
+**Tarefas**
+
+- [ ] **T-21** Implementar as métricas da seção 9
+- [ ] **T-22** Rodar a matriz: 4B contra 14B, nos cinco níveis de harness
+- [ ] **T-23** Escrever o relatório de resultados
+
+**Critério de saída**
+
+- [ ] As 10 execuções rodaram sobre as mesmas fotografias
+- [ ] O relatório traz as cinco métricas com intervalo de confiança
+
+### F6 · Treino
+
+- **Trilha:** Treino
+- **Objetivo:** Medir quanto um ajuste fino sem custo aproxima o 4B do 14B, ensinando a ler a lei e citar a evidência sem decorar alíquotas.
+- **Entradas:** Linha de base da matriz da fase F5; Leis de municípios fora dos 30, pelo Querido Diário; Extrato da NFS-e da fase F1; GPU local ou cota gratuita do Kaggle
+- **Entregáveis:** Exemplos de treino prata e negativos, com origem e filtros; Reranker ajustado e comparado ao original; Adaptador LoRA do 4B em GGUF; Execuções do eixo de treino na matriz; Seção de treino no relatório
+- **Componentes:** C11, C4, C5
+- **Requisitos:** RF-19, RF-20, RF-21, RF-22, RF-23, RNF-06
+- **Depende de:** F5
+
+**Tarefas**
+
+- [ ] **T-24** Coletar pelo Querido Diário leis de ISS de municípios fora dos 30 e escolher o modelo base (D-12)
+- [ ] **T-25** Gerar os rótulos prata com o 14B no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
+- [ ] **T-26** Conferir à mão uma amostra de 50 exemplos prata
+- [ ] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
+- [ ] **T-28** Ajustar o 4B com LoRA no Kaggle e exportar o adaptador em GGUF
+- [ ] **T-29** Rodar GRPO sobre o 4B ajustado, ou registrar no relatório por que ficou de fora
+- [ ] **T-30** Rodar as execuções do eixo de treino e escrever a seção de treino do relatório
+
+**Critério de saída**
+
+- [ ] Nenhum município dos 30 aparece nos exemplos de treino
+- [ ] O 4B ajustado tem resultado na matriz, com intervalo de confiança e separado por situação da conciliação
+- [ ] Todo o treino rodou sem gasto e retoma de checkpoint
+
+### F7 · Publicação
+
+- **Trilha:** Tronco
+- **Objetivo:** Deixar o projeto reproduzível por quem baixar o repositório.
+- **Entradas:** Conjunto validado; Relatório das fases F5 e F6
+- **Entregáveis:** Exportação em CSV e Parquet; README em inglês; Prova do 31º município; Adaptador e reranker publicados com ficha do modelo; Vídeo didático sobre a arquitetura e os processos
+- **Componentes:** C10
+- **Requisitos:** RF-16, RNF-01, RNF-02, RNF-03
+- **Depende de:** F6
+
+**Tarefas**
+
+- [ ] **T-31** Implementar a Exportação
+- [ ] **T-32** Escrever o README em inglês
+- [ ] **T-33** Fazer uma instalação limpa em Windows seguindo só o README
+- [ ] **T-34** Incluir um 31º município apenas por configuração
+- [ ] **T-35** Publicar o adaptador e o reranker com ficha do modelo, sem dados do extrato (D-13)
+- [ ] **T-36** Criar um vídeo didático sobre a arquitetura e os processos do projeto
+
+**Critério de saída**
+
+- [ ] A instalação limpa em Windows chega à tela de validação
+- [ ] O 31º município percorre o fluxo sem alteração de código
+- [ ] O conjunto validado está exportado em CSV e Parquet
+
+## 16. Monitoramento
+
+O painel acompanha o processo por três leituras deste arquivo: as caixas marcadas das fases, a situação de cada município na seção 10 e os indicadores abaixo. O comando de status (RF-18), `agents-iss status`, regrava as duas últimas a cada execução; não se editam à mão.
+
+<!-- painel:indicadores -->
+| Indicador | Valor | Meta | Fase |
+|-----------|-------|------|------|
+| Pares com alíquota nacional carregada ou ausência registrada | 0 | 600 | F1 |
+| Municípios com legislação coletada | 0 | 30 | F2 |
+| Pares com achado e evidência válida | 0 | 600 | F3 |
+| Pares com situação na conciliação | 0 | 600 | F4 |
+| Pares validados na tela | 0 | 300 | F4 |
+| Execuções da matriz de experimentos | 0 | 10 | F5 |
+| Exemplos de treino prata aprovados nos filtros | 0 | 1.000 | F6 |
+| Execuções do eixo de treino | 0 | 4 | F6 |
+
+## 17. Convenções deste documento
+
+O painel lê este arquivo a cada abertura. Ele reconhece:
+
+- **O cabeçalho** entre as linhas `---`, de onde vêm nome, versão, situação e data.
+- **Cada título de segundo nível** como uma seção da aba Especificação.
+- **Blocos marcados** por um comentário na linha anterior, no formato `painel:nome`. Os nomes aceitos são `fases`, `indicadores`, `municipios`, `esteira`, `requisitos`, `componentes` e `servicos`. Nas tabelas, o painel usa as colunas pelo nome do cabeçalho: a ordem pode mudar, os nomes não.
+- **Cada fase** como um título de terceiro nível no formato `F0 · Nome`, seguido dos campos em lista (Trilha, Objetivo, Entradas, Entregáveis, Componentes, Requisitos, Depende de) e das listas de caixas sob **Tarefas** e **Critério de saída**. Entradas e entregáveis são separados por ponto e vírgula.
+- **O estado de cada fase**, que não se escreve: o painel o calcula. Concluída quando todas as caixas estão marcadas; em andamento quando alguma está; liberada quando as fases de que depende estão concluídas; aguardando nos demais casos.
+- **Um bloqueio**, quando houver, pelo campo opcional `Bloqueio` na lista da fase, com o motivo. A fase aparece como bloqueada até o campo ser apagado.
+
+Para trabalhar com agentes de código: o agente recebe uma fase por vez, implementa só o que os requisitos dela pedem, comprova cada critério de saída e, ao terminar, marca as caixas e atualiza a situação dos requisitos neste arquivo.
+
+## 18. Glossário
+
+- **ISS ou ISSQN.** Imposto sobre serviços de qualquer natureza, de competência municipal.
+- **NFS-e.** Nota fiscal de serviço eletrônica. O padrão nacional é obrigatório para os municípios desde 1º de janeiro de 2026.
+- **ADN.** Ambiente de dados nacional da NFS-e, o repositório dos documentos e dos parâmetros municipais.
+- **Subitem.** Cada serviço da lista anexa à LC 116/2003, como 1.01.
+- **Código nacional.** Código de tributação nacional de 6 dígitos usado na NFS-e, formado por item, subitem e desdobro.
+- **Harness.** O programa em volta do modelo: ferramentas, contexto, verificação e laço de execução.
+- **Gabarito.** Conjunto de pares validados por uma pessoa, usado para medir o agente.
+- **Fase.** Etapa do trabalho com entregáveis e critério de saída próprios, de F0 a F7.
+- **Ajuste fino com LoRA.** Treino que congela o modelo e aprende só um adaptador pequeno, que se liga e desliga sobre o modelo base.
+- **Rótulo prata.** Resposta gerada automaticamente e aceita por filtros, sem conferência humana caso a caso. O gabarito, conferido por uma pessoa, é o ouro.
+- **GRPO.** Treino por reforço em que o modelo gera várias respostas e aprende com a pontuação dada por verificações automáticas.
+- **Reranker.** Modelo que reordena os trechos candidatos da busca pela relevância para a consulta.
+
+## 19. Referências
+
+- [Alíquotas de ISSQN, Portal da NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/aliquotas)
+- [Documentação da API de Parâmetros Municipais](https://adn.nfse.gov.br/parametrizacao/docs/index.html)
+- [Querido Diário, documentação](https://docs.queridodiario.ok.org.br/en/latest/what-is-it.html)
+- [Códigos dos municípios, IBGE](https://ibge.gov.br/explica/codigos-dos-municipios.php)
+- [CMU 11-768, AI Agents](https://cmu-agents.com/)
+- [Querido Diário, API pública](https://docs.queridodiario.ok.org.br/en/latest/using/public-api.html)
+- [Unsloth, instalação em GPUs AMD](https://unsloth.ai/docs/get-started/install/amd.md)
+- [Unsloth, cadernos de treino](https://unsloth.ai/docs/get-started/unsloth-notebooks)
+- [EAGER: extração com aprendizado por reforço e recompensas verificáveis](https://arxiv.org/pdf/2609.29230)
+- [Lei 9.610/1998, direitos autorais](https://www.planalto.gov.br/ccivil_03/leis/l9610.htm)

@@ -1,0 +1,159 @@
+"""Banco SQLite com as entidades da seção 6 do SPEC.md.
+
+A entidade `exemplo_treino` só é criada na fase F6.
+"""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from .registro.carga import Registro
+
+CAMINHO_PADRAO = Path("dados") / "agents_iss.db"
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS municipio (
+  codigo_ibge INTEGER PRIMARY KEY,
+  nome        TEXT NOT NULL,
+  uf          TEXT NOT NULL,
+  grupo       TEXT NOT NULL,
+  situacao    TEXT NOT NULL DEFAULT 'A mapear'
+);
+CREATE TABLE IF NOT EXISTS servico (
+  subitem_lc116   TEXT PRIMARY KEY,
+  codigo_nacional TEXT,
+  descricao       TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fonte (
+  id          INTEGER PRIMARY KEY,
+  codigo_ibge INTEGER NOT NULL REFERENCES municipio,
+  tipo        TEXT NOT NULL,
+  url         TEXT NOT NULL,
+  ativa       INTEGER NOT NULL DEFAULT 1 CHECK (ativa IN (0, 1)),
+  UNIQUE (codigo_ibge, url)
+);
+CREATE TABLE IF NOT EXISTS documento (
+  id            INTEGER PRIMARY KEY,
+  fonte_id      INTEGER NOT NULL REFERENCES fonte,
+  url           TEXT NOT NULL,
+  coletado_em   TEXT NOT NULL,
+  sha256        TEXT NOT NULL,
+  tipo_mime     TEXT,
+  caminho_local TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trecho (
+  id           INTEGER PRIMARY KEY,
+  documento_id INTEGER NOT NULL REFERENCES documento,
+  ordem        INTEGER NOT NULL,
+  rotulo       TEXT,
+  texto        TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS achado (
+  id              INTEGER PRIMARY KEY,
+  codigo_ibge     INTEGER NOT NULL REFERENCES municipio,
+  subitem_lc116   TEXT NOT NULL REFERENCES servico,
+  aliquota        REAL,
+  base_legal      TEXT,
+  vigencia_inicio TEXT,
+  evidencia       TEXT,
+  trecho_id       INTEGER REFERENCES trecho,
+  confianca       TEXT,
+  execucao_id     INTEGER NOT NULL REFERENCES execucao
+);
+-- aliquota vazia registra que o cadastro nacional não tem o par
+CREATE TABLE IF NOT EXISTS nfse_aliquota (
+  codigo_ibge     INTEGER NOT NULL,
+  codigo_nacional TEXT NOT NULL,
+  aliquota        REAL,
+  vigencia_inicio TEXT NOT NULL DEFAULT '',
+  extraido_em     TEXT NOT NULL,
+  origem          TEXT NOT NULL,
+  PRIMARY KEY (codigo_ibge, codigo_nacional, vigencia_inicio)
+);
+-- prioridade vazia: o par não entrou na fila da tela
+CREATE TABLE IF NOT EXISTS conciliacao (
+  codigo_ibge   INTEGER NOT NULL REFERENCES municipio,
+  subitem_lc116 TEXT NOT NULL REFERENCES servico,
+  achado_id     INTEGER REFERENCES achado,
+  aliquota_lei  REAL,
+  aliquota_nfse REAL,
+  situacao      TEXT NOT NULL CHECK (
+    situacao IN ('DIVERGE', 'FORA_DA_FAIXA', 'AUSENTE_NA_BASE', 'SEM_EVIDENCIA', 'CONFERE')
+  ),
+  prioridade    INTEGER,
+  PRIMARY KEY (codigo_ibge, subitem_lc116)
+);
+CREATE TABLE IF NOT EXISTS validacao (
+  id               INTEGER PRIMARY KEY,
+  codigo_ibge      INTEGER NOT NULL REFERENCES municipio,
+  subitem_lc116    TEXT NOT NULL REFERENCES servico,
+  decisao          TEXT NOT NULL CHECK (decisao IN ('confirmar', 'corrigir', 'rejeitar', 'adiar')),
+  aliquota_final   REAL,
+  base_legal_final TEXT,
+  nota             TEXT,
+  validado_em      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS execucao (
+  id               INTEGER PRIMARY KEY,
+  iniciado_em      TEXT NOT NULL,
+  modelo           TEXT NOT NULL,
+  quantizacao      TEXT NOT NULL,
+  tecnicas         TEXT NOT NULL,
+  adaptador_sha256 TEXT,
+  versao_spec      TEXT NOT NULL
+);
+"""
+
+
+@contextmanager
+def conectar(caminho: Path) -> Iterator[sqlite3.Connection]:
+    """Abre o banco numa transação: grava tudo ou nada."""
+    con = sqlite3.connect(caminho)
+    try:
+        con.execute("PRAGMA foreign_keys = ON")
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def criar(caminho: Path, registro: Registro) -> list[str]:
+    """Cria o que faltar e carrega o Registro. Pode ser repetido. Devolve avisos."""
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    with conectar(caminho) as con:
+        con.executescript(ESQUEMA)
+        con.executemany(
+            "INSERT INTO municipio (codigo_ibge, nome, uf, grupo) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (codigo_ibge) DO UPDATE SET nome = excluded.nome, uf = excluded.uf, grupo = excluded.grupo",
+            [(m.codigo_ibge, m.nome, m.uf, m.grupo) for m in registro.municipios],
+        )
+        con.executemany(
+            "INSERT INTO servico (subitem_lc116, descricao) VALUES (?, ?) "
+            "ON CONFLICT (subitem_lc116) DO UPDATE SET descricao = excluded.descricao",
+            [(s.subitem_lc116, s.descricao) for s in registro.servicos],
+        )
+        con.execute("UPDATE fonte SET ativa = 0")
+        con.executemany(
+            "INSERT INTO fonte (codigo_ibge, tipo, url, ativa) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (codigo_ibge, url) DO UPDATE SET tipo = excluded.tipo, ativa = excluded.ativa",
+            [(m.codigo_ibge, f.tipo, f.url, int(f.ativa)) for m in registro.municipios for f in m.fontes],
+        )
+        return [
+            *_retirar(con, "municipio", "codigo_ibge", {m.codigo_ibge for m in registro.municipios}),
+            *_retirar(con, "servico", "subitem_lc116", {s.subitem_lc116 for s in registro.servicos}),
+        ]
+
+
+def _retirar(con: sqlite3.Connection, tabela: str, chave: str, no_registro: set) -> list[str]:
+    """Apaga o que saiu do Registro e não tem dados ligados; o resto fica, com aviso."""
+    avisos = []
+    sobras = [v for (v,) in con.execute(f"SELECT {chave} FROM {tabela}") if v not in no_registro]
+    for valor in sobras:
+        try:
+            con.execute(f"DELETE FROM {tabela} WHERE {chave} = ?", (valor,))
+        except sqlite3.IntegrityError:
+            avisos.append(
+                f"{tabela} {valor} saiu do Registro, mas tem dados no banco: foi mantido e segue contando"
+            )
+    return avisos

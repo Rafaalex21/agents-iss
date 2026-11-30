@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Painel Agents ISS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: sinais vitais no topo, mapa das fases como linha de metrô, fase em foco ao lado dos indicadores, esteira dos municípios embaixo. */
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --ink: #111927;
+  --ink-2: #434e60;
+  --ink-3: #687285;
+  --line: #dce1e9;
+  --linha-a: #2a78d6;
+  --linha-b: #eb6834;
+  --linha-c: #1baf7a;
+  --warn: #fab219;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+  --font-body: "Barlow", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e131b;
+    --surface: #161d28;
+    --ink: #eaeef4;
+    --ink-2: #b6bfcc;
+    --ink-3: #8a94a5;
+    --line: #293240;
+    --linha-a: #3987e5;
+    --linha-b: #d95926;
+    --linha-c: #199e70;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e131b;
+  --surface: #161d28;
+  --ink: #eaeef4;
+  --ink-2: #b6bfcc;
+  --ink-3: #8a94a5;
+  --line: #293240;
+  --linha-a: #3987e5;
+  --linha-b: #d95926;
+  --linha-c: #199e70;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--font-body); font-variant-numeric: tabular-nums; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+h1, h2, h3 { text-wrap: balance; }
+ul { padding: 0; list-style: none; }
+a { color: inherit; text-underline-offset: 2px; }
+button { font: inherit; color: inherit; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+svg :focus-visible { outline: none; }
+[hidden] { display: none !important; }
+
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+
+/* cabeçalho */
+.cab { background: var(--surface); border-bottom: 1px solid var(--line); }
+.cab .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-end; justify-content: space-between; padding-top: 22px; }
+.ident { display: flex; flex-direction: column; gap: 2px; padding-bottom: 18px; }
+.ident h1 { font: 700 38px/1.05 var(--font-display); letter-spacing: 0.005em; text-transform: uppercase; }
+.ident p { color: var(--ink-2); max-width: 60ch; }
+.lado { display: flex; flex-direction: column; gap: 14px; align-items: flex-end; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: var(--ink-2); }
+.meta b { font-weight: 600; color: var(--ink); }
+.abas { display: flex; gap: 4px; }
+.abas a {
+  display: block; padding: 9px 18px 10px; text-decoration: none; font: 600 17px/1 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--ink-3); border-bottom: 4px solid transparent;
+}
+.abas a:hover { color: var(--ink); }
+.abas a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
+
+main { padding: 24px 0 8px; }
+.pilha { display: flex; flex-direction: column; gap: 20px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card-t { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; justify-content: space-between; }
+.card-t h2 { font: 700 21px/1.15 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; }
+.sub { color: var(--ink-2); font-size: 15px; }
+.peq { font-size: 13.5px; color: var(--ink-3); }
+
+/* sinais vitais */
+.vitais { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.vital { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.vital .rot { font-size: 14px; color: var(--ink-2); }
+.vital .val { font: 700 32px/1 var(--font-display); letter-spacing: 0.01em; }
+.vital .val small { font: 500 15px/1 var(--font-body); color: var(--ink-3); margin-left: 6px; letter-spacing: 0; }
+.vital .nota { font-size: 14px; color: var(--ink-2); }
+.meter { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 999px; background: var(--ink); min-width: 0; }
+
+/* glifo de estado */
+.gl { flex: none; display: block; color: var(--ink); }
+.gl .b { fill: var(--surface); stroke: currentColor; stroke-width: 2; }
+.gl .arc { fill: none; stroke: currentColor; stroke-width: 2.6; }
+.gl .ck { fill: none; stroke: var(--surface); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gl.concluida .b { fill: currentColor; }
+.gl.andamento .b { stroke: var(--line); }
+.gl.aguardando { color: var(--ink-3); }
+.gl.aguardando .b { stroke-dasharray: 2.2 2.2; }
+.gl.bloqueada .b { stroke: var(--warn); stroke-width: 2.6; }
+.gl .ex { fill: var(--ink); font: 700 10px var(--font-body); }
+.estado { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+
+/* mapa das fases */
+.legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--ink-2); }
+.legenda span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.tr { width: 26px; height: 0; border-top: 6px solid var(--ink); border-radius: 3px; }
+.tr.la { border-color: var(--linha-a); } .tr.lb { border-color: var(--linha-b); } .tr.lc { border-color: var(--linha-c); }
+.tr.obra { border-top-style: dotted; border-color: var(--ink-3); border-radius: 0; }
+.mapa { overflow-x: auto; }
+.mapa svg { display: block; width: 100%; min-width: 760px; max-width: 1080px; height: auto; margin: 0 auto; }
+.seg { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.seg.la { stroke: var(--linha-a); } .seg.lb { stroke: var(--linha-b); } .seg.lc { stroke: var(--linha-c); }
+.seg.obra { stroke-dasharray: 0.1 13; opacity: 0.55; }
+.est { cursor: pointer; }
+.est .halo { fill: none; stroke: var(--ink); stroke-width: 2; opacity: 0; }
+.est.sel .halo, .est:focus-visible .halo { opacity: 1; }
+.est .base { fill: var(--surface); stroke: var(--ink); stroke-width: 3.5; }
+.est .trilho { fill: none; stroke: var(--line); stroke-width: 5; }
+.est .arco { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linecap: butt; }
+.est .cod { font: 700 17px var(--font-display); fill: var(--ink); text-anchor: middle; letter-spacing: 0.02em; }
+.est .nome { font: 600 14px var(--font-body); fill: var(--ink); text-anchor: middle; }
+.est .cont { font: 400 12.5px var(--font-body); fill: var(--ink-3); text-anchor: middle; }
+.est.concluida .base { fill: var(--ink); }
+.est.concluida .cod { fill: var(--surface); }
+.est.andamento .base { stroke: none; }
+.est.aguardando .base { stroke: var(--ink-3); stroke-dasharray: 4 4; stroke-width: 2.5; }
+.est.aguardando .cod { fill: var(--ink-3); }
+.est.bloqueada .base { stroke: var(--warn); stroke-width: 4.5; }
+.est .selo-b { fill: var(--warn); }
+.est .selo-t { font: 700 12px var(--font-body); fill: #111927; text-anchor: middle; }
+
+.passos { display: none; flex-direction: column; gap: 6px; }
+.passo { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+.passo[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.passo .n { font-weight: 600; }
+.passo .c { font-size: 13.5px; color: var(--ink-3); }
+.passo .e { grid-column: 2 / 4; font-size: 13.5px; color: var(--ink-2); }
+
+/* fase em foco */
+.duo { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+.fase-t { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.selo { font: 700 22px/1 var(--font-display); background: var(--ink); color: var(--surface); padding: 6px 10px 7px; border-radius: 6px; letter-spacing: 0.03em; }
+.fase-t h2 { font: 700 28px/1.05 var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; margin-right: auto; }
+.trilha { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ink-2); }
+.obj { font-size: 17px; max-width: 68ch; }
+.bloq { border-left: 5px solid var(--warn); background: var(--bg); padding: 10px 14px; border-radius: 6px; }
+.prog { display: flex; flex-direction: column; gap: 6px; }
+.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; }
+.bl { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.bl h3 { font: 600 15px/1.2 var(--font-display); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-2); display: flex; gap: 10px; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.bl h3 span { font: 400 13.5px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+.pts { display: flex; flex-direction: column; gap: 5px; }
+.pts li { padding-left: 14px; position: relative; }
+.pts li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 6px; height: 2px; background: var(--ink-3); }
+.cxs { display: flex; flex-direction: column; gap: 7px; }
+.cxs li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; line-height: 1.4; }
+.cx { width: 16px; height: 16px; margin-top: 3px; border: 2px solid var(--ink-3); border-radius: 4px; display: grid; place-items: center; }
+.cx svg { display: none; }
+.ok .cx { background: var(--ink); border-color: var(--ink); }
+.ok .cx svg { display: block; }
+.ok { color: var(--ink-3); }
+.portao .cx { border-radius: 50%; }
+.fichas { display: flex; flex-wrap: wrap; gap: 6px; }
+.ficha { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px 3px 8px; font-size: 14px; background: var(--surface); }
+button.ficha { cursor: pointer; }
+button.ficha:hover { border-color: var(--ink-3); }
+.ficha .mono { color: var(--ink-2); }
+.reqs { display: flex; flex-direction: column; }
+.reqs li { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: start; font-size: 15px; }
+.reqs li:last-child { border-bottom: 0; padding-bottom: 0; }
+.reqs .mono { color: var(--ink-2); padding-top: 2px; }
+
+/* indicadores */
+.inds { display: flex; flex-direction: column; gap: 16px; }
+.ind { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 10px; align-items: start; }
+.ind .f { font: 700 14px/1 var(--font-display); letter-spacing: 0.04em; border: 1.5px solid var(--ink-3); color: var(--ink-2); border-radius: 5px; padding: 4px 0 5px; text-align: center; margin-top: 2px; }
+.ind .l { display: flex; flex-direction: column; gap: 5px; }
+.ind .v { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.ind .v b { font: 700 19px/1 var(--font-display); white-space: nowrap; }
+.ind .v b small { font: 400 13.5px var(--font-body); color: var(--ink-3); }
+.ind .v span { font-size: 14.5px; line-height: 1.3; }
+
+/* esteira dos municípios */
+.est-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 36px; }
+.est-g table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.est-g th { font: 600 12.5px/1.2 var(--font-body); color: var(--ink-2); text-align: left; vertical-align: bottom; padding: 0 3px 8px; }
+.est-g th.m { width: 36%; }
+.est-g th .n { display: block; font-weight: 400; color: var(--ink-3); white-space: nowrap; }
+.est-g td { padding: 3px; }
+.est-g td.m { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0; }
+.est-g td.m i { font-style: normal; color: var(--ink-3); margin-left: 5px; font-size: 13px; }
+.cel { display: block; height: 14px; border-radius: 4px; background: var(--line); }
+.cel.on { background: var(--ink); }
+.notas { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-2); }
+
+/* dica */
+#dica { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 13.5px; line-height: 1.35; padding: 7px 10px; border-radius: 6px; max-width: 280px; }
+
+/* especificação */
+.esp { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; align-items: start; }
+.esp nav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 1px; }
+.esp nav a { padding: 6px 10px; border-radius: 6px; text-decoration: none; font-size: 15px; line-height: 1.3; color: var(--ink-2); }
+.esp nav a:hover { background: var(--line); color: var(--ink); }
+.doc { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.doc section { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 16px; }
+.doc section > h2 { font: 700 26px/1.1 var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.prose { display: flex; flex-direction: column; gap: 12px; }
+.prose > p, .prose > ul, .prose > ol { max-width: 74ch; }
+.prose ul, .prose ol { padding-left: 22px; display: flex; flex-direction: column; gap: 5px; }
+.prose ul { list-style: disc; } .prose ol { list-style: decimal; }
+.prose li:has(> input) { list-style: none; margin-left: -22px; }
+.prose h3 { font: 700 19px/1.2 var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; margin-top: 10px; }
+.prose pre, pre.raw { margin: 0; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font: 13px/1.5 var(--font-mono); }
+pre.raw { white-space: pre-wrap; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.scroll table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+.scroll th, .scroll td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.scroll th { font-weight: 600; font-size: 13.5px; color: var(--ink-2); white-space: nowrap; background: var(--bg); }
+.scroll tr:last-child td { border-bottom: 0; }
+
+.aviso { border-left: 5px solid var(--ink); background: var(--surface); padding: 16px 18px; border-radius: 8px; display: flex; flex-direction: column; gap: 8px; max-width: 74ch; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; padding-top: 8px; padding-bottom: 36px; color: var(--ink-3); font-size: 14px; }
+.btn { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; color: var(--ink); }
+.btn:hover { border-color: var(--ink-3); }
+body.solta { outline: 3px dashed var(--ink); outline-offset: -8px; }
+
+@media (max-width: 980px) {
+  .duo { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .wrap { padding: 0 16px; }
+  .lado { align-items: flex-start; }
+  .ident h1 { font-size: 30px; }
+  .mapa { display: none; }
+  .passos { display: flex; }
+  .g2, .est-g { grid-template-columns: minmax(0, 1fr); }
+  .esp { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .esp nav { position: static; flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 6px; }
+  .esp nav a { white-space: nowrap; border: 1px solid var(--line); background: var(--surface); }
+  .reqs li { grid-template-columns: 62px minmax(0, 1fr); }
+  .reqs li .estado { grid-column: 2; }
+  .card { padding: 16px; }
+}
+</style>
+</head>
+<body>
+
+<header class="cab">
+  <div class="wrap">
+    <div class="ident">
+      <h1 id="p-nome">Agents ISS</h1>
+      <p id="p-titulo"></p>
+    </div>
+    <div class="lado">
+      <div class="meta" id="p-meta"></div>
+      <nav class="abas" aria-label="Visões do painel">
+        <a href="#monitor" id="aba-monitor" aria-current="page">Monitor</a>
+        <a href="#especificacao" id="aba-especificacao">Especificação</a>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div id="v-monitor" class="pilha"><p id="estado-carga">Lendo o SPEC.md…</p></div>
+    <div id="v-especificacao" hidden></div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span id="fonte">Fonte: SPEC.md publicado junto com esta página.</span>
+    <button class="btn" type="button" id="abrir">Abrir um SPEC.md do computador</button>
+    <input type="file" id="arquivo" accept=".md,.markdown,text/markdown,text/plain" hidden>
+    <span>Também dá para arrastar o arquivo para esta página.</span>
+  </div>
+</footer>
+
+<div id="dica" role="tooltip" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.18/dist/purify.min.js" integrity="sha384-lkArbWjiZKuE+bzKbj1vOEF7DKYBDNvgwZMCt5OH8bdRB92zpzyNska9Q/XKPHQD" crossorigin="anonymous"></script>
+<script>
+(function () {
+  'use strict';
+
+  var SVG = 'http://www.w3.org/2000/svg';
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag), k;
+    if (attrs) for (k in attrs) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k === 'class') n.className = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  }
+  function sv(tag, attrs, text) {
+    var n = document.createElementNS(SVG, tag), k;
+    for (k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function slug(s) {
+    return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+  function limpo(s) { return String(s == null ? '' : s).replace(/\*\*|`/g, '').trim(); }
+  function temLibs() { return !!(window.marked && window.DOMPurify); }
+  function emLinha(node, texto) {
+    if (temLibs()) node.innerHTML = window.DOMPurify.sanitize(window.marked.parseInline(String(texto)));
+    else node.textContent = limpo(texto);
+    return node;
+  }
+
+  /* ---------- leitura do Markdown ---------- */
+
+  function celulas(linha) {
+    var s = linha.trim();
+    if (s.charAt(0) === '|') s = s.slice(1);
+    if (s.charAt(s.length - 1) === '|') s = s.slice(0, -1);
+    return s.split('|').map(function (c) { return c.trim(); });
+  }
+  function lerTabela(linhas) {
+    var chaves = celulas(linhas[0]).map(slug);
+    return linhas.slice(2).map(function (l) {
+      var c = celulas(l), o = {};
+      chaves.forEach(function (k, i) { o[k] = c[i] == null ? '' : c[i]; });
+      return o;
+    });
+  }
+  function lerCabecalho(md) {
+    var dados = {}, corpo = md;
+    if (md.slice(0, 4) === '---\n') {
+      var fim = md.indexOf('\n---', 4);
+      if (fim > 0) {
+        md.slice(4, fim).split('\n').forEach(function (l) {
+          var p = l.indexOf(':');
+          if (p > 0) dados[l.slice(0, p).trim()] = l.slice(p + 1).trim();
+        });
+        corpo = md.slice(md.indexOf('\n', fim + 1) + 1);
+      }
+    }
+    return { dados: dados, corpo: corpo };
+  }
+  function lerFases(linhas) {
+    var fases = [], f = null, modo = 'tarefas';
+    linhas.forEach(function (l) {
+      var h = l.match(/^###\s+(F\d+)\s*[·\-–:]\s*(.+)$/);
+      if (h) { f = { id: h[1], nome: h[2].trim(), campos: {}, tarefas: [], criterios: [] }; fases.push(f); modo = 'tarefas'; return; }
+      if (!f) return;
+      var t = l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/);
+      if (t) { f[modo].push({ feita: t[1] !== ' ', texto: t[2].trim() }); return; }
+      var c = l.match(/^\s*[-*]\s+\*\*([^*:]+):\*\*\s*(.*)$/);
+      if (c) { f.campos[slug(c[1])] = c[2].trim(); return; }
+      var m = l.match(/^\*\*(.+?)\*\*\s*$/);
+      if (m) modo = /^crit/i.test(m[1]) ? 'criterios' : 'tarefas';
+    });
+    fases.forEach(function (x) {
+      var c = x.campos;
+      function lista(v) { return limpo(v).split(/\s*;\s*/).filter(Boolean); }
+      x.trilha = limpo(c.trilha) || 'Tronco';
+      x.objetivo = c.objetivo || '';
+      x.entradas = lista(c.entradas);
+      x.entregaveis = lista(c.entregaveis);
+      x.deps = (c['depende-de'] || '').match(/F\d+/g) || [];
+      x.comps = (c.componentes || '').match(/C\d+/g) || [];
+      x.reqs = (c.requisitos || '').match(/R[A-Z]{1,2}-\d+/g) || [];
+      x.bloqueio = limpo(c.bloqueio);
+      x.nT = x.tarefas.length; x.dT = x.tarefas.filter(function (t) { return t.feita; }).length;
+      x.nC = x.criterios.length; x.dC = x.criterios.filter(function (t) { return t.feita; }).length;
+      x.total = x.nT + x.nC; x.feitas = x.dT + x.dC;
+    });
+    var por = {};
+    fases.forEach(function (x) { por[x.id] = x; });
+    function concl(x) { return x.total > 0 && x.feitas === x.total; }
+    fases.forEach(function (x) {
+      var pend = x.deps.filter(function (d) { return por[d] && !concl(por[d]); });
+      x.pendentes = pend;
+      if (concl(x)) x.estado = 'concluida';
+      else if (x.bloqueio) x.estado = 'bloqueada';
+      else if (x.feitas > 0) x.estado = 'andamento';
+      else if (!pend.length) x.estado = 'liberada';
+      else x.estado = 'aguardando';
+    });
+    return fases;
+  }
+  function lerSpec(texto) {
+    var c = lerCabecalho(String(texto).replace(/\r\n?/g, '\n'));
+    var linhas = c.corpo.split('\n');
+    var spec = { dados: c.dados, nome: '', secoes: [], fases: [], tab: {} };
+    var sec = null, cerca = false, i = 0;
+    while (i < linhas.length) {
+      var l = linhas[i];
+      if (/^\s*```/.test(l)) cerca = !cerca;
+      var h2 = cerca ? null : l.match(/^##\s+(.*)$/);
+      var h1 = cerca ? null : l.match(/^#\s+(.*)$/);
+      var d = cerca ? null : l.match(/^<!--\s*painel:\s*([a-z-]+)\s*-->\s*$/);
+      if (h2) { sec = { titulo: h2[1].trim(), id: 's-' + slug(h2[1]), linhas: [] }; spec.secoes.push(sec); i++; continue; }
+      if (h1 && !sec) { if (!spec.nome) spec.nome = h1[1].trim(); i++; continue; }
+      if (d) {
+        i++;
+        if (d[1] === 'fases') {
+          var j = i;
+          while (j < linhas.length && !/^##\s+/.test(linhas[j])) j++;
+          spec.fases = lerFases(linhas.slice(i, j));
+        } else {
+          var k = i;
+          while (k < linhas.length && !linhas[k].trim()) k++;
+          var tl = [];
+          while (k < linhas.length && /^\s*\|/.test(linhas[k])) { tl.push(linhas[k]); k++; }
+          if (tl.length >= 2) spec.tab[d[1]] = lerTabela(tl);
+        }
+        continue;
+      }
+      if (sec) sec.linhas.push(l);
+      i++;
+    }
+    return spec;
+  }
+  function num(v) {
+    var s = limpo(v).replace(/\./g, '').replace(',', '.');
+    return s !== '' && isFinite(Number(s)) ? Number(s) : null;
+  }
+  function resumo(spec) {
+    var r = { tarefas: 0, tarefasFeitas: 0, criterios: 0, criteriosFeitos: 0 };
+    spec.fases.forEach(function (f) { r.tarefas += f.nT; r.tarefasFeitas += f.dT; r.criterios += f.nC; r.criteriosFeitos += f.dC; });
+    var req = spec.tab.requisitos || [];
+    r.requisitos = req.length;
+    r.requisitosEntregues = req.filter(function (x) { return /^entregue$/i.test(limpo(x.situacao)); }).length;
+    var mun = spec.tab.municipios || [];
+    r.municipios = mun.length;
+    r.municipiosValidados = mun.filter(function (x) { return /^validado$/i.test(limpo(x.situacao)); }).length;
+    r.atual = null;
+    ['andamento', 'liberada', 'bloqueada'].some(function (e) {
+      r.atual = spec.fases.filter(function (f) { return f.estado === e; })[0] || null;
+      return !!r.atual;
+    });
+    if (!r.atual && spec.fases.length) r.atual = spec.fases[spec.fases.length - 1];
+    return r;
+  }
+
+  /* ---------- peças ---------- */
+
+  var NOME_ESTADO = { concluida: 'Concluída', andamento: 'Em andamento', liberada: 'Liberada', aguardando: 'Aguardando', bloqueada: 'Bloqueada' };
+  function textoEstado(f) {
+    if (f.estado === 'aguardando' && f.pendentes.length) return 'Aguardando ' + f.pendentes.join(' e ');
+    return NOME_ESTADO[f.estado];
+  }
+  function glifo(estado, fracao) {
+    var s = sv('svg', { class: 'gl ' + estado, viewBox: '0 0 18 18', width: '18', height: '18', 'aria-hidden': 'true' });
+    s.appendChild(sv('circle', { class: 'b', cx: 9, cy: 9, r: 7 }));
+    if (estado === 'concluida') s.appendChild(sv('path', { class: 'ck', d: 'M5.6 9.3 L8 11.6 L12.5 6.7' }));
+    if (estado === 'andamento') {
+      var C = 2 * Math.PI * 7, p = Math.max(0.06, Math.min(1, fracao || 0));
+      s.appendChild(sv('circle', { class: 'arc', cx: 9, cy: 9, r: 7, 'stroke-dasharray': (p * C).toFixed(2) + ' ' + C.toFixed(2), transform: 'rotate(-90 9 9)' }));
+    }
+    if (estado === 'bloqueada') s.appendChild(sv('text', { class: 'ex', x: 9, y: 12.6, 'text-anchor': 'middle' }, '!'));
+    return s;
+  }
+  function estadoFase(f) {
+    return el('span', { class: 'estado' }, [glifo(f.estado, f.total ? f.feitas / f.total : 0), document.createTextNode(textoEstado(f))]);
+  }
+  var SITUACOES = {
+    'a mapear': 'aguardando', 'proposto': 'liberada', 'rascunho': 'liberada', 'aberta': 'liberada',
+    'fontes mapeadas': 'andamento:0.2', 'aprovado': 'andamento:0.25', 'coletado': 'andamento:0.4',
+    'em construção': 'andamento:0.5', 'em construcao': 'andamento:0.5', 'extraído': 'andamento:0.6', 'extraido': 'andamento:0.6',
+    'conciliado': 'andamento:0.8', 'validado': 'concluida', 'entregue': 'concluida', 'tomada': 'concluida'
+  };
+  function situacao(texto) {
+    var t = limpo(texto), e = SITUACOES[t.toLowerCase()];
+    if (!e) return el('span', { class: 'estado', text: t });
+    var p = e.split(':');
+    return el('span', { class: 'estado' }, [glifo(p[0], Number(p[1] || 0)), document.createTextNode(t)]);
+  }
+  function medidor(feitas, total, rotulo) {
+    var i = el('i'); i.style.width = (total ? Math.min(100, 100 * feitas / total) : 0) + '%';
+    return el('div', { class: 'meter', role: 'img', 'aria-label': rotulo + ': ' + feitas + ' de ' + total }, [i]);
+  }
+  function marca() {
+    var s = sv('svg', { viewBox: '0 0 12 12', width: '12', height: '12', 'aria-hidden': 'true' });
+    s.appendChild(sv('path', { d: 'M2.6 6.3 L5 8.6 L9.5 3.6', fill: 'none', stroke: 'var(--surface)', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return s;
+  }
+  function caixas(itens, portao) {
+    return el('ul', { class: 'cxs' + (portao ? ' portao' : '') }, itens.map(function (t) {
+      return el('li', { class: t.feita ? 'ok' : '' }, [
+        el('span', { class: 'cx', role: 'img', 'aria-label': t.feita ? 'Feito' : 'Pendente' }, [marca()]), emLinha(el('span'), t.texto)]);
+    }));
+  }
+
+  var dica = $('dica');
+  function mostraDica(txt, x, y) {
+    dica.textContent = txt; dica.hidden = false;
+    var w = dica.offsetWidth || 200, h = dica.offsetHeight || 30;
+    dica.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - w - 8)) + 'px';
+    dica.style.top = Math.max(8, Math.min(y + 16, window.innerHeight - h - 8)) + 'px';
+  }
+  function comDica(no, txt) {
+    no.addEventListener('pointermove', function (ev) { mostraDica(txt(), ev.clientX, ev.clientY); });
+    no.addEventListener('pointerleave', function () { dica.hidden = true; });
+    no.addEventListener('focus', function () { var r = no.getBoundingClientRect(); mostraDica(txt(), r.left + r.width / 2, r.bottom - 8); });
+    no.addEventListener('blur', function () { dica.hidden = true; });
+    return no;
+  }
+
+  /* ---------- monitor ---------- */
+
+  var spec = null, selecionada = null;
+
+  function classesTrilha(fases) {
+    var cls = {}, letras = ['la', 'lb', 'lc'], n = 0;
+    fases.forEach(function (f) {
+      if (f.trilha in cls) return;
+      cls[f.trilha] = /tronco/i.test(f.trilha) ? '' : (letras[n++] || '');
+    });
+    return cls;
+  }
+
+  function verVitais(r) {
+    function v(rot, val, de, nota, extra) {
+      var valor = el('span', { class: 'val', text: val });
+      if (de != null) valor.appendChild(el('small', { text: 'de ' + de }));
+      return el('div', { class: 'vital' }, [el('span', { class: 'rot', text: rot }), valor, nota ? el('span', { class: 'nota', text: nota }) : null, extra || null]);
+    }
+    var a = r.atual;
+    return el('div', { class: 'vitais' }, [
+      v('Fase atual', a ? a.id : '—', null, a ? a.nome + ', ' + textoEstado(a).toLowerCase() : 'Nenhuma fase definida'),
+      v('Tarefas concluídas', String(r.tarefasFeitas), r.tarefas, null, medidor(r.tarefasFeitas, r.tarefas, 'Tarefas concluídas')),
+      v('Critérios de saída cumpridos', String(r.criteriosFeitos), r.criterios, null, medidor(r.criteriosFeitos, r.criterios, 'Critérios de saída cumpridos')),
+      v('Requisitos entregues', String(r.requisitosEntregues), r.requisitos, null, medidor(r.requisitosEntregues, r.requisitos, 'Requisitos entregues')),
+      v('Municípios validados', String(r.municipiosValidados), r.municipios, null, medidor(r.municipiosValidados, r.municipios, 'Municípios validados'))
+    ]);
+  }
+
+  function quebra(nome) {
+    var out = [], atual = '';
+    nome.split(/\s+/).forEach(function (p) {
+      if (atual && (atual + ' ' + p).length > 14) { out.push(atual); atual = p; } else atual = atual ? atual + ' ' + p : p;
+    });
+    if (atual) out.push(atual);
+    return out;
+  }
+
+  function verMapa(fases) {
+    var por = {}, cls = classesTrilha(fases);
+    fases.forEach(function (f) { por[f.id] = f; });
+    function prof(f) { if (f._p != null) return f._p; f._p = 0; f.deps.forEach(function (d) { if (por[d]) f._p = Math.max(f._p, prof(por[d]) + 1); }); return f._p; }
+    function suc(f) { return fases.filter(function (x) { return x.deps.indexOf(f.id) >= 0; }); }
+    function alt(f) { if (f._a != null) return f._a; f._a = 1; suc(f).forEach(function (x) { f._a = Math.max(f._a, 1 + alt(x)); }); return f._a; }
+    fases.forEach(function (f) { f._p = null; f._a = null; });
+    fases.forEach(prof); fases.forEach(alt);
+    var raiz = fases.filter(function (f) { return !f.deps.length; }).sort(function (a, b) { return b._a - a._a; })[0];
+    var espinha = {}, cur = raiz;
+    while (cur) { espinha[cur.id] = 1; cur = suc(cur).sort(function (a, b) { return b._a - a._a; })[0]; }
+    var usados = {}, maxP = 0, maxL = 0;
+    fases.forEach(function (f) {
+      var linha = espinha[f.id] ? 0 : 1;
+      while (usados[f._p + ':' + linha]) linha++;
+      usados[f._p + ':' + linha] = 1; f._l = linha;
+      maxP = Math.max(maxP, f._p); maxL = Math.max(maxL, linha);
+    });
+    var DX = 172, PX = 86, Y0 = 46, DY = 108, R = 21, G = 36;
+    var W = PX * 2 + maxP * DX, H = Y0 + maxL * DY + 84;
+    fases.forEach(function (f) { f._x = PX + f._p * DX; f._y = Y0 + f._l * DY; });
+
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': 'Mapa das fases. Cada estação é uma fase; as linhas mostram de quais fases cada uma depende.' });
+    var arestas = [];
+    fases.forEach(function (f) { f.deps.forEach(function (d) { if (por[d]) arestas.push([por[d], f]); }); });
+    arestas.sort(function (a, b) { return (a[1]._l === a[0]._l ? 1 : 0) - (b[1]._l === b[0]._l ? 1 : 0); });
+    arestas.forEach(function (ab) {
+      var a = ab[0], b = ab[1], dy = Math.abs(b._y - a._y), d;
+      if (a._l === b._l) d = 'M' + a._x + ',' + a._y + ' H' + b._x;
+      else if (a._l < b._l) d = 'M' + a._x + ',' + a._y + ' H' + (a._x + G) + ' L' + (a._x + G + dy) + ',' + b._y + ' H' + b._x;
+      else d = 'M' + a._x + ',' + a._y + ' H' + (b._x - G - dy) + ' L' + (b._x - G) + ',' + b._y + ' H' + b._x;
+      var c = cls[a.trilha] || cls[b.trilha] || '';
+      svg.appendChild(sv('path', { class: 'seg ' + c + (a.estado === 'concluida' ? '' : ' obra'), d: d }));
+    });
+    fases.forEach(function (f) {
+      var g = sv('g', { class: 'est ' + f.estado + (f.id === selecionada ? ' sel' : ''), tabindex: '0', role: 'button',
+        'aria-pressed': f.id === selecionada ? 'true' : 'false',
+        'aria-label': f.id + ', ' + f.nome + ': ' + textoEstado(f) + ', ' + f.feitas + ' de ' + f.total + ' itens' });
+      g.appendChild(sv('circle', { class: 'halo', cx: f._x, cy: f._y, r: R + 8 }));
+      g.appendChild(sv('circle', { class: 'base', cx: f._x, cy: f._y, r: R }));
+      if (f.estado === 'andamento') {
+        var C = 2 * Math.PI * (R - 1), p = Math.max(0.05, f.feitas / f.total);
+        g.appendChild(sv('circle', { class: 'trilho', cx: f._x, cy: f._y, r: R - 1 }));
+        g.appendChild(sv('circle', { class: 'arco', cx: f._x, cy: f._y, r: R - 1, 'stroke-dasharray': (p * C).toFixed(1) + ' ' + C.toFixed(1), transform: 'rotate(-90 ' + f._x + ' ' + f._y + ')' }));
+      }
+      g.appendChild(sv('text', { class: 'cod', x: f._x, y: f._y + 6 }, f.id));
+      if (f.estado === 'bloqueada') {
+        g.appendChild(sv('circle', { class: 'selo-b', cx: f._x + 17, cy: f._y - 17, r: 9 }));
+        g.appendChild(sv('text', { class: 'selo-t', x: f._x + 17, y: f._y - 12.8 }, '!'));
+      }
+      var ls = quebra(f.nome), y = f._y + R + 24;
+      ls.forEach(function (t) { g.appendChild(sv('text', { class: 'nome', x: f._x, y: y }, t)); y += 17; });
+      g.appendChild(sv('text', { class: 'cont', x: f._x, y: y }, f.feitas + ' de ' + f.total));
+      g.addEventListener('click', function () { selecionar(f.id); });
+      g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selecionar(f.id, true); } });
+      comDica(g, function () { return f.id + ' · ' + f.nome + ': ' + textoEstado(f).toLowerCase() + '. ' + f.dT + ' de ' + f.nT + ' tarefas, ' + f.dC + ' de ' + f.nC + ' critérios.'; });
+      svg.appendChild(g);
+    });
+
+    var trilhas = Object.keys(cls);
+    var leg = el('div', { class: 'legenda' }, trilhas.map(function (t) {
+      return el('span', null, [el('i', { class: 'tr ' + cls[t] }), document.createTextNode(t)]);
+    }).concat([
+      el('span', null, [el('i', { class: 'tr obra' }), document.createTextNode('Trecho ainda fechado')]),
+      el('span', null, [glifo('concluida'), document.createTextNode('Concluída')]),
+      el('span', null, [glifo('andamento', 0.4), document.createTextNode('Em andamento')]),
+      el('span', null, [glifo('liberada'), document.createTextNode('Liberada')]),
+      el('span', null, [glifo('aguardando'), document.createTextNode('Aguardando')]),
+      el('span', null, [glifo('bloqueada'), document.createTextNode('Bloqueada')])
+    ]));
+
+    var passos = el('div', { class: 'passos' }, fases.map(function (f) {
+      var b = el('button', { class: 'passo', type: 'button', 'aria-pressed': f.id === selecionada ? 'true' : 'false' }, [
+        glifo(f.estado, f.total ? f.feitas / f.total : 0),
+        el('span', { class: 'n', text: f.id + ' · ' + f.nome }),
+        el('span', { class: 'c', text: f.feitas + ' de ' + f.total }),
+        el('span', { class: 'e', text: textoEstado(f) })
+      ]);
+      b.addEventListener('click', function () { selecionar(f.id); });
+      return b;
+    }));
+
+    return el('section', { class: 'card', id: 'mapa-fases' }, [
+      el('div', { class: 'card-t' }, [el('h2', { text: 'Mapa das fases' }), el('span', { class: 'peq', text: 'Escolha uma estação para ver a fase.' })]),
+      leg, el('div', { class: 'mapa' }, [svg]), passos
+    ]);
+  }
+
+  function verFase(f) {
+    var cls = classesTrilha(spec.fases), por = {}, comp = {}, req = {};
+    spec.fases.forEach(function (x) { por[x.id] = x; });
+    (spec.tab.componentes || []).forEach(function (c) { comp[limpo(c.id)] = limpo(c.componente); });
+    (spec.tab.requisitos || []).forEach(function (r) { req[limpo(r.id)] = r; });
+    function bloco(tit, conta, corpo) {
+      var h = el('h3', { text: tit });
+      if (conta) h.appendChild(el('span', { text: conta }));
+      return el('div', { class: 'bl' }, [h, corpo]);
+    }
+    function pontos(itens) { return el('ul', { class: 'pts' }, itens.map(function (t) { return emLinha(el('li'), t); })); }
+    var deps = f.deps.length ? el('div', { class: 'fichas' }, f.deps.map(function (d) {
+      var x = por[d];
+      if (!x) return el('span', { class: 'ficha', text: d });
+      var b = el('button', { class: 'ficha', type: 'button' }, [glifo(x.estado, x.total ? x.feitas / x.total : 0), document.createTextNode(x.id + ' · ' + x.nome)]);
+      b.addEventListener('click', function () { selecionar(x.id); });
+      return b;
+    })) : el('span', { class: 'sub', text: 'Nenhuma: pode começar já.' });
+    var comps = el('div', { class: 'fichas' }, f.comps.map(function (c) {
+      return el('span', { class: 'ficha' }, [el('span', { class: 'mono', text: c }), document.createTextNode(comp[c] || '')]);
+    }));
+    var reqs = el('ul', { class: 'reqs' }, f.reqs.map(function (id) {
+      var r = req[id];
+      return el('li', null, [el('span', { class: 'mono', text: id }), emLinha(el('span'), r ? r.requisito : 'Requisito não encontrado na seção de requisitos'), r ? situacao(r.situacao) : null]);
+    }));
+    return el('section', { class: 'card', id: 'fase-foco' }, [
+      el('div', { class: 'fase-t' }, [
+        el('span', { class: 'selo', text: f.id }), el('h2', { text: f.nome }), estadoFase(f),
+        el('span', { class: 'trilha' }, [el('i', { class: 'tr ' + (cls[f.trilha] || '') }), document.createTextNode(f.trilha)])
+      ]),
+      f.bloqueio ? el('p', { class: 'bloq' }, [el('strong', { text: 'Bloqueio: ' }), document.createTextNode(f.bloqueio)]) : null,
+      emLinha(el('p', { class: 'obj' }), f.objetivo),
+      el('div', { class: 'prog' }, [medidor(f.feitas, f.total, 'Itens da fase'),
+        el('span', { class: 'peq', text: f.feitas + ' de ' + f.total + ' itens: ' + f.dT + ' de ' + f.nT + ' tarefas e ' + f.dC + ' de ' + f.nC + ' critérios de saída' })]),
+      el('div', { class: 'g2' }, [
+        bloco('Entra', null, pontos(f.entradas)),
+        bloco('Entrega', null, pontos(f.entregaveis)),
+        bloco('Tarefas', f.dT + ' de ' + f.nT, caixas(f.tarefas)),
+        bloco('Critério de saída', f.dC + ' de ' + f.nC, caixas(f.criterios, true)),
+        bloco('Depende de', null, deps),
+        bloco('Componentes', null, comps)
+      ]),
+      f.reqs.length ? bloco('Requisitos desta fase', f.reqs.length + ' no total', reqs) : null
+    ]);
+  }
+
+  function verIndicadores(linhas) {
+    var corpo = el('div', { class: 'inds' }, linhas.map(function (x) {
+      var v = num(x.valor), m = num(x.meta);
+      var b = el('b', { text: limpo(x.valor) || '—' });
+      if (m != null) b.appendChild(el('small', { text: ' de ' + m.toLocaleString('pt-BR') }));
+      return el('div', { class: 'ind' }, [
+        el('span', { class: 'f', text: limpo(x.fase) || '·' }),
+        el('div', { class: 'l' }, [
+          el('div', { class: 'v' }, [emLinha(el('span'), x.indicador), b]),
+          m != null && v != null ? medidor(v, m, limpo(x.indicador)) : null
+        ])
+      ]);
+    }));
+    return el('section', { class: 'card', id: 'indicadores' }, [
+      el('div', { class: 'card-t' }, [el('h2', { text: 'Indicadores' })]),
+      el('p', { class: 'peq', text: 'Números do processo em execução, contra a meta de cada um.' }), corpo
+    ]);
+  }
+
+  function verEsteira(mun, etapasTab) {
+    var etapas = (etapasTab && etapasTab.length ? etapasTab : [
+      { situacao: 'A mapear', fase: '' }, { situacao: 'Fontes mapeadas', fase: 'F2' }, { situacao: 'Coletado', fase: 'F2' },
+      { situacao: 'Extraído', fase: 'F3' }, { situacao: 'Conciliado', fase: 'F4' }, { situacao: 'Validado', fase: 'F4' }
+    ]).map(function (e) { return { nome: limpo(e.situacao), fase: limpo(e.fase), chave: slug(e.situacao) }; });
+    var cols = etapas.slice(1);
+    function grau(m) { var k = slug(m.situacao), i = 0; etapas.forEach(function (e, n) { if (e.chave === k) i = n; }); return i; }
+    var contagem = cols.map(function (c, n) { return mun.filter(function (m) { return grau(m) >= n + 1; }).length; });
+    function tabela(linhas) {
+      var cab = el('tr', null, [el('th', { class: 'm', scope: 'col', text: 'Município' })].concat(cols.map(function (c, n) {
+        return el('th', { scope: 'col' }, [document.createTextNode(c.nome), el('span', { class: 'n', text: (c.fase ? c.fase + ' · ' : '') + contagem[n] + '/' + mun.length })]);
+      })));
+      var corpo = linhas.map(function (m) {
+        var g = grau(m), nome = limpo(m.municipio), uf = limpo(m.uf);
+        var td = el('td', { class: 'm', title: nome + ' (' + uf + ')' }, [document.createTextNode(nome), el('i', { text: uf })]);
+        return el('tr', null, [td].concat(cols.map(function (c, n) {
+          var on = g >= n + 1;
+          var s = el('span', { class: 'cel' + (on ? ' on' : ''), tabindex: '0', role: 'img', 'aria-label': nome + ': ' + c.nome + (on ? ', alcançado' : ', ainda não') });
+          comDica(s, function () { return nome + ' (' + uf + '): ' + c.nome.toLowerCase() + (on ? ', alcançado.' : ', ainda não.'); });
+          return el('td', null, [s]);
+        })));
+      });
+      return el('table', null, [el('thead', null, [cab]), el('tbody', null, corpo)]);
+    }
+    var meio = Math.ceil(mun.length / 2);
+    var obs = mun.filter(function (m) { return limpo(m.observacao); });
+    var porObs = {};
+    obs.forEach(function (m) { var o = limpo(m.observacao); (porObs[o] = porObs[o] || []).push(limpo(m.municipio)); });
+    return el('section', { class: 'card', id: 'esteira' }, [
+      el('div', { class: 'card-t' }, [el('h2', { text: 'Esteira dos municípios' }), el('span', { class: 'peq', text: 'Cada casa preenchida é uma situação já alcançada.' })]),
+      el('div', { class: 'est-g' }, [tabela(mun.slice(0, meio)), tabela(mun.slice(meio))]),
+      obs.length ? el('div', { class: 'notas' }, Object.keys(porObs).map(function (o) {
+        return el('p', null, [el('strong', { text: porObs[o].join(', ') + ': ' }), document.createTextNode(o)]);
+      })) : null
+    ]);
+  }
+
+  function pintarMonitor(foco) {
+    var raiz = $('v-monitor'); raiz.textContent = '';
+    if (!spec.fases.length) {
+      raiz.appendChild(el('div', { class: 'aviso' }, [el('strong', { text: 'Este SPEC.md não tem fases definidas.' }),
+        el('span', { text: 'O monitor precisa de um bloco marcado com painel:fases, com um título de terceiro nível por fase, no formato "F0 · Nome".' })]));
+      return;
+    }
+    var f = spec.fases.filter(function (x) { return x.id === selecionada; })[0] || spec.fases[0];
+    raiz.appendChild(verVitais(resumo(spec)));
+    raiz.appendChild(verMapa(spec.fases));
+    raiz.appendChild(el('div', { class: 'duo' }, [verFase(f), spec.tab.indicadores ? verIndicadores(spec.tab.indicadores) : null]));
+    if (spec.tab.municipios) raiz.appendChild(verEsteira(spec.tab.municipios, spec.tab.esteira));
+    if (foco) { var g = raiz.querySelector('.est.sel'); if (g) g.focus(); }
+  }
+  function selecionar(id, foco) { selecionada = id; dica.hidden = true; pintarMonitor(foco); }
+
+  /* ---------- especificação ---------- */
+
+  function prosa(texto) {
+    if (!temLibs()) return el('pre', { class: 'raw', text: texto });
+    var d = el('div', { class: 'prose' });
+    d.innerHTML = window.DOMPurify.sanitize(window.marked.parse(texto));
+    Array.prototype.slice.call(d.querySelectorAll('table')).forEach(function (t) {
+      var col = -1;
+      Array.prototype.forEach.call(t.querySelectorAll('th'), function (th, i) { if (/^situa/i.test(th.textContent.trim())) col = i; });
+      if (col >= 0) Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
+        var td = tr.children[col];
+        if (td && SITUACOES[td.textContent.trim().toLowerCase()]) { var c = situacao(td.textContent); td.textContent = ''; td.appendChild(c); }
+      });
+      var w = el('div', { class: 'scroll' });
+      t.parentNode.insertBefore(w, t); w.appendChild(t);
+    });
+    return d;
+  }
+  function pintarEspecificacao() {
+    var raiz = $('v-especificacao'); raiz.textContent = '';
+    var nav = el('nav', { 'aria-label': 'Seções da especificação' }), doc = el('div', { class: 'doc' });
+    spec.secoes.forEach(function (s) {
+      doc.appendChild(el('section', { id: s.id }, [el('h2', { text: s.titulo }), prosa(s.linhas.join('\n').trim())]));
+      var a = el('a', { href: '#' + s.id, text: s.titulo });
+      a.addEventListener('click', function (ev) { var alvo = $(s.id); if (alvo) { ev.preventDefault(); alvo.scrollIntoView({ block: 'start' }); } });
+      nav.appendChild(a);
+    });
+    raiz.appendChild(el('div', { class: 'esp' }, [nav, doc]));
+  }
+
+  /* ---------- montagem ---------- */
+
+  function visao(nome) {
+    var esp = nome === 'especificacao';
+    $('v-monitor').hidden = esp; $('v-especificacao').hidden = !esp;
+    if (esp) $('aba-especificacao').setAttribute('aria-current', 'page'); else $('aba-especificacao').removeAttribute('aria-current');
+    if (esp) $('aba-monitor').removeAttribute('aria-current'); else $('aba-monitor').setAttribute('aria-current', 'page');
+  }
+  function daHash() { visao(String(location.hash).replace('#', '') === 'especificacao' ? 'especificacao' : 'monitor'); }
+
+  function montar(texto, origem) {
+    spec = lerSpec(texto);
+    var d = spec.dados;
+    $('p-nome').textContent = d.projeto || spec.nome || 'Especificação';
+    $('p-titulo').textContent = d.titulo || '';
+    document.title = 'Painel ' + (d.projeto || spec.nome || 'da especificação');
+    var meta = $('p-meta'); meta.textContent = '';
+    function par(rot, val) { meta.appendChild(el('span', null, [document.createTextNode(rot + ' '), el('b', { text: val })])); }
+    if (d.versao) par('Versão', d.versao);
+    if (d.status) par('Situação', d.status);
+    if (d.atualizado) { var p = d.atualizado.split('-'); par('Atualizado em', p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : d.atualizado); }
+    var r = resumo(spec);
+    selecionada = r.atual ? r.atual.id : null;
+    pintarMonitor(false);
+    pintarEspecificacao();
+    $('fonte').textContent = origem
+      ? 'Fonte: ' + origem + ', aberto do computador. É uma prévia; a versão publicada não mudou.'
+      : 'Fonte: SPEC.md publicado junto com esta página.';
+  }
+  function falhou() {
+    var raiz = $('v-monitor'); raiz.textContent = '';
+    raiz.appendChild(el('div', { class: 'aviso' }, [
+      el('strong', { text: 'Não consegui ler o SPEC.md ao lado desta página.' }),
+      el('span', { text: 'Isso acontece quando o painel é aberto direto do disco, porque o navegador bloqueia a leitura de arquivos vizinhos. Use o botão no rodapé para escolher o SPEC.md, ou arraste o arquivo para cá.' }),
+      el('span', { text: 'Outra saída: na pasta do projeto, rodar "python -m http.server" e abrir http://localhost:8000/painel.html.' })
+    ]));
+  }
+  function lerArquivo(f) {
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function () { montar(String(r.result), f.name); };
+    r.readAsText(f);
+  }
+
+  ['monitor', 'especificacao'].forEach(function (n) {
+    $('aba-' + n).addEventListener('click', function (ev) {
+      ev.preventDefault(); visao(n);
+      try { location.hash = n; } catch (e) { /* a visão já mudou */ }
+    });
+  });
+  window.addEventListener('hashchange', daHash);
+  $('abrir').addEventListener('click', function () { $('arquivo').click(); });
+  $('arquivo').addEventListener('change', function (ev) { lerArquivo(ev.target.files[0]); });
+  window.addEventListener('dragover', function (ev) { ev.preventDefault(); document.body.classList.add('solta'); });
+  window.addEventListener('dragleave', function () { document.body.classList.remove('solta'); });
+  window.addEventListener('drop', function (ev) {
+    ev.preventDefault(); document.body.classList.remove('solta');
+    if (ev.dataTransfer && ev.dataTransfer.files.length) lerArquivo(ev.dataTransfer.files[0]);
+  });
+  window.addEventListener('scroll', function () { dica.hidden = true; }, { passive: true });
+
+  window.AgentsISS = { lerSpec: lerSpec, resumo: resumo };
+  daHash();
+
+  fetch('SPEC.md', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+    .then(function (t) { montar(t, ''); })
+    .catch(falhou);
+})();
+</script>
+</body>
+</html>

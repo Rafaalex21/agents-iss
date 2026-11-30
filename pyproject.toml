@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agents-iss"
+version = "0.1.0"
+description = "Agentic research of Brazilian municipal service tax (ISS) rates, reconciled with the national e-invoice database"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+  "pydantic>=2.7,<3",
+  "PyYAML>=6,<7",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<10",
+  "playwright>=1.45,<2",
+]
+
+[project.scripts]
+agents-iss = "agents_iss.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["testes"]
+addopts = "--junitxml=test-results/junit.xml"

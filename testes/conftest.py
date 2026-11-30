@@ -1,0 +1,193 @@
+"""Apoio aos testes de ponta a ponta: projeto temporário, linha de comando, IBGE falso e banco semeado."""
+
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote
+
+import pytest
+import yaml
+
+RAIZ = Path(__file__).resolve().parents[1]
+
+
+class Projeto:
+    """Cópia descartável do SPEC, do painel e do Registro."""
+
+    def __init__(self, pasta: Path):
+        self.pasta = pasta
+        shutil.copytree(RAIZ / "config", pasta / "config")
+        shutil.copy(RAIZ / "painel.html", pasta / "painel.html")
+        shutil.copy(RAIZ / "SPEC.md", pasta / "SPEC.md")
+
+    @property
+    def spec(self) -> Path:
+        return self.pasta / "SPEC.md"
+
+    @property
+    def banco(self) -> Path:
+        return self.pasta / "dados" / "agents_iss.db"
+
+    def rodar(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-m", "agents_iss.cli", *args],
+            cwd=self.pasta,
+            capture_output=True,
+            encoding="utf-8",
+            env={**os.environ, "PYTHONUTF8": "1"},
+            timeout=60,
+        )
+
+    def ler_yaml(self, nome: str) -> dict:
+        return yaml.safe_load((self.pasta / "config" / nome).read_text(encoding="utf-8"))
+
+    def gravar(self, nome: str, texto: str) -> None:
+        (self.pasta / "config" / nome).write_text(texto, encoding="utf-8", newline="\n")
+
+    @contextmanager
+    def sql(self):
+        con = sqlite3.connect(self.banco)
+        con.execute("PRAGMA foreign_keys = ON")
+        try:
+            with con:
+                yield con
+        finally:
+            con.close()
+
+
+@pytest.fixture
+def projeto(tmp_path: Path) -> Projeto:
+    return Projeto(tmp_path)
+
+
+@pytest.fixture
+def com_banco(projeto: Projeto) -> Projeto:
+    r = projeto.rodar("banco", "criar")
+    assert r.returncode == 0, r.stderr
+    return projeto
+
+
+# ---------- IBGE falso ----------
+
+
+def resposta_ibge(codigo: int, nome: str, uf: str) -> dict:
+    return {"id": codigo, "nome": nome, "microrregiao": {"mesorregiao": {"UF": {"sigla": uf}}}}
+
+
+@pytest.fixture
+def ibge():
+    """Servidor local no lugar da API do IBGE. Ajuste `municipios`, `status` ou `corpo` no teste."""
+
+    class Falso:
+        def __init__(self):
+            registro = yaml.safe_load((RAIZ / "config" / "municipios.yaml").read_text(encoding="utf-8"))
+            self.municipios = {
+                m["codigo_ibge"]: resposta_ibge(m["codigo_ibge"], m["nome"], m["uf"])
+                for m in registro["municipios"]
+            }
+            self.status = 200
+            self.corpo = None
+            self.pedidos = []
+            self.url = ""
+
+    falso = Falso()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            falso.pedidos.append(self.path)
+            ids = [int(i) for i in unquote(self.path.rsplit("/", 1)[-1]).split("|")]
+            achados = [falso.municipios[i] for i in ids if i in falso.municipios]
+            # como a API real: um id só devolve objeto; id inexistente devolve lista vazia
+            dados = achados[0] if len(ids) == 1 and achados else achados
+            corpo = falso.corpo if falso.corpo is not None else json.dumps(dados).encode()
+            self.send_response(falso.status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def log_message(self, *args):
+            pass
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    falso.url = f"http://127.0.0.1:{servidor.server_address[1]}"
+    yield falso
+    servidor.shutdown()
+    servidor.server_close()
+
+
+# ---------- dados de teste no banco ----------
+
+
+class Semente:
+    """Insere dados inventados, só para exercitar o comando de status."""
+
+    def __init__(self, projeto: Projeto):
+        self.projeto = projeto
+
+    def fonte(self, codigo: int, url: str = "https://exemplo.test/lei", ativa: int = 1) -> int:
+        with self.projeto.sql() as con:
+            return con.execute(
+                "INSERT INTO fonte (codigo_ibge, tipo, url, ativa) VALUES (?, 'html', ?, ?)", (codigo, url, ativa)
+            ).lastrowid
+
+    def trecho(self, fonte_id: int, texto: str = "A alíquota é de 2% para o subitem.") -> int:
+        with self.projeto.sql() as con:
+            doc = con.execute(
+                "INSERT INTO documento (fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local) "
+                "VALUES (?, 'https://exemplo.test/lei', '2026-01-01T00:00:00', 'x', 'text/html', 'x')",
+                (fonte_id,),
+            ).lastrowid
+            return con.execute(
+                "INSERT INTO trecho (documento_id, ordem, rotulo, texto) VALUES (?, 1, 'art. 1', ?)", (doc, texto)
+            ).lastrowid
+
+    def execucao(self, modelo: str = "m4b", tecnicas: str = "nivel-0", adaptador: str | None = None) -> int:
+        with self.projeto.sql() as con:
+            return con.execute(
+                "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec) "
+                "VALUES ('2026-01-01T00:00:00', ?, 'Q4', ?, ?, '0.3.0')",
+                (modelo, tecnicas, adaptador),
+            ).lastrowid
+
+    def subitens(self) -> list[str]:
+        with self.projeto.sql() as con:
+            return [r[0] for r in con.execute("SELECT subitem_lc116 FROM servico ORDER BY subitem_lc116")]
+
+    def achados(self, codigo, execucao_id, trecho_id, subitens=None, evidencia="alíquota é de 2%"):
+        with self.projeto.sql() as con:
+            con.executemany(
+                "INSERT INTO achado (codigo_ibge, subitem_lc116, aliquota, evidencia, trecho_id, execucao_id) "
+                "VALUES (?, ?, 2.0, ?, ?, ?)",
+                [(codigo, s, evidencia, trecho_id, execucao_id) for s in (subitens or self.subitens())],
+            )
+
+    def conciliacoes(self, codigo, na_fila=()):
+        with self.projeto.sql() as con:
+            con.executemany(
+                "INSERT INTO conciliacao (codigo_ibge, subitem_lc116, situacao, prioridade) VALUES (?, ?, ?, ?)",
+                [
+                    (codigo, s, "DIVERGE" if s in na_fila else "CONFERE", 1 if s in na_fila else None)
+                    for s in self.subitens()
+                ],
+            )
+
+    def decisao(self, codigo, subitem, decisao):
+        with self.projeto.sql() as con:
+            con.execute(
+                "INSERT INTO validacao (codigo_ibge, subitem_lc116, decisao, validado_em) "
+                "VALUES (?, ?, ?, '2026-01-01T00:00:00')",
+                (codigo, subitem, decisao),
+            )
+
+
+@pytest.fixture
+def semente(com_banco: Projeto) -> Semente:
+    return Semente(com_banco)

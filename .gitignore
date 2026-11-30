@@ -1,0 +1,33 @@
+# ambiente Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# dados de terceiros, banco e adaptadores: nunca versionados
+dados/
+
+# artefatos de teste
+test-results/
+
+# configuração local de ferramentas
+.claude/
+.vscode/
+.idea/
+.mcp.json
+
+# segredos e certificados (o adaptador da API da NFS-e usa certificado ICP-Brasil)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# bancos, modelos e extratos soltos fora de dados/
+*.db
+*.sqlite
+*.gguf
+*.safetensors
+*.zip
