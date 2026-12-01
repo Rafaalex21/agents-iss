@@ -37,6 +37,9 @@ agents-iss = "agents_iss.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"agents_iss.tela" = ["pagina.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["testes"]
 addopts = "--junitxml=test-results/junit.xml"

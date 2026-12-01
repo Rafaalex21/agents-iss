@@ -9,7 +9,10 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
+import unicodedata
 import zipfile
+import zlib
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -243,6 +246,22 @@ class Semente:
                 "INSERT INTO trecho (documento_id, ordem, rotulo, texto) VALUES (?, 1, 'art. 1', ?)", (doc, texto)
             ).lastrowid
 
+    def documento(self, fonte_id: int, *trechos: tuple[str, str]) -> list[int]:
+        """Uma fotografia nova da fonte, com os trechos (rótulo, texto) na ordem dada."""
+        with self.projeto.sql() as con:
+            doc = con.execute(
+                "INSERT INTO documento (fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local) "
+                "VALUES (?, 'https://exemplo.test/lei', '2026-01-01T00:00:00', 'x', 'text/html', 'x')",
+                (fonte_id,),
+            ).lastrowid
+            return [
+                con.execute(
+                    "INSERT INTO trecho (documento_id, ordem, rotulo, texto) VALUES (?, ?, ?, ?)",
+                    (doc, ordem, rotulo, texto),
+                ).lastrowid
+                for ordem, (rotulo, texto) in enumerate(trechos, 1)
+            ]
+
     def execucao(self, modelo: str = "m4b", tecnicas: str = "nivel-0", adaptador: str | None = None) -> int:
         with self.projeto.sql() as con:
             return con.execute(
@@ -258,8 +277,8 @@ class Semente:
     def achados(self, codigo, execucao_id, trecho_id, subitens=None, evidencia="alíquota é de 2%"):
         with self.projeto.sql() as con:
             con.executemany(
-                "INSERT INTO achado (codigo_ibge, subitem_lc116, aliquota, evidencia, trecho_id, execucao_id) "
-                "VALUES (?, ?, 2.0, ?, ?, ?)",
+                "INSERT INTO achado (codigo_ibge, subitem_lc116, aliquota, evidencia, trecho_id, execucao_id, situacao) "
+                "VALUES (?, ?, 2.0, ?, ?, ?, 'com evidência')",
                 [(codigo, s, evidencia, trecho_id, execucao_id) for s in (subitens or self.subitens())],
             )
 
@@ -285,3 +304,123 @@ class Semente:
 @pytest.fixture
 def semente(com_banco: Projeto) -> Semente:
     return Semente(com_banco)
+
+
+# ---------- llama-swap falso (F3) ----------
+
+
+def _palavras(texto: str) -> list[str]:
+    """Palavras sem acento; número de subitem sem zero à esquerda (01.05 e 1.05 viram 1.05)."""
+    sem_acento = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+    return [
+        ".".join(str(int(p)) for p in t.split(".")) if t[0].isdigit() else t
+        for t in re.findall(r"\d+(?:\.\d+)+|\w+", sem_acento)
+    ]
+
+
+def resposta(**campos) -> str:
+    """Resposta do Agente no esquema da seção 6; por padrão, não encontrou."""
+    base = {
+        "encontrou": False,
+        "aliquota_percentual": None,
+        "base_legal": None,
+        "vigencia_inicio": None,
+        "evidencia": None,
+        "trecho_id": None,
+        "confianca": "baixa",
+        "observacao": None,
+    }
+    return json.dumps({**base, **campos}, ensure_ascii=False)
+
+
+@pytest.fixture
+def llama(projeto):
+    """Servidor local no lugar do llama-swap, já apontado em config/modelos.yaml.
+
+    Embeddings: saco de palavras com hash. Reranker: palavras em comum, e o número do subitem vale 10.
+    Chat: cada item de `respostas` atende um pedido (texto, (status, corpo), "lento" ou função do pedido);
+    sem item, responde que não encontrou. `falhar[caminho] = (status, corpo)` derruba aquele caminho.
+    """
+
+    class Falso:
+        def __init__(self):
+            self.pedidos: list[tuple[str, dict]] = []
+            self.respostas: list = []
+            self.falhar: dict[str, tuple[int, str]] = {}
+            self.falhar_depois: dict[str, int] = {}
+            self.dimensoes = 64
+            self.url = ""
+
+        def de(self, caminho: str) -> list[dict]:
+            return [c for p, c in self.pedidos if p == caminho]
+
+    falso = Falso()
+
+    def vetor(texto: str) -> list[float]:
+        if "\nQuery: " in texto:
+            texto = texto.split("\nQuery: ", 1)[1]
+        v = [0.0] * falso.dimensoes
+        for p in _palavras(texto):
+            v[zlib.crc32(p.encode()) % falso.dimensoes] += 1.0
+        norma = sum(x * x for x in v) ** 0.5 or 1.0
+        return [x / norma for x in v]
+
+    def nota(consulta: str, documento: str) -> float:
+        q, d = set(_palavras(consulta)), set(_palavras(documento))
+        return sum(10.0 if "." in p else 1.0 for p in q & d)
+
+    class Handler(BaseHTTPRequestHandler):
+        def _enviar(self, status: int, corpo: str | dict):
+            dados = corpo if isinstance(corpo, str) else json.dumps(corpo, ensure_ascii=False)
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(dados.encode())
+
+        def do_POST(self):
+            corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            falso.pedidos.append((self.path, corpo))
+            restam = falso.falhar_depois.get(self.path)
+            if restam is not None:
+                if restam <= 0:
+                    return self._enviar(500, '{"error": "falha simulada"}')
+                falso.falhar_depois[self.path] = restam - 1
+            if self.path in falso.falhar:
+                return self._enviar(*falso.falhar[self.path])
+            if self.path == "/v1/embeddings":
+                textos = corpo["input"] if isinstance(corpo["input"], list) else [corpo["input"]]
+                dados = [{"index": i, "embedding": vetor(t)} for i, t in enumerate(textos)]
+                return self._enviar(200, {"data": dados[::-1]})  # fora de ordem, como pode vir
+            if self.path == "/v1/rerank":
+                notas = [nota(corpo["query"], d) for d in corpo["documents"]]
+                ordem = sorted(range(len(notas)), key=lambda i: -notas[i])
+                return self._enviar(200, {"results": [{"index": i, "relevance_score": notas[i]} for i in ordem]})
+            if self.path == "/v1/chat/completions":
+                item = falso.respostas.pop(0) if falso.respostas else resposta()
+                if callable(item):
+                    item = item(corpo)
+                if item == "lento":
+                    time.sleep(3)
+                    item = resposta()
+                if isinstance(item, tuple):
+                    return self._enviar(*item)
+                return self._enviar(
+                    200, {"choices": [{"index": 0, "message": {"role": "assistant", "content": item},
+                                       "finish_reason": "stop"}]}
+                )  # fmt: skip
+            self._enviar(404, '{"error": "caminho desconhecido"}')
+
+        def log_message(self, *args):
+            pass
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    falso.url = f"http://127.0.0.1:{servidor.server_address[1]}"
+    config = projeto.ler_yaml("modelos.yaml")
+    config["servidor"] = falso.url
+    config["tempo_limite"] = 2
+    config["embeddings"]["dimensoes"] = falso.dimensoes
+    projeto.gravar("modelos.yaml", yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
+    yield falso
+    servidor.shutdown()
+    servidor.server_close()

@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validação · Agents ISS</title>
+<style>
+:root {
+  --chao: #F4F5F7; --papel: #FFFFFF; --tinta: #16181D; --tinta-2: #3D424C; --apagado: #5B616D;
+  --linha: #E2E4E9; --campo: #CDD1D8; --ouro: #F2B544; --lei: #0B5C8C; --cadastro: #9A4A06;
+  --ok: #1E6B3D; --erro: #B3261E;
+  --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --serif: "Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--chao); color: var(--tinta); font-family: var(--sans); font-size: 14px; }
+button, select, input, textarea { font: inherit; }
+a { color: var(--lei); } a:hover { color: #073F61; }
+:focus-visible { outline: 2px solid var(--lei); outline-offset: 2px; }
+.mono { font-family: var(--mono); }
+.topo { background: var(--tinta); color: var(--chao); padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
+.marca { display: flex; align-items: center; gap: 12px; }
+.marca strong { display: block; font-size: 15px; }
+.marca span { font-size: 12px; color: #AEB3BD; }
+.progresso { flex: 1 1 280px; display: flex; align-items: center; gap: 14px; min-width: 240px; }
+.barra { flex: 1; height: 8px; background: #2C3039; border-radius: 99px; overflow: hidden; }
+.barra div { height: 100%; width: 0; background: var(--ouro); border-radius: 99px; transition: width .3s; }
+.progresso span { font-family: var(--mono); font-size: 12px; color: #D6D9DF; white-space: nowrap; }
+.corpo { display: flex; flex-wrap: wrap; align-items: stretch; min-height: calc(100vh - 64px); }
+aside { flex: 1 1 320px; max-width: 380px; background: var(--papel); border-right: 1px solid var(--linha); display: flex; flex-direction: column; max-height: calc(100vh - 64px); position: sticky; top: 0; }
+.filtros { padding: 20px 20px 14px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--linha); }
+.filtros h2 { margin: 0; font-size: 16px; }
+.cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cab small { font-size: 12px; color: var(--apagado); }
+.selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+label.campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--apagado); }
+select, input[type=text], textarea { border: 1px solid var(--campo); border-radius: 8px; background: var(--papel); color: var(--tinta); font-size: 13px; }
+select { height: 36px; padding: 0 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 32px; padding: 0 12px; border-radius: 99px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--campo); background: var(--papel); color: var(--tinta-2); }
+.chip[aria-pressed=true] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+#fila { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.item { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 10px; cursor: pointer; color: var(--tinta); border: 1px solid transparent; background: var(--papel); }
+.item:hover { background: #F8F9FA; }
+.item[aria-current=true] { border-color: var(--tinta); background: var(--chao); box-shadow: inset 3px 0 0 var(--ouro); }
+.item .l1, .item .l3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.item .l1 strong { font-size: 14px; }
+.item .l1 span { font-family: var(--mono); font-size: 12px; color: var(--apagado); }
+.item .l2 { font-size: 12px; color: var(--apagado); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .feito { font-size: 12px; font-weight: 600; color: var(--ok); }
+.vazio { padding: 24px 20px; color: var(--apagado); }
+.selo { display: inline-flex; align-self: flex-start; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 2px 8px; border-radius: 99px; }
+.selo.grande { font-size: 12px; padding: 4px 10px; }
+.s-DIVERGE { background: #FDE8E1; color: #9A2C0E; }
+.s-FORA_DA_FAIXA { background: #FDF0D5; color: #7A4A00; }
+.s-AUSENTE_NA_BASE { background: #E3ECFB; color: #1D4E9E; }
+.s-SEM_EVIDENCIA { background: #ECEDEF; color: #474B52; }
+.s-CONFERE { background: #E1F2E8; color: #1E6B3D; }
+main { flex: 999 1 640px; min-width: 0; padding: 24px 28px 32px; display: flex; flex-direction: column; gap: 20px; }
+.titulo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.titulo > div:first-child { display: flex; flex-direction: column; gap: 6px; }
+h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
+.titulo p { margin: 0; color: var(--apagado); font-size: 15px; }
+.nav { display: flex; align-items: center; gap: 8px; }
+.nav button { width: 44px; height: 44px; border: 1px solid var(--campo); border-radius: 10px; background: var(--papel); color: var(--tinta); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.nav span { font-family: var(--mono); font-size: 12px; color: var(--apagado); }
+.lado { display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; }
+.cartao { background: var(--papel); border: 1px solid var(--linha); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.cartao.lei { flex: 3 1 420px; } .cartao.nfse { flex: 2 1 300px; }
+.cartao h2 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lei h2 { color: var(--lei); } .nfse h2 { color: var(--cadastro); }
+.cartao .cab small { font-size: 12px; color: var(--apagado); }
+.numeros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 32px; }
+.numero { display: flex; flex-direction: column; gap: 2px; }
+.numero small, .meta small { font-size: 12px; color: var(--apagado); }
+.numero .valor { font-family: var(--mono); font-size: 44px; font-weight: 600; line-height: 1; }
+.meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+figure { margin: 0; background: #FAF8F3; border: 1px solid #EAE4D6; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+figcaption { font-size: 12px; color: #6B5E43; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+blockquote { margin: 0; font-family: var(--serif); font-size: 17px; line-height: 1.6; color: #2A2620; white-space: pre-line; max-height: 360px; overflow-y: auto; }
+mark { background: #F9DC8C; color: #1F1A10; padding: 1px 3px; border-radius: 3px; }
+.sem { background: var(--chao); border: 1px dashed #B9BEC7; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; }
+.links a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.delta { align-self: flex-start; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; background: #F0F1F4; color: var(--tinta-2); }
+.delta.igual { background: #E1F2E8; color: var(--ok); } .delta.difere { background: #FDE8E1; color: #9A2C0E; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+caption { text-align: left; font-size: 12px; color: var(--apagado); padding-bottom: 6px; }
+th { text-align: left; font-weight: 600; color: var(--apagado); padding: 6px 0; border-bottom: 1px solid var(--linha); }
+td { font-family: var(--mono); padding: 8px 0; border-bottom: 1px solid #F0F1F4; }
+th:last-child, td:last-child { text-align: right; }
+.decisao h2 { color: var(--tinta); }
+.botoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.botoes button { min-height: 48px; padding: 0 18px; border-radius: 10px; font-weight: 600; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; background: var(--papel); }
+.b-confirmar { border: 0; background: var(--ok) !important; color: #fff; }
+.b-corrigir { border: 1px solid var(--lei); color: var(--lei); }
+.b-rejeitar { border: 1px solid var(--erro); color: var(--erro); }
+.b-adiar { border: 1px solid var(--campo); color: var(--tinta-2); }
+kbd { font-family: var(--mono); font-size: 11px; background: #F0F1F4; color: var(--tinta-2); border-radius: 4px; padding: 2px 6px; }
+.b-confirmar kbd { background: rgba(255,255,255,.18); color: #fff; }
+.dica { flex: 1 1 160px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--apagado); }
+.correcao { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; background: #F3F8FB; border: 1px solid #CFE2EF; border-radius: 12px; padding: 14px; }
+.correcao input { height: 40px; padding: 0 10px; font-size: 14px; }
+.correcao .acao { display: flex; align-items: flex-end; }
+.correcao .acao button { width: 100%; min-height: 44px; border: 0; border-radius: 10px; background: var(--lei); color: #fff; font-weight: 600; cursor: pointer; }
+textarea { padding: 10px; font-size: 14px; resize: vertical; }
+.aviso { margin: 0; font-size: 13px; font-weight: 600; min-height: 1em; }
+.aviso.ok { color: var(--ok); } .aviso.erro { color: var(--erro); }
+.historico ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.historico li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid #F0F1F4; }
+.historico li span { color: var(--apagado); }
+.aguarde { padding: 48px 28px; color: var(--apagado); font-size: 15px; }
+.aguarde code { font-family: var(--mono); background: var(--papel); border: 1px solid var(--linha); padding: 2px 6px; border-radius: 6px; color: var(--tinta); }
+[hidden] { display: none !important; }
+@media (max-width: 720px) {
+  .topo, main { padding-left: 16px; padding-right: 16px; }
+  aside { max-width: none; position: static; max-height: 50vh; }
+  .correcao { grid-template-columns: 1fr; }
+  .dica { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="marca">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="none" stroke="#F4F5F7" stroke-width="1.6"/><path d="M8 15l4 4 8-10" fill="none" stroke="#F2B544" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><strong>Agents ISS</strong><span>Validação de alíquotas · lei contra cadastro nacional</span></div>
+  </div>
+  <div class="progresso">
+    <div class="barra" aria-hidden="true"><div id="barra"></div></div>
+    <span id="progresso">0 de 0 decididos</span>
+  </div>
+</header>
+
+<div class="aguarde" id="aguarde" hidden>
+  A fila ainda não existe. Rode <code>agents-iss conciliar</code> e recarregue a página.
+</div>
+
+<div class="corpo" id="corpo" hidden>
+  <aside aria-label="Fila de pares">
+    <div class="filtros">
+      <div class="cab"><h2>Fila</h2><small>ordem da prioridade</small></div>
+      <div class="selects">
+        <label class="campo">Município <select id="f-municipio"><option value="">Todos</option></select></label>
+        <label class="campo">Serviço <select id="f-subitem"><option value="">Todos</option></select></label>
+      </div>
+      <div class="chips" role="group" aria-label="Filtrar por situação" id="f-situacao"></div>
+    </div>
+    <ol id="fila"></ol>
+    <p class="vazio" id="vazio" hidden>Nenhum par na fila com esses filtros.</p>
+  </aside>
+
+  <main id="principal">
+    <div class="titulo">
+      <div>
+        <span class="selo grande" id="p-selo"></span>
+        <h1 id="p-titulo"></h1>
+        <p id="p-servico"></p>
+      </div>
+      <div class="nav">
+        <button type="button" id="anterior" aria-label="Par anterior"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4L6 9l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <span id="posicao"></span>
+        <button type="button" id="proximo" aria-label="Próximo par"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M7 4l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </div>
+
+    <div class="lado">
+      <section class="cartao lei" aria-labelledby="t-lei">
+        <div class="cab"><h2 id="t-lei">Lei municipal</h2><small id="p-confianca"></small></div>
+        <div class="numeros">
+          <div class="numero"><small>Alíquota</small><span class="valor" id="p-lei"></span></div>
+          <div class="meta"><small>Base legal</small><strong id="p-base"></strong><small id="p-vigencia"></small></div>
+        </div>
+        <figure id="p-evidencia">
+          <figcaption><span id="p-trecho"></span><span>evidência conferida no texto</span></figcaption>
+          <blockquote id="p-texto"></blockquote>
+        </figure>
+        <div class="sem" id="p-sem">
+          <strong>O agente não trouxe evidência válida</strong>
+          <span id="p-motivo"></span>
+        </div>
+        <div class="links" id="p-links">
+          <a id="p-foto" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l3.5 3.5v9.5H4z M9 1.5V5h3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span id="p-foto-texto"></span></a>
+          <a id="p-fonte" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5 M14 2L7.5 8.5 M12 9.5V14H2V4h4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Fonte oficial</a>
+        </div>
+      </section>
+
+      <section class="cartao nfse" aria-labelledby="t-nfse">
+        <div class="cab"><h2 id="t-nfse">Cadastro nacional</h2><small id="p-extrato"></small></div>
+        <div class="numero"><small>Alíquota</small><span class="valor" id="p-nfse"></span></div>
+        <div class="delta" id="p-delta"></div>
+        <table>
+          <caption>Códigos nacionais do subitem</caption>
+          <thead><tr><th scope="col">Código</th><th scope="col">Alíquota</th></tr></thead>
+          <tbody id="p-codigos"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <section class="cartao decisao" aria-labelledby="t-decisao">
+      <div class="cab"><h2 id="t-decisao">Decisão</h2><small>cada decisão grava uma linha nova; nada é apagado</small></div>
+      <div class="botoes">
+        <button type="button" class="b-confirmar" data-decisao="confirmar">Confirmar a lei <kbd aria-hidden="true">C</kbd></button>
+        <button type="button" class="b-corrigir" id="b-corrigir" aria-expanded="false" aria-controls="correcao">Corrigir <kbd aria-hidden="true">R</kbd></button>
+        <button type="button" class="b-rejeitar" data-decisao="rejeitar">Rejeitar achado <kbd aria-hidden="true">X</kbd></button>
+        <button type="button" class="b-adiar" data-decisao="adiar">Adiar <kbd aria-hidden="true">A</kbd></button>
+        <span class="dica"><kbd>↑</kbd><kbd>↓</kbd> anda na fila</span>
+      </div>
+      <div class="correcao" id="correcao" hidden>
+        <label class="campo">Alíquota correta (%) <input type="text" id="c-aliquota" inputmode="decimal" placeholder="5,00" class="mono"></label>
+        <label class="campo">Base legal <input type="text" id="c-base" placeholder="Lei, artigo, inciso"></label>
+        <div class="acao"><button type="button" id="c-gravar">Gravar correção</button></div>
+      </div>
+      <label class="campo">Nota (opcional) <textarea id="nota" rows="2" placeholder="Por que decidiu assim, onde conferiu"></textarea></label>
+      <p class="aviso ok" id="aviso-ok" role="status"></p>
+      <p class="aviso erro" id="aviso-erro" role="alert" hidden></p>
+    </section>
+
+    <section class="cartao historico" aria-labelledby="t-historico">
+      <h2 id="t-historico">Histórico do par</h2>
+      <ol id="p-historico"></ol>
+      <p class="vazio" id="p-sem-historico" style="padding:0">Nenhuma decisão ainda.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+const SITUACOES = {
+  DIVERGE: "Diverge", FORA_DA_FAIXA: "Fora da faixa", AUSENTE_NA_BASE: "Ausente na base",
+  SEM_EVIDENCIA: "Sem evidência", CONFERE: "Confere"
+};
+const FEITO = { confirmar: "Confirmado", corrigir: "Corrigido", rejeitar: "Rejeitado", adiar: "Adiado" };
+const DECIDE = ["confirmar", "corrigir", "rejeitar"];
+const $ = (id) => document.getElementById(id);
+let todos = [], visiveis = [], atual = 0, filtroSituacao = "", parAtual = null;
+
+const pct = (v) => v === null || v === undefined ? "—" : v.toFixed(2).replace(".", ",") + "%";
+const data = (iso) => { if (!iso) return "—"; const [a, m, d] = iso.slice(0, 10).split("-"); return `${d}/${m}/${a}`; };
+const hora = (iso) => iso ? data(iso) + " " + iso.slice(11, 16) : "";
+const chave = (p) => `${p.codigo}|${p.subitem}`;
+const el = (tag, cls, texto) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined) e.textContent = texto; return e; };
+
+async function pedir(url, opcoes) {
+  const r = await fetch(url, opcoes);
+  const corpo = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(corpo.erro || `erro ${r.status}`);
+  return corpo;
+}
+
+function opcoes(select, valores) {
+  const escolhido = select.value;
+  select.replaceChildren(el("option", "", "Todos"));
+  select.firstChild.value = "";
+  for (const v of valores) { const o = el("option", "", v); o.value = v; select.append(o); }
+  select.value = valores.includes(escolhido) ? escolhido : "";
+}
+
+function montarFiltros() {
+  const municipios = [...new Set(todos.map((p) => p.municipio))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const subitens = [...new Set(todos.map((p) => p.subitem))].sort((a, b) => {
+    const [x1, y1] = a.split(".").map(Number), [x2, y2] = b.split(".").map(Number); return x1 - x2 || y1 - y2;
+  });
+  opcoes($("f-municipio"), municipios);
+  opcoes($("f-subitem"), subitens);
+  const chips = $("f-situacao");
+  chips.replaceChildren();
+  for (const [valor, rotulo] of [["", "Todas"], ...Object.entries(SITUACOES)]) {
+    const b = el("button", "chip", rotulo);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(filtroSituacao === valor));
+    b.addEventListener("click", () => { filtroSituacao = valor; montarFiltros(); filtrar(); });
+    chips.append(b);
+  }
+}
+
+function filtrar(manter) {
+  const m = $("f-municipio").value, s = $("f-subitem").value;
+  const antes = visiveis[atual] && chave(visiveis[atual]);
+  visiveis = todos.filter((p) => (!m || p.municipio === m) && (!s || p.subitem === s) && (!filtroSituacao || p.situacao === filtroSituacao));
+  const achou = manter ? visiveis.findIndex((p) => chave(p) === antes) : -1;
+  atual = achou >= 0 ? achou : 0;
+  desenharFila();
+  mostrar();
+}
+
+function desenharFila() {
+  const lista = $("fila");
+  lista.replaceChildren();
+  visiveis.forEach((p, i) => {
+    const li = el("li"), b = el("button", "item");
+    b.type = "button";
+    b.setAttribute("aria-current", String(i === atual));
+    const l1 = el("span", "l1"); l1.append(el("strong", "", p.municipio), el("span", "", p.subitem));
+    const l3 = el("span", "l3");
+    l3.append(el("span", `selo s-${p.situacao}`, SITUACOES[p.situacao] + (p.situacao === "CONFERE" ? " (amostra)" : "")),
+              el("span", "feito", p.decisao ? FEITO[p.decisao] : ""));
+    b.append(l1, el("span", "l2", p.servico), l3);
+    b.addEventListener("click", () => { atual = i; marcar(); mostrar(); });
+    li.append(b);
+    lista.append(li);
+  });
+  $("vazio").hidden = visiveis.length > 0;
+  $("principal").hidden = visiveis.length === 0;
+  const decididos = todos.filter((p) => DECIDE.includes(p.decisao)).length;
+  $("progresso").textContent = `${decididos} de ${todos.length} decididos`;
+  $("barra").style.width = todos.length ? `${(100 * decididos) / todos.length}%` : "0";
+}
+
+function marcar() {
+  [...$("fila").querySelectorAll(".item")].forEach((b, i) => b.setAttribute("aria-current", String(i === atual)));
+  const ativo = $("fila").querySelectorAll(".item")[atual];
+  if (ativo) ativo.scrollIntoView({ block: "nearest" });
+}
+
+function limparAvisos() { $("aviso-erro").hidden = true; $("aviso-erro").textContent = ""; }
+
+async function mostrar() {
+  limparAvisos();
+  abrirCorrecao(false);
+  const p = visiveis[atual];
+  if (!p) return;
+  $("posicao").textContent = `${atual + 1} / ${visiveis.length}`;
+  const pedido = chave(p);
+  const d = await pedir(`/api/par?codigo=${p.codigo}&subitem=${encodeURIComponent(p.subitem)}`);
+  if (!visiveis[atual] || chave(visiveis[atual]) !== pedido) return;
+  parAtual = d;
+  $("p-selo").className = `selo grande s-${d.situacao}`;
+  $("p-selo").textContent = SITUACOES[d.situacao];
+  $("p-titulo").textContent = `${d.municipio} · subitem ${d.subitem}`;
+  $("p-servico").textContent = d.servico;
+  $("p-confianca").textContent = d.confianca ? `achado do agente · confiança ${d.confianca}` : "achado do agente";
+  $("p-lei").textContent = pct(d.aliquota_lei);
+  $("p-base").textContent = d.aliquota_lei === null ? "—" : (d.base_legal || "não informada");
+  $("p-vigencia").textContent = d.vigencia_inicio ? `Vigência desde ${d.vigencia_inicio}` : "";
+  const comEvidencia = d.aliquota_lei !== null && d.texto && d.evidencia;
+  $("p-evidencia").hidden = !comEvidencia;
+  $("p-sem").hidden = !!comEvidencia;
+  if (comEvidencia) {
+    $("p-trecho").textContent = `Trecho ${d.trecho_id} · ${d.rotulo || "sem rótulo"}`;
+    const i = d.texto.indexOf(d.evidencia);
+    const q = $("p-texto");
+    q.replaceChildren();
+    if (i >= 0) q.append(d.texto.slice(0, i), el("mark", "", d.evidencia), d.texto.slice(i + d.evidencia.length));
+    else q.append(d.texto);
+    const marca = q.querySelector("mark");
+    if (marca) q.scrollTop = Math.max(0, marca.offsetTop - q.offsetTop - 40);
+  } else {
+    const motivos = { "não encontrou": "O agente respondeu que nenhum trecho fixa a alíquota deste subitem.",
+      "sem trechos": "O município não tem trecho coletado.", "fora do esquema": "A resposta do modelo saiu do esquema." };
+    $("p-motivo").textContent = d.motivo || motivos[d.achado_situacao] || "Sem achado da lei para este par.";
+  }
+  $("p-links").hidden = !d.documento_id;
+  if (d.documento_id) {
+    $("p-foto").href = `/fotografia/${d.documento_id}`;
+    $("p-foto-texto").textContent = `Fotografia de ${data(d.coletado_em)}`;
+    $("p-fonte").href = d.url;
+  }
+  $("p-extrato").textContent = d.extrato ? `extrato de ${data(d.extrato)}` : "";
+  $("p-nfse").textContent = pct(d.aliquota_nfse);
+  const delta = $("p-delta");
+  if (d.aliquota_lei === null || d.aliquota_nfse === null) { delta.className = "delta"; delta.textContent = "Sem comparação possível"; }
+  else {
+    const dif = d.aliquota_lei - d.aliquota_nfse;
+    if (Math.abs(dif) <= 0.01 + 1e-9) { delta.className = "delta igual"; delta.textContent = "Igual à lei"; }
+    else { delta.className = "delta difere"; delta.textContent = `Lei ${dif > 0 ? "+" : "−"}${Math.abs(dif).toFixed(2).replace(".", ",")} p.p. em relação ao cadastro`; }
+  }
+  const corpo = $("p-codigos");
+  corpo.replaceChildren();
+  for (const c of d.codigos) {
+    const tr = el("tr"); tr.append(el("td", "", c.codigo), el("td", "", c.aliquota === null ? "sem alíquota" : pct(c.aliquota)));
+    corpo.append(tr);
+  }
+  const hist = $("p-historico");
+  hist.replaceChildren();
+  for (const h of d.historico) {
+    const li = el("li");
+    li.append(el("strong", "", FEITO[h.decisao]), el("span", "", hora(h.validado_em)));
+    if (h.aliquota_final !== null) li.append(el("span", "", [pct(h.aliquota_final), h.base_legal_final].filter(Boolean).join(" · ")));
+    if (h.nota) li.append(el("span", "", `“${h.nota}”`));
+    hist.append(li);
+  }
+  $("p-sem-historico").hidden = d.historico.length > 0;
+  hist.hidden = d.historico.length === 0;
+}
+
+function abrirCorrecao(abrir) {
+  $("correcao").hidden = !abrir;
+  $("b-corrigir").setAttribute("aria-expanded", String(abrir));
+  if (abrir) { $("c-aliquota").value = ""; $("c-base").value = ""; $("c-aliquota").focus(); }
+}
+
+async function decidir(decisao) {
+  const p = visiveis[atual];
+  if (!p) return;
+  limparAvisos();
+  const corpo = { codigo: p.codigo, subitem: p.subitem, decisao, nota: $("nota").value };
+  if (decisao === "corrigir") { corpo.aliquota = $("c-aliquota").value; corpo.base_legal = $("c-base").value; }
+  try {
+    await pedir("/api/decisao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+  } catch (e) {
+    $("aviso-erro").textContent = e.message.charAt(0).toUpperCase() + e.message.slice(1) + ".";
+    $("aviso-erro").hidden = false;
+    return;
+  }
+  p.decisao = decisao;
+  $("nota").value = "";
+  $("aviso-ok").textContent = `${FEITO[decisao]}: ${p.municipio}, subitem ${p.subitem}.`;
+  atual = Math.min(atual + 1, visiveis.length - 1);
+  desenharFila();
+  marcar();
+  mostrar();
+}
+
+function andar(passo) {
+  if (!visiveis.length) return;
+  atual = Math.max(0, Math.min(visiveis.length - 1, atual + passo));
+  marcar();
+  mostrar();
+}
+
+document.querySelectorAll("[data-decisao]").forEach((b) => b.addEventListener("click", () => decidir(b.dataset.decisao)));
+$("b-corrigir").addEventListener("click", () => abrirCorrecao($("correcao").hidden));
+$("c-gravar").addEventListener("click", () => decidir("corrigir"));
+$("anterior").addEventListener("click", () => andar(-1));
+$("proximo").addEventListener("click", () => andar(1));
+$("f-municipio").addEventListener("change", () => filtrar());
+$("f-subitem").addEventListener("change", () => filtrar());
+
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const alvo = e.target;
+  if (alvo.closest && alvo.closest("input, textarea, select, [contenteditable]")) return;
+  const tecla = e.key.toLowerCase();
+  const acoes = {
+    arrowdown: () => andar(1), arrowright: () => andar(1), arrowup: () => andar(-1), arrowleft: () => andar(-1),
+    c: () => decidir("confirmar"), x: () => decidir("rejeitar"), a: () => decidir("adiar"), r: () => abrirCorrecao(true),
+  };
+  if (acoes[tecla]) { e.preventDefault(); acoes[tecla](); }
+});
+
+(async function iniciar() {
+  const dados = await pedir("/api/fila");
+  if (!dados.conciliado) { $("aguarde").hidden = false; return; }
+  todos = dados.pares;
+  $("corpo").hidden = false;
+  montarFiltros();
+  filtrar();
+})();
+</script>
+</body>
+</html>

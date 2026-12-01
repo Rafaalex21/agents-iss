@@ -594,7 +594,8 @@ def test_t17_trecho_citado_por_achado_nao_e_apagado(acervo):
             "VALUES ('2026-11-30', 'm', 'q', 't', '0.5.0')"
         ).lastrowid
         con.execute(
-            "INSERT INTO achado (codigo_ibge, subitem_lc116, trecho_id, execucao_id) VALUES (?, '1.01', ?, ?)",
+            "INSERT INTO achado (codigo_ibge, subitem_lc116, trecho_id, execucao_id, situacao) "
+            "VALUES (?, '1.01', ?, ?, 'não encontrou')",
             (OSASCO, trecho, execucao),
         )
     r = acervo.normalizar("--refazer")

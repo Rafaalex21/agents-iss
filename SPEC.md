@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.8.0
+versao: 0.11.0
 status: Rascunho
-atualizado: 2026-11-30
+atualizado: 2026-12-01
 ---
 
 # Agents ISS
@@ -75,11 +75,11 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 | C1 | Registro | Legislação municipal | 1 | | pares e URLs semente | Guardar em YAML o que será pesquisado. Ampliar o projeto é acrescentar linhas aqui | YAML, Pydantic |
 | C2 | Coletor | Legislação municipal | 2 | C1 | fotografias datadas | Baixar com cache, respeitar robots.txt e limite por domínio, gravar cada documento com data e hash | httpx, protego, truststore |
 | C3 | Normalizador | Legislação municipal | 3 | C2 | trechos com origem | Converter HTML, PDF e Word em texto, ler por OCR local as páginas sem camada de texto, separar por artigo, item e linha de tabela, manter a ordem no documento | selectolax, anydoc, RapidOCR, Tesseract |
-| C4 | Índice de busca | Legislação municipal | 4 | C3 | trechos candidatos | Busca híbrida, lexical e vetorial, com reranker. Reaproveita o projeto de Graph RAG | BM25, embeddings locais, reranker |
-| C5 | Agente extrator | Legislação municipal | 5 | C4 | achado com evidência | Para cada par, buscar trechos, extrair a alíquota em JSON restrito por esquema e conferir que a evidência citada existe no documento | Harness próprio, llama.cpp |
+| C4 | Índice de busca | Legislação municipal | 4 | C3 | trechos candidatos | Busca híbrida, lexical e vetorial, com reranker. Reaproveita o projeto de Graph RAG | FTS5 (BM25), Qwen3-Embedding-0.6B, Qwen3-Reranker-0.6B |
+| C5 | Agente extrator | Legislação municipal | 5 | C4 | achado com evidência | Para cada par, buscar trechos, extrair a alíquota em JSON restrito por esquema e conferir que a evidência citada existe no documento | Harness próprio, llama.cpp no llama-swap, Qwen3 4B e 14B |
 | C6 | Ingestão NFS-e | Base nacional NFS-e | 5 | | alíquota cadastrada | Baixar o extrato público, perfilar o leiaute, carregar por município e código de serviço. Adaptador opcional para a API com certificado | Python, SQLite |
 | C7 | Conciliador | Convergência | 6 | C5, C6 | situação do par | Juntar achado e cadastro pela chave município e serviço, aplicar as regras e montar a fila por prioridade | SQL |
-| C8 | **Tela de validação** | Convergência | 7 | C7 | decisão humana | Mostrar lei e cadastro lado a lado; registrar confirmar, corrigir, rejeitar ou adiar | FastAPI, HTMX |
+| C8 | **Tela de validação** | Convergência | 7 | C7 | decisão humana | Mostrar lei e cadastro lado a lado; registrar confirmar, corrigir, rejeitar ou adiar | Servidor HTTP da biblioteca padrão, HTML e JavaScript sem dependências |
 | C9 | Avaliação | Convergência | 8 | C8 | métricas por configuração | Medir o agente contra o gabarito e comparar modelos e técnicas | Python, pytest |
 | C10 | Exportação | Convergência | 8 | C8 | conjunto validado | Gerar CSV e Parquet do que foi validado, com relatório de cobertura | Python |
 | C11 | Treino | Treino | 9 | C2, C5, C6, C9 | reranker ajustado e adaptador LoRA | Montar exemplos de treino com municípios fora dos 30, ajustar o reranker e o modelo de 4B, exportar o adaptador em GGUF e devolver os dois ao Índice e ao Agente | Unsloth, sentence-transformers, Kaggle |
@@ -105,7 +105,8 @@ Banco único em SQLite, arquivo `dados/agents_iss.db`.
 | documento | id, fonte_id, url, coletado_em, sha256, tipo_mime, caminho_local, pendencia | id |
 | trecho | id, documento_id, ordem, rotulo, texto, paginas_ocr | id |
 | ocr_pagina | documento_id, pagina, confianca, cobertura, situacao | documento_id, pagina |
-| achado | id, codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, execucao_id | id |
+| achado | id, codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, execucao_id, situacao, motivo, resposta, candidatos | id |
+| trecho_vetor | trecho_id, modelo, vetor | trecho_id |
 | nfse_aliquota | codigo_ibge, codigo_nacional, aliquota, vigencia_inicio, vigencia_fim, extraido_em, origem | codigo_ibge, codigo_nacional, vigencia_inicio |
 | conciliacao | codigo_ibge, subitem_lc116, achado_id, aliquota_lei, aliquota_nfse, situacao, prioridade | codigo_ibge, subitem_lc116 |
 | validacao | id, codigo_ibge, subitem_lc116, decisao, aliquota_final, base_legal_final, nota, validado_em | id |
@@ -124,7 +125,9 @@ A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `pra
 - `fonte.pendencia` guarda por que a fonte está inativa (o motivo escrito no Registro) ou a falha da última coleta. `documento.pendencia` guarda por que o documento não virou trechos, como a falta de camada de texto, ou o que ainda falta conferir à mão, como a página que o OCR leu mal.
 - `trecho.paginas_ocr` lista as páginas lidas por OCR de onde veio o texto, como `3,4`; fica vazio no texto que veio da camada de texto. `ocr_pagina.situacao` vale `lida` (virou trechos), `revisar` (ficou para conferir) ou `em branco`. `confianca` é a do RapidOCR no que leu, de 0 a 100; `cobertura` é a fração do texto lido pelo Tesseract que o RapidOCR também leu. Os limites ficam em `config/ocr.yaml`.
 - `trecho.rotulo` vale `art. N` (com letra, `art. N-A`), `item N`, `tabela N, linha M`, `preâmbulo`, `anexo` ou `após tabela N`, o texto solto depois de uma tabela. Texto com mais de 3.000 caracteres é dividido em trechos de mesmo rótulo.
-- Uma evidência só conta como válida se aparecer literalmente no trecho citado.
+- Uma evidência só conta como válida se aparecer literalmente no trecho citado e contiver a alíquota respondida, em algarismos ou por extenso. O Agente aceita diferença só nos espaços e grava a evidência como está no trecho; evidência com menos de 20 caracteres não conta.
+- `achado.situacao` vale `com evidência`, `sem evidência` (a resposta é contraditória, cita trecho que não estava entre os candidatos ou a evidência não confere), `não encontrou`, `sem trechos` (o município não tem trecho, e o modelo nem é chamado) ou `fora do esquema`. `motivo` diz por que a evidência não conferiu, `resposta` guarda a resposta do modelo como veio e `candidatos` lista os trechos que ele recebeu. Na conciliação, `sem evidência`, `não encontrou`, `sem trechos` e `fora do esquema` contam como SEM_EVIDENCIA.
+- O índice lexical `trecho_fts` (FTS5, sem acento) e `trecho_vetor` acompanham a tabela `trecho` por gatilhos: trecho trocado ou removido perde o vetor, e `agents-iss indexar` calcula os que faltam. Todos os vetores são do mesmo modelo, guardado em `modelo`.
 - Uma execução só entra nos indicadores da matriz e do eixo de treino quando tem achado para todos os pares.
 
 **Leiaute do extrato (FD-1)**, perfilado na versão de 03/09/2026. O ZIP traz um CSV por UF (26; não há arquivo do Distrito Federal) e o arquivo `aliquotas-municipios-AAAAMMDD.txt` com todos os registros: 1.919.368 linhas, na mesma quantidade por UF que os CSVs. O projeto lê o TXT, e a data no nome dele é a data do extrato. Codificação UTF-8, separador `;`, sem aspas, uma linha de cabeçalho.
@@ -157,7 +160,8 @@ A carga confere o cabeçalho e o formato de todas as linhas antes de gravar; qua
     "trecho_id": { "type": ["string", "null"] },
     "confianca": { "type": "string", "enum": ["alta", "media", "baixa"] },
     "observacao": { "type": ["string", "null"] }
-  }
+  },
+  "additionalProperties": false
 }
 ```
 
@@ -171,7 +175,9 @@ A carga confere o cabeçalho e o formato de todas as linhas antes de gravar; qua
 | SEM_EVIDENCIA | O agente não achou alíquota, ou a evidência citada não confere com o documento | 4 |
 | CONFERE | Lei e cadastro têm a mesma alíquota | 5, por amostragem |
 
-Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâncias estão erradas dos dois lados.
+Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâncias estão erradas dos dois lados. A amostra é sorteada pelo hash do par, arredondada para cima, e não muda de uma rodada para outra.
+
+Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA, DIVERGE, FORA_DA_FAIXA, AUSENTE_NA_BASE, CONFERE. Achado que não está `com evidência` não tem alíquota da lei. Quando o subitem tem vários códigos nacionais, basta um com alíquota diferente para DIVERGE, e `aliquota_nfse` guarda a mais distante da da lei; código sem alíquota vigente é ignorado. O Conciliador usa a execução mais recente com achado em todos os pares, ou a pedida, e refaz a tabela `conciliacao` inteira a cada rodada, sem tocar em `validacao`.
 
 ## 7. Requisitos
 
@@ -184,15 +190,15 @@ Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâ
 | RF-04 | Funcional | Essencial | O Coletor respeita robots.txt e um intervalo mínimo por domínio, configurável | Teste com servidor local comprova bloqueio por robots e o intervalo entre requisições | Entregue |
 | RF-05 | Funcional | Essencial | O Normalizador converte HTML e PDF com texto em trechos rotulados por artigo, item ou linha de tabela | Em amostra de 20 documentos, 95% dos trechos mantêm o rótulo correto | Entregue |
 | RF-06 | Funcional | Importante | Página de PDF sem camada de texto é lida por OCR local, na CPU: o RapidOCR lê e o Tesseract confere. Página lida mal, ou OCR indisponível, vira pendência e não segue para a extração | Cada trecho lido por OCR registra as páginas de origem; cada página fica no banco com confiança e cobertura; a pendência aparece no relatório de cobertura com o motivo | Entregue |
-| RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Proposto |
-| RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Proposto |
-| RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Proposto |
+| RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Parcial |
+| RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Parcial |
+| RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Parcial |
 | RF-10 | Funcional | Essencial | A Ingestão NFS-e baixa o extrato público, registra data e hash e perfila o leiaute antes de carregar | Relatório de perfil lista colunas, tipos e contagem por UF; carga falha se o leiaute mudar | Entregue |
 | RF-11 | Funcional | Desejável | Adaptador para a API de Parâmetros Municipais, ativado só quando houver certificado configurado | Sem certificado, o adaptador não é chamado e nada falha | Parcial |
-| RF-12 | Funcional | Essencial | O Conciliador classifica cada par em uma das cinco situações da seção 6 | Os 600 pares recebem situação; nenhum fica sem classificar | Proposto |
-| RF-13 | Funcional | Essencial | A Tela mostra, para cada par, a evidência da lei com link da fonte ao lado do registro da NFS-e | A pessoa decide sem abrir outro sistema | Proposto |
-| RF-14 | Funcional | Essencial | A Tela registra confirmar, corrigir, rejeitar ou adiar, com nota opcional e atalhos de teclado | Cada decisão grava uma linha em validacao com data e hora | Proposto |
-| RF-15 | Funcional | Importante | A fila da Tela segue a prioridade da conciliação e permite filtrar por município, serviço e situação | Filtros combinam entre si e a ordem respeita a prioridade | Proposto |
+| RF-12 | Funcional | Essencial | O Conciliador classifica cada par em uma das cinco situações da seção 6 | Os 600 pares recebem situação; nenhum fica sem classificar | Parcial |
+| RF-13 | Funcional | Essencial | A Tela mostra, para cada par, a evidência da lei com link da fonte ao lado do registro da NFS-e | A pessoa decide sem abrir outro sistema | Entregue |
+| RF-14 | Funcional | Essencial | A Tela registra confirmar, corrigir, rejeitar ou adiar, com nota opcional e atalhos de teclado | Cada decisão grava uma linha em validacao com data e hora | Entregue |
+| RF-15 | Funcional | Importante | A fila da Tela segue a prioridade da conciliação e permite filtrar por município, serviço e situação | Filtros combinam entre si e a ordem respeita a prioridade | Entregue |
 | RF-16 | Funcional | Essencial | A Exportação gera CSV e Parquet apenas com pares validados, com base legal e fonte | Arquivo reabre sem perda e traz uma linha por par validado | Proposto |
 | RF-17 | Funcional | Essencial | A Avaliação mede o agente contra o gabarito por configuração de execução | Relatório traz acurácia exata, cobertura, evidência válida e abstenção correta, com intervalo de confiança | Proposto |
 | RF-18 | Funcional | Importante | O comando de status regrava no SPEC.md a situação de cada município e a tabela de indicadores, e nada além disso | Rodar o comando duas vezes sem mudança no banco não altera o arquivo; o painel mostra os novos números | Entregue |
@@ -201,12 +207,12 @@ Os casos CONFERE entram na fila por amostra de 10%, para medir quantas concordâ
 | RF-21 | Funcional | Importante | O reranker ajustado é comparado ao original na recuperação nos 5 primeiros, medida no gabarito | O ganho sai com intervalo de confiança; sem ganho, o original continua em uso | Proposto |
 | RF-22 | Funcional | Essencial | O adaptador LoRA do modelo de 4B é exportado em GGUF e carregado pelo llama.cpp sobre o modelo base | A mesma execução roda com e sem adaptador mudando só a configuração | Proposto |
 | RF-23 | Funcional | Desejável | O GRPO usa como recompensa as verificações de RF-08, RF-09 e RN-01, mais a abstenção correta, e exige que a alíquota apareça na evidência citada | Testes unitários cobrem a recompensa, inclusive evidência literal que não contém a alíquota | Proposto |
-| RN-01 | Regra | Essencial | A comparação de alíquotas usa tolerância de 0,01 ponto percentual | Teste unitário cobre os limites da tolerância | Proposto |
-| RN-02 | Regra | Importante | Alíquota fora de 2% a 5% gera alerta e nunca é descartada automaticamente | O par vai para a fila com a situação FORA_DA_FAIXA | Proposto |
+| RN-01 | Regra | Essencial | A comparação de alíquotas usa tolerância de 0,01 ponto percentual | Teste unitário cobre os limites da tolerância | Entregue |
+| RN-02 | Regra | Importante | Alíquota fora de 2% a 5% gera alerta e nunca é descartada automaticamente | O par vai para a fila com a situação FORA_DA_FAIXA | Entregue |
 | RNF-01 | Não funcional | Essencial | O projeto roda inteiro em Windows 11 com uma GPU de 16 GB, sem serviço pago | Instalação limpa seguindo o README chega à tela de validação | Proposto |
 | RNF-02 | Não funcional | Essencial | Acrescentar um município exige apenas editar o Registro | Um 31º município percorre o fluxo sem alteração de código | Proposto |
 | RNF-03 | Não funcional | Importante | Toda etapa é retomável e idempotente | Interromper e reexecutar não duplica documentos, achados nem validações | Proposto |
-| RNF-04 | Não funcional | Importante | Cada execução registra modelo, quantização, técnicas, adaptador e versão desta especificação | Dois resultados quaisquer podem ser comparados pela tabela execucao | Proposto |
+| RNF-04 | Não funcional | Importante | Cada execução registra modelo, quantização, técnicas, adaptador e versão desta especificação | Dois resultados quaisquer podem ser comparados pela tabela execucao | Parcial |
 | RNF-05 | Não funcional | Desejável | A fila completa dos 600 pares é processada em uma noite na máquina de referência | Execução completa em até 8 horas com o modelo de 14B | Proposto |
 | RNF-06 | Não funcional | Essencial | O treino não tem custo: roda na GPU local ou em cota gratuita de nuvem, e retoma de checkpoint quando a sessão cai | Uma sessão interrompida continua do último checkpoint sem recomeçar | Proposto |
 
@@ -219,7 +225,9 @@ Aplicação web local, servida em `localhost`, sem login.
 - **Cadastro nacional, à direita.** Alíquota da NFS-e, código nacional, data do extrato.
 - **Decisão, embaixo.** Confirmar a alíquota da lei, corrigir informando o valor e a base legal, rejeitar o achado ou adiar. Nota livre.
 - **Teclado.** Uma tecla por decisão e setas para andar na fila, porque são 600 pares.
-- **Rastro.** Nenhuma decisão é apagada; corrigir uma validação grava outra linha.
+- **Rastro.** Nenhuma decisão é apagada; corrigir uma validação grava outra linha. O histórico do par aparece embaixo, da mais nova para a mais antiga.
+- **Regras da decisão.** Confirmar grava a alíquota e a base legal do achado, e só vale para par com alíquota da lei. Corrigir exige alíquota entre 0 e 100 (vírgula decimal aceita) e base legal. O progresso conta confirmar, corrigir e rejeitar; adiar não decide.
+- **Acesso.** `agents-iss tela` escuta só em 127.0.0.1. Pedido com `Host` de outro nome, decisão com `Origin` de outro endereço ou fora de JSON são recusados, para que outro site aberto no navegador não leia a fila nem grave decisões. A fotografia só é servida de dentro de `dados/fotografias`.
 
 ## 9. Avaliação
 
@@ -350,6 +358,7 @@ agents-iss/
     treino.yaml            municípios de treino, filtros e hiperparâmetros
   src/agents_iss/
     cli.py                 linha de comando agents-iss
+    llm.py                 cliente do llama-swap e leitura de config/modelos.yaml
     banco.py               esquema do banco da seção 6
     status.py              comando de status
     registro/              C1
@@ -376,7 +385,7 @@ agents-iss/
 | D-01 | SQLite como único banco | Um arquivo, sem serviço, suficiente para 600 pares e para milhares | Tomada |
 | D-02 | llama.cpp como servidor de inferência, pela API compatível com OpenAI | Roda em Windows com Radeon por Vulkan ou HIP e aceita gramática | Tomada |
 | D-03 | Harness próprio, sem framework de agentes | O harness é o objeto de estudo; framework esconderia o que se quer medir | Tomada |
-| D-04 | Tela em FastAPI com HTMX | Sem cadeia de build de front-end; a tela é simples. Angular fica como alternativa se a tela crescer | Aberta |
+| D-04 | Tela com o servidor HTTP da biblioteca padrão do Python e uma página em HTML e JavaScript sem dependências | A tela é uma página só, para uma pessoa, nesta máquina: FastAPI e HTMX seriam dependências a baixar sem ganho. Nenhum arquivo vem de fora, nem fonte. O visual saiu de um protótipo no Claude Design | Tomada |
 | D-05 | Extrato público como base nacional padrão; API com certificado opcional | Mantém custo zero e permite que qualquer pessoa reproduza | Tomada |
 | D-06 | Não versionar dados de terceiros | A página do extrato é publicada sob licença sem derivações; o projeto baixa da origem | Tomada |
 | D-07 | URLs semente curadas à mão para os 30 municípios | Descoberta automática de fontes é problema à parte; fica para depois | Tomada |
@@ -384,7 +393,7 @@ agents-iss/
 | D-09 | Treino só com municípios fora dos 30; o gabarito só mede | Evita que o modelo decore alíquotas e mantém a matriz da F5 comparável | Tomada |
 | D-10 | Rótulos prata gerados pelo 14B local no nível 4 e filtrados pela concordância com o extrato | Duas fontes independentes que concordam dão rótulo confiável sem custo e sem rotular à mão | Tomada |
 | D-11 | Kaggle como caminho padrão do treino, com Unsloth; GPU local como alternativa | O treino com ROCm no Windows ainda tem atrito; o Kaggle dá GPU NVIDIA em cota semanal gratuita | Tomada |
-| D-12 | Modelo base com licença Apache 2.0 e mesma família nos tamanhos 4B e 14B | Permite publicar o adaptador e comparar tamanhos sem trocar de família. Candidatos: Qwen3, Qwen3.5, Gemma 4 | Aberta |
+| D-12 | Modelo base Qwen3 nos tamanhos 4B e 14B, em GGUF Q4_K_M, licença Apache 2.0 | Mesma família nos dois tamanhos, sem trocar de tokenizador para comparar; publica-se o adaptador. Os arquivos, o commit de origem e o SHA-256 ficam em config/modelos.yaml. Escolhido em 30/11/2026 | Tomada |
 | D-13 | Publicar o adaptador e os exemplos de treino sem nenhum campo vindo do extrato | Lei não tem proteção autoral (Lei 9.610/98, art. 8º, IV); o extrato tem licença sem derivações | Tomada |
 | D-14 | Código sob licença MIT | Curta e permissiva, para quem baixar o projeto reaproveitar | Tomada |
 | D-15 | Testes de ponta a ponta como mecanismo principal, com os modos de falha escritos antes do código | O teste exercita o que a pessoa usa: a linha de comando e o painel | Tomada |
@@ -397,6 +406,8 @@ agents-iss/
 | D-22 | Fonte que não é o texto vigente fica inativa no Registro, com o motivo | Evita contar como coletado um texto revogado, ilegível ou incompleto | Tomada |
 | D-23 | OCR local híbrido: o RapidOCR (PP-OCRv6) lê e o Tesseract confere, só nas páginas sem camada de texto, na CPU | No comparativo de 30/11/2026 o RapidOCR acertou mais os números, mas misturou colunas e perdeu linhas sem baixar a confiança. A leitura do Tesseract mostra o que ele deixou de ver. O OCR hospedado continua desligado (D-20) | Tomada |
 | D-24 | Repositório público no GitHub, com o histórico inteiro auditado antes do primeiro push | O projeto é de portfólio e de pesquisa aberta; nada de terceiros entra no repositório (`dados/` fica fora) e os commits usam o e-mail noreply | Tomada |
+| D-25 | Índice em três vias (número do subitem no FTS5, palavras da descrição por BM25 e vetor do Qwen3-Embedding), todas reordenadas pelo Qwen3-Reranker, com RRF k = 60 para desempate | Segue o projeto de Graph RAG, que já mediu esses modelos nesta máquina. A via do número existe porque tabela de alíquotas costuma citar só `1.05`, que nenhuma das outras vias acha. Vetores em SQLite e busca exata por município: são poucos milhares de trechos por município | Tomada |
+| D-26 | Os modelos rodam no llama-swap do projeto de Graph RAG, com perfis próprios do Agents ISS | Um só servidor decide o que fica na memória, então os dois projetos não disputam a GPU; os embeddings e o reranker são os mesmos arquivos | Tomada |
 
 ## 14. Riscos
 
@@ -511,9 +522,9 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 **Tarefas**
 
-- [ ] **T-14** Integrar o Índice de busca a partir do projeto de Graph RAG
+- [x] **T-14** Integrar o Índice de busca a partir do projeto de Graph RAG
 - [ ] **T-15** Subir o llama.cpp com um modelo de 14B e saída por gramática
-- [ ] **T-16** Implementar o laço do Agente com verificação de evidência
+- [x] **T-16** Implementar o laço do Agente com verificação de evidência
 - [ ] **T-17** Rodar a primeira execução completa nos 600 pares
 
 **Critério de saída**
@@ -534,15 +545,15 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 **Tarefas**
 
-- [ ] **T-18** Implementar o Conciliador com as cinco situações
-- [ ] **T-19** Construir a Tela de validação com fila, comparação e decisões
+- [x] **T-18** Implementar o Conciliador com as cinco situações
+- [x] **T-19** Construir a Tela de validação com fila, comparação e decisões
 - [ ] **T-20** Validar os primeiros 300 pares
 
 **Critério de saída**
 
 - [ ] Os 600 pares têm situação atribuída
 - [ ] 300 pares estão validados na tela
-- [ ] Cada decisão está gravada com data e hora, sem sobrescrita
+- [x] Cada decisão está gravada com data e hora, sem sobrescrita
 
 ### F5 · Avaliação
 

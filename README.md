@@ -11,7 +11,7 @@ Everything runs on one Windows machine, with no paid service: collection, OCR, m
 
 The architecture and roadmap live in [SPEC.md](SPEC.md) (in Portuguese). `painel.html` is a dashboard that reads that file.
 
-**Status:** phases F0 (foundation) and F1 (national database) are done. In F2 (law collection), 21 of the 30 municipalities are collected and split into labelled passages, scanned pages included (local OCR); the other 9 have a recorded reason (see section 10 of the spec). The full installation guide is a deliverable of phase F7.
+**Status:** phases F0 (foundation) and F1 (national database) are done. In F2 (law collection), 21 of the 30 municipalities are collected and split into labelled passages, scanned pages included (local OCR); the other 9 have a recorded reason (see section 10 of the spec). F3 (extraction) has its search index and agent built and tested against a fake model server; the first real run over the 600 pairs is next. The full installation guide is a deliverable of phase F7.
 
 The output supports human review only. The legal source remains each municipality's law.
 
@@ -37,8 +37,9 @@ flowchart LR
 | F0 · Foundation | Registry, SQLite database, status command, dashboard | Done |
 | F1 · National database | NFS-e extract downloaded, profiled and loaded | Done |
 | F2 · Collection | Law snapshots split into labelled passages, with local OCR | In progress |
-| F3 · Extraction | Search index and agent with grammar-constrained output | Next |
-| F4–F7 | Reconciliation, review screen, evaluation, training, publication | Planned |
+| F3 · Extraction | Search index and agent with grammar-constrained output | In progress |
+| F4 · Reconciliation and review | Reconciler and review screen (done); 300 pairs reviewed by a person | In progress |
+| F5–F7 | Evaluation, training, publication | Planned |
 
 ## Quick start (Windows, PowerShell)
 
@@ -105,6 +106,48 @@ New-Item -ItemType Directory -Force dados\ocr\tessdata
 Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_best/raw/9ddc24e750eec0994223a9edc3fcb434a2244f3b/por.traineddata -OutFile dados\ocr\tessdata\por.traineddata
 ```
 
+### Extraction (local models)
+
+Models run on this machine through [llama-swap](https://github.com/mostlygeek/llama-swap) and [llama.cpp](https://github.com/ggml-org/llama.cpp); no text leaves it. `config/modelos.yaml` lists the server address, the embedding and reranker models (Qwen3-Embedding-0.6B and Qwen3-Reranker-0.6B) and the extraction models (Qwen3 4B and 14B, GGUF Q4_K_M), each with its source commit and SHA-256. The model names in that file must match profiles in your llama-swap configuration.
+
+Compute the vectors of the passages that do not have one yet. It resumes where it stopped; `--refazer` starts over, which is needed after changing the embedding model:
+
+```powershell
+.venv\Scripts\agents-iss indexar
+```
+
+See the candidate passages for one municipality and service (IBGE code and LC 116 subitem). The search combines the subitem number and the description words in SQLite FTS5 (BM25) with the vector search, and the reranker orders the result:
+
+```powershell
+.venv\Scripts\agents-iss buscar 1200401 1.05
+```
+
+Run the agent over the pairs and record one finding per pair, linked to a run in the `execucao` table (model, quantization, techniques and spec version). The answer is constrained by the JSON schema in section 6 of the spec, and the cited evidence must appear in the cited passage and contain the rate; otherwise the finding is marked `sem evidência`. Each pair is saved when it finishes, so an interrupted run continues with `--continuar <run id>`:
+
+```powershell
+.venv\Scripts\agents-iss extrair --modelo qwen3-14b
+```
+
+`--municipio` and `--subitem` (both repeatable) limit the run to some pairs.
+
+### Reconciliation
+
+Compare, for each pair, the rate the agent found in the law with the national register, and build the review queue. Each pair gets one of five situations (`DIVERGE`, `FORA_DA_FAIXA`, `AUSENTE_NA_BASE`, `SEM_EVIDENCIA`, `CONFERE`), with a 0.01 percentage point tolerance; rates outside 2% to 5% are flagged, never dropped, and a fixed 10% sample of the matching pairs also goes to the queue. It uses the most recent run that covers every pair, or the one given with `--execucao`, and rebuilds the `conciliacao` table each time without touching past decisions:
+
+```powershell
+.venv\Scripts\agents-iss conciliar
+```
+
+### Review screen
+
+Open the review screen in your browser. It runs only on this machine (127.0.0.1), with no login and nothing loaded from the internet:
+
+```powershell
+.venv\Scripts\agents-iss tela --abrir
+```
+
+The queue on the left follows the reconciliation priority and filters by municipality, service and situation. The middle shows the law: the rate, the legal basis and the evidence highlighted inside its passage, with links to the dated snapshot and to the official source. The right shows the national register for every national code of the service. Decide with the buttons or the keyboard: `C` confirms the law, `R` corrects (rate and legal basis), `X` rejects the finding, `A` postpones, arrows move through the queue. Every decision adds a row to `validacao` with date and time; nothing is overwritten.
+
 Rewrite municipality status and indicators in `SPEC.md` from the database:
 
 ```powershell
@@ -113,7 +156,7 @@ Rewrite municipality status and indicators in `SPEC.md` from the database:
 
 ## Tests
 
-The tests are end-to-end: they run the command line and open the dashboard in Microsoft Edge. External services are replaced by local fakes. The API adapter tests need `openssl` on the path and are skipped without it. The OCR tests that read pages need Tesseract and `dados/ocr/tessdata/por.traineddata`, and are skipped without them.
+The tests are end-to-end: they run the command line and open the dashboard and the review screen in Microsoft Edge. External services, the model server included, are replaced by local fakes. The API adapter tests need `openssl` on the path and are skipped without it. The OCR tests that read pages need Tesseract and `dados/ocr/tessdata/por.traineddata`, and are skipped without them.
 
 ```powershell
 .venv\Scripts\python -m pytest

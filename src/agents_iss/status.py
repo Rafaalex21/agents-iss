@@ -88,7 +88,8 @@ def indicadores(con: sqlite3.Connection, por_municipio: dict[int, str]) -> dict[
         "Pares com achado e evidência válida": _um(
             con,
             "SELECT COUNT(*) FROM (SELECT DISTINCT a.codigo_ibge, a.subitem_lc116 FROM achado a "
-            "JOIN trecho t ON t.id = a.trecho_id WHERE a.aliquota IS NOT NULL AND a.evidencia <> '' "
+            "JOIN trecho t ON t.id = a.trecho_id WHERE a.situacao = 'com evidência' "
+            "AND a.aliquota IS NOT NULL AND a.evidencia <> '' "
             "AND instr(t.texto, a.evidencia) > 0)",
         ),
         "Pares com situação na conciliação": _um(con, "SELECT COUNT(*) FROM conciliacao"),

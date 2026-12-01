@@ -1,0 +1,305 @@
+"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A15 de MODOS_DE_FALHA.md.
+
+O modelo é o llama-swap falso do conftest; cada teste dita o que ele responde.
+"""
+
+import json
+import re
+
+import pytest
+import yaml
+from conftest import resposta
+
+RIO_BRANCO, MACAPA = 1200401, 1600303
+LEI = "Art. 10. A alíquota do imposto é de 5% para os serviços do subitem 1.05, licenciamento de programas."
+OUTRO = "Art. 11. Os demais serviços pagam a alíquota de 2% sobre o preço do serviço."
+EVIDENCIA = "A alíquota do imposto é de 5% para os serviços do subitem 1.05"
+CONTEXTO = (
+    400,
+    '{"error": {"code": 400, "message": "the request exceeds the available context size, try increasing it", '
+    '"type": "exceed_context_size_error"}}',
+)
+
+
+@pytest.fixture
+def par(semente, llama):
+    """Rio Branco com dois trechos indexados; Macapá com um trecho, fora dos candidatos de Rio Branco."""
+    lei, outro = semente.documento(semente.fonte(RIO_BRANCO), ("art. 10", LEI), ("art. 11", OUTRO))
+    (alheio,) = semente.documento(semente.fonte(MACAPA), ("art. 3", "A alíquota do subitem 1.05 é de 4% em Macapá."))
+    r = semente.projeto.rodar("indexar")
+    assert r.returncode == 0, r.stderr
+    semente.lei, semente.outro, semente.alheio = lei, outro, alheio
+    return semente
+
+
+def extrair(p, *extra, municipio=RIO_BRANCO, subitens=("1.05",), modelo="qwen3-14b"):
+    args = ["extrair", "--modelo", modelo, "--municipio", str(municipio)]
+    for s in subitens:
+        args += ["--subitem", s]
+    return p.rodar(*args, *extra)
+
+
+def achados(p) -> list[dict]:
+    with p.sql() as con:
+        con.row_factory = lambda c, r: {d[0]: v for d, v in zip(c.description, r)}
+        return con.execute("SELECT * FROM achado ORDER BY id").fetchall()
+
+
+def rodar_um(par, llama, item) -> dict:
+    llama.respostas.append(item)
+    r = extrair(par.projeto)
+    assert r.returncode == 0, r.stderr
+    (achado,) = achados(par.projeto)
+    return achado
+
+
+def esquema_do_spec() -> dict:
+    from conftest import RAIZ
+
+    texto = (RAIZ / "SPEC.md").read_text(encoding="utf-8")
+    bloco = texto.split("**Saída do agente extrator.**", 1)[1]
+    return json.loads(re.search(r"```json\n(.*?)```", bloco, re.S).group(1))
+
+
+def test_a01_pedido_com_gramatica_e_parametros_fixos(par, llama):
+    rodar_um(par, llama, resposta())
+    (pedido,) = llama.de("/v1/chat/completions")
+    assert pedido["model"] == "agents-iss-qwen3-14b"
+    assert pedido["response_format"]["type"] == "json_schema"
+    assert pedido["response_format"]["json_schema"]["schema"] == esquema_do_spec()
+    assert pedido["temperature"] == 0
+    assert pedido["seed"] == 42
+    assert pedido["chat_template_kwargs"] == {"enable_thinking": False}
+    conversa = "\n".join(m["content"] for m in pedido["messages"])
+    assert f"[{par.lei}]" in conversa and LEI in conversa
+    assert "Rio Branco" in conversa and "1.05" in conversa
+
+
+@pytest.mark.parametrize(
+    "bruta",
+    [
+        "não é JSON",
+        '{"encontrou": true, "aliquota_percentual": 5',  # cortada no max_tokens
+        json.dumps({k: v for k, v in json.loads(resposta()).items() if k != "confianca"}),
+        resposta(extra=1),
+        resposta(encontrou="sim"),
+        resposta(confianca="certa"),
+        resposta(encontrou=True, aliquota_percentual=150),
+        resposta(encontrou=True, aliquota_percentual="5"),
+        resposta(trecho_id=7),
+        "[]",
+    ],
+)
+def test_a02_resposta_fora_do_esquema(par, llama, bruta):
+    achado = rodar_um(par, llama, bruta)
+    assert achado["situacao"] == "fora do esquema"
+    assert achado["aliquota"] is None
+    assert achado["resposta"] == bruta
+
+
+def encontrou(par, evidencia=EVIDENCIA, aliquota=5, trecho=None) -> str:
+    return resposta(
+        encontrou=True,
+        aliquota_percentual=aliquota,
+        base_legal="Lei 1.508/2003, art. 10",
+        evidencia=evidencia,
+        trecho_id=str(par.lei if trecho is None else trecho),
+        confianca="alta",
+    )
+
+
+def test_a03_evidencia_fora_do_trecho(par, llama):
+    achado = rodar_um(par, llama, encontrou(par, evidencia="A alíquota do imposto é de 5% para todos os serviços"))
+    assert achado["situacao"] == "sem evidência"
+    assert achado["aliquota"] == 5
+    assert achado["motivo"]
+
+
+def test_a03_evidencia_que_confere(par, llama):
+    achado = rodar_um(par, llama, encontrou(par))
+    assert achado["situacao"] == "com evidência"
+    assert achado["trecho_id"] == par.lei
+    assert (achado["aliquota"], achado["confianca"], achado["base_legal"]) == (5, "alta", "Lei 1.508/2003, art. 10")
+
+
+def test_a04_espacos_normalizados_e_evidencia_gravada_como_no_trecho(par, llama):
+    copiada = "A  alíquota do imposto\né de 5%   para os serviços do subitem 1.05"
+    achado = rodar_um(par, llama, encontrou(par, evidencia=copiada))
+    assert achado["situacao"] == "com evidência"
+    assert achado["evidencia"] == EVIDENCIA
+    assert EVIDENCIA in LEI
+
+
+@pytest.mark.parametrize(
+    "evidencia",
+    [
+        EVIDENCIA.replace("imposto", "imposta"),
+        EVIDENCIA.replace("alíquota", "aliquota"),
+        EVIDENCIA.replace("1.05", "1.06"),
+        EVIDENCIA.upper(),
+    ],
+)
+def test_a04_qualquer_outra_diferenca_recusa(par, llama, evidencia):
+    assert rodar_um(par, llama, encontrou(par, evidencia=evidencia))["situacao"] == "sem evidência"
+
+
+@pytest.mark.parametrize("trecho", ["alheio", 999999, "art. 10"])
+def test_a05_trecho_fora_dos_candidatos(par, llama, trecho):
+    if trecho == "alheio":
+        item = encontrou(par, evidencia="A alíquota do subitem 1.05 é de 4% em Macapá", aliquota=4, trecho=par.alheio)
+    else:
+        item = encontrou(par, trecho=trecho)
+    achado = rodar_um(par, llama, item)
+    assert achado["situacao"] == "sem evidência"
+    assert achado["trecho_id"] is None
+
+
+@pytest.mark.parametrize(
+    "campos",
+    [
+        {"encontrou": True, "aliquota_percentual": None},
+        {"encontrou": True, "evidencia": None},
+        {"encontrou": True, "trecho_id": None},
+        {"encontrou": False},
+    ],
+)
+def test_a06_resposta_contraditoria(par, llama, campos):
+    base = json.loads(encontrou(par))
+    achado = rodar_um(par, llama, json.dumps({**base, **campos}, ensure_ascii=False))
+    assert achado["situacao"] == "sem evidência"
+
+
+def test_a06_nao_encontrou(par, llama):
+    achado = rodar_um(par, llama, resposta(observacao="nenhum trecho trata do subitem"))
+    assert achado["situacao"] == "não encontrou"
+    assert achado["aliquota"] is None
+
+
+def test_a07_evidencia_curta_demais(par, llama):
+    assert rodar_um(par, llama, encontrou(par, evidencia="é de 5%"))["situacao"] == "sem evidência"
+
+
+@pytest.mark.parametrize(
+    ("texto", "evidencia", "aliquota", "situacao"),
+    [
+        (LEI, EVIDENCIA, 0.05, "sem evidência"),
+        (LEI, "os serviços do subitem 1.05, licenciamento de programas", 5, "sem evidência"),
+        ("Art. 10. Para o subitem 1.05 a alíquota é de cinco por cento.", "a alíquota é de cinco por cento", 5,
+         "com evidência"),
+        ("Art. 10. Para o subitem 1.05 a alíquota é de dois e meio por cento.",
+         "a alíquota é de dois e meio por cento", 2.5, "com evidência"),
+        ("Art. 10. Para o subitem 1.05 a alíquota é de 2,50% ao mês.", "a alíquota é de 2,50% ao mês", 2.5,
+         "com evidência"),
+    ],
+)  # fmt: skip
+def test_a08_evidencia_precisa_conter_a_aliquota(par, llama, texto, evidencia, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=aliquota))
+    assert achado["situacao"] == situacao
+
+
+def test_a09_par_sem_trechos_nao_chama_o_modelo(par, llama):
+    with par.projeto.sql() as con:
+        con.execute("DELETE FROM trecho WHERE id = ?", (par.alheio,))
+    r = extrair(par.projeto, municipio=MACAPA)
+    assert r.returncode == 0, r.stderr
+    (achado,) = achados(par.projeto)
+    assert achado["situacao"] == "sem trechos"
+    assert llama.de("/v1/chat/completions") == []
+
+
+@pytest.mark.parametrize("falha", ["erro", "lento"])
+def test_a10_servidor_do_modelo_com_problema(par, llama, falha):
+    llama.respostas += [resposta(), (500, '{"error": "falha simulada"}') if falha == "erro" else "lento"]
+    r = extrair(par.projeto, subitens=("1.01", "1.05"))
+    assert r.returncode == 1
+    assert "agents-iss-qwen3-14b" in r.stderr
+    assert ("500" if falha == "erro" else "tempo") in r.stderr
+    assert [a["subitem_lc116"] for a in achados(par.projeto)] == ["1.01"]
+    with par.projeto.sql() as con:
+        assert con.execute("SELECT COUNT(*) FROM execucao").fetchone() == (1,)
+
+
+def test_a11_continuar_a_mesma_execucao(par, llama):
+    subitens = ("1.01", "1.02", "1.05")
+    llama.falhar_depois["/v1/chat/completions"] = 1
+    assert extrair(par.projeto, subitens=subitens).returncode == 1
+    del llama.falhar_depois["/v1/chat/completions"]
+    antes = len(llama.de("/v1/chat/completions"))
+    r = extrair(par.projeto, "--continuar", "1", subitens=subitens)
+    assert r.returncode == 0, r.stderr
+    assert len(llama.de("/v1/chat/completions")) - antes == 2
+    feitos = achados(par.projeto)
+    assert sorted(a["subitem_lc116"] for a in feitos) == list(subitens)
+    assert {a["execucao_id"] for a in feitos} == {1}
+
+
+def test_a11_continuar_execucao_de_outro_modelo(par, llama):
+    assert extrair(par.projeto).returncode == 0
+    r = extrair(par.projeto, "--continuar", "1", modelo="qwen3-4b")
+    assert r.returncode == 1
+    assert "qwen3-4b" in r.stderr or "Qwen3-14B" in r.stderr
+
+
+def test_a12_contexto_excedido_tenta_com_menos_candidatos(par, llama):
+    llama.respostas += [CONTEXTO, encontrou(par)]
+    r = extrair(par.projeto)
+    assert r.returncode == 0, r.stderr
+    (achado,) = achados(par.projeto)
+    assert achado["situacao"] == "com evidência"
+    primeiro, segundo = llama.de("/v1/chat/completions")
+    contar = lambda p: len(re.findall(r"^\[\d+\]", p["messages"][-1]["content"], re.M))  # noqa: E731
+    assert (contar(primeiro), contar(segundo)) == (2, 1)
+    assert achado["candidatos"] == str(par.lei)
+
+
+def test_a12_contexto_excedido_ate_o_fim(par, llama):
+    llama.respostas += [CONTEXTO, CONTEXTO]
+    r = extrair(par.projeto)
+    assert r.returncode == 0, r.stderr
+    (achado,) = achados(par.projeto)
+    assert achado["situacao"] == "fora do esquema"
+    assert "context" in achado["resposta"]
+
+
+def test_a13_execucao_registrada(par, llama):
+    assert extrair(par.projeto).returncode == 0
+    with par.projeto.sql() as con:
+        (linha,) = con.execute(
+            "SELECT modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec FROM execucao"
+        ).fetchall()
+    versao = re.search(r"(?m)^versao: (\S+)", par.projeto.spec.read_text(encoding="utf-8")).group(1)
+    modelo, quantizacao, tecnicas, adaptador, versao_spec = linha
+    assert (modelo, quantizacao, adaptador, versao_spec) == ("Qwen3-14B-Q4_K_M.gguf", "Q4_K_M", None, versao)
+    assert "gramática" in tecnicas and "evidência" in tecnicas
+
+
+def test_a14_modelo_desconhecido(par, llama):
+    r = extrair(par.projeto, modelo="gpt-qualquer")
+    assert r.returncode == 1
+    assert "modelos.yaml" in r.stderr and "gpt-qualquer" in r.stderr
+    with par.projeto.sql() as con:
+        assert con.execute("SELECT COUNT(*) FROM execucao").fetchone() == (0,)
+
+
+def test_a14_arquivo_de_modelos_errado(par, llama):
+    config = par.projeto.ler_yaml("modelos.yaml")
+    config["busca"]["candidatos"] = 0
+    par.projeto.gravar("modelos.yaml", yaml.safe_dump(config, allow_unicode=True))
+    r = extrair(par.projeto)
+    assert r.returncode == 1
+    assert "modelos.yaml" in r.stderr and "candidatos" in r.stderr
+
+
+def test_a15_execucoes_nao_se_misturam(par, llama):
+    llama.respostas += [encontrou(par), resposta()]
+    assert extrair(par.projeto).returncode == 0
+    r = extrair(par.projeto, modelo="qwen3-4b")
+    assert r.returncode == 0, r.stderr
+    assert "Execução 2" in r.stdout and "não encontrou 1" in r.stdout and "com evidência" not in r.stdout
+    assert [(a["execucao_id"], a["situacao"]) for a in achados(par.projeto)] == [
+        (1, "com evidência"),
+        (2, "não encontrou"),
+    ]

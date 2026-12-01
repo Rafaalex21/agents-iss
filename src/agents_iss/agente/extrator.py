@@ -1,0 +1,298 @@
+"""C5 · Agente extrator (RF-08, RF-09, RNF-04).
+
+Para cada par (município, subitem): busca os candidatos no Índice, pede ao modelo a resposta no esquema da
+seção 6 do SPEC (imposto por gramática no llama.cpp), confere o esquema e a evidência e grava o achado.
+Cada par é gravado ao terminar, então uma execução interrompida continua com `--continuar`.
+"""
+
+import json
+import math
+import re
+import sqlite3
+import unicodedata
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from .. import banco, llm
+from ..indice import busca
+
+NIVEL = "nível 2: gramática do esquema, evidência literal no trecho citado"
+EVIDENCIA_MINIMA = 20
+
+ESQUEMA = {
+    "type": "object",
+    "required": ["encontrou", "aliquota_percentual", "base_legal", "evidencia", "trecho_id", "confianca"],
+    "properties": {
+        "encontrou": {"type": "boolean"},
+        "aliquota_percentual": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "base_legal": {"type": ["string", "null"]},
+        "vigencia_inicio": {"type": ["string", "null"]},
+        "evidencia": {"type": ["string", "null"]},
+        "trecho_id": {"type": ["string", "null"]},
+        "confianca": {"type": "string", "enum": ["alta", "media", "baixa"]},
+        "observacao": {"type": ["string", "null"]},
+    },
+    "additionalProperties": False,
+}
+
+SISTEMA = """Você lê legislação municipal brasileira e extrai a alíquota do ISS de um serviço da lista da \
+LC 116/2003. Use somente os trechos fornecidos; cada um começa com o número entre colchetes.
+
+- Se um trecho fixa a alíquota do subitem pedido, responda encontrou true, a alíquota em pontos percentuais \
+(5% é 5), a base legal (lei e artigo), o número do trecho em trecho_id e, em evidencia, uma cópia literal e \
+contínua do trecho que contenha a alíquota.
+- Se nenhum trecho fixa a alíquota desse subitem, responda encontrou false, com alíquota, evidência e trecho \
+vazios (null). Não deduza a alíquota de outro serviço nem da regra geral sem que o trecho diga isso.
+- confianca: alta, media ou baixa."""
+
+
+class ErroAgente(Exception):
+    pass
+
+
+@dataclass
+class Resumo:
+    execucao_id: int
+    modelo: str
+    situacoes: Counter = field(default_factory=Counter)
+
+
+_TIPOS = {
+    "boolean": lambda v: isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v),
+    "string": lambda v: isinstance(v, str),
+    "null": lambda v: v is None,
+}
+
+
+def fora_do_esquema(dados) -> str | None:
+    """Motivo pelo qual a resposta não segue ESQUEMA, ou None."""
+    if not isinstance(dados, dict):
+        return "a resposta não é um objeto"
+    regras = ESQUEMA["properties"]
+    for campo in ESQUEMA["required"]:
+        if campo not in dados:
+            return f"falta o campo {campo}"
+    for campo, valor in dados.items():
+        regra = regras.get(campo)
+        if regra is None:
+            return f"campo a mais: {campo}"
+        tipos = regra["type"] if isinstance(regra["type"], list) else [regra["type"]]
+        if not any(_TIPOS[t](valor) for t in tipos):
+            return f"{campo} com tipo errado"
+        if "enum" in regra and valor not in regra["enum"]:
+            return f"{campo} fora da lista"
+        if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+            if not regra.get("minimum", -math.inf) <= valor <= regra.get("maximum", math.inf):
+                return f"{campo} fora da faixa"
+    return None
+
+
+_EXTENSO = {"dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "um": 1, "uma": 1, "seis": 6}
+
+
+def _sem_acento(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+
+
+def contem_aliquota(evidencia: str, aliquota: float) -> bool:
+    for numero in re.findall(r"\d+(?:[.,]\d+)?", evidencia):
+        if abs(float(numero.replace(",", ".")) - aliquota) <= 0.01:
+            return True
+    simples = _sem_acento(evidencia.lower())
+    for palavra, meio in re.findall(r"\b(" + "|".join(_EXTENSO) + r")( e meio)? por cento", simples):
+        if abs(_EXTENSO[palavra] + (0.5 if meio else 0) - aliquota) <= 0.01:
+            return True
+    return False
+
+
+def localizar(evidencia: str, texto: str) -> str | None:
+    """A evidência como está no trecho, se aparece nele; só os espaços podem diferir."""
+    palavras = evidencia.split()
+    if not palavras:
+        return None
+    achado = re.search(r"\s+".join(map(re.escape, palavras)), texto)
+    return achado.group(0) if achado else None
+
+
+@dataclass
+class Conferencia:
+    situacao: str
+    motivo: str | None = None
+    trecho_id: int | None = None
+    evidencia: str | None = None
+
+
+def conferir(dados: dict, candidatos: list[busca.Candidato]) -> Conferencia:
+    """RF-09: só fica `com evidência` a resposta coerente cuja evidência está no trecho citado e traz a alíquota."""
+    aliquota, evidencia, citado = dados["aliquota_percentual"], dados["evidencia"], dados["trecho_id"]
+    if not dados["encontrou"]:
+        if aliquota is not None:
+            return Conferencia("sem evidência", "respondeu que não encontrou, mas deu alíquota")
+        return Conferencia("não encontrou")
+    if aliquota is None or not evidencia or citado is None:
+        return Conferencia("sem evidência", "encontrou sem alíquota, evidência ou trecho", evidencia=evidencia)
+    por_id = {str(c.trecho_id): c for c in candidatos}
+    candidato = por_id.get(citado.strip())
+    if candidato is None:
+        return Conferencia("sem evidência", f"trecho {citado} não estava entre os candidatos", evidencia=evidencia)
+    if len(" ".join(evidencia.split())) < EVIDENCIA_MINIMA:
+        return Conferencia(
+            "sem evidência", f"evidência com menos de {EVIDENCIA_MINIMA} caracteres", candidato.trecho_id, evidencia
+        )
+    literal = localizar(evidencia, candidato.texto)
+    if literal is None:
+        return Conferencia(
+            "sem evidência", f"evidência não está no trecho {candidato.trecho_id}", candidato.trecho_id, evidencia
+        )
+    if not contem_aliquota(literal, aliquota):
+        return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
+    return Conferencia("com evidência", None, candidato.trecho_id, literal)
+
+
+def mensagens(municipio: str, subitem: str, descricao: str, candidatos: list[busca.Candidato]) -> list[dict]:
+    trechos = "\n\n".join(f"[{c.trecho_id}] {c.rotulo or ''}\n{c.texto}" for c in candidatos)
+    pedido = f"Município: {municipio}\nSubitem {subitem}: {descricao}\n\nTrechos:\n\n{trechos}"
+    return [{"role": "system", "content": SISTEMA}, {"role": "user", "content": pedido}]
+
+
+def versao_do_spec(spec: Path) -> str:
+    achado = re.search(r"(?m)^versao:\s*(\S+)", spec.read_text(encoding="utf-8"))
+    if achado is None:
+        raise ErroAgente(f"{spec.as_posix()} sem a linha versao:")
+    return achado.group(1)
+
+
+def tecnicas(config: llm.ArquivoModelos) -> str:
+    g, b = config.geracao, config.busca
+    return (
+        f"{NIVEL}; temperatura {g.temperatura:g}, semente {g.semente}; {b.candidatos} candidatos do Índice "
+        f"({config.embeddings.modelo_lote}, {config.reranker.modelo})"
+    )
+
+
+def _ordem_do_subitem(subitem: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in subitem.split("."))
+
+
+def _pares(con: sqlite3.Connection, municipios: Iterable[int], subitens: Iterable[str]):
+    todos_m = [c for (c,) in con.execute("SELECT codigo_ibge FROM municipio ORDER BY codigo_ibge")]
+    todos_s = sorted((s for (s,) in con.execute("SELECT subitem_lc116 FROM servico")), key=_ordem_do_subitem)
+    pedidos_m, pedidos_s = list(municipios), list(subitens)
+    for codigo in pedidos_m:
+        if codigo not in todos_m:
+            raise ErroAgente(f"município {codigo} não está no Registro")
+    for subitem in pedidos_s:
+        if subitem not in todos_s:
+            raise ErroAgente(f"subitem {subitem} não está no Registro")
+    ms = [c for c in todos_m if not pedidos_m or c in pedidos_m]
+    ss = [s for s in todos_s if not pedidos_s or s in pedidos_s]
+    return [(c, s) for c in ms for s in ss]
+
+
+def _gravar(con, execucao, codigo, subitem, dados, conferencia, bruta, candidatos):
+    dados = dados or {}
+    con.execute(
+        "INSERT INTO achado (codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, "
+        "trecho_id, confianca, execucao_id, situacao, motivo, resposta, candidatos) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            codigo, subitem, dados.get("aliquota_percentual"), dados.get("base_legal"), dados.get("vigencia_inicio"),
+            conferencia.evidencia, conferencia.trecho_id, dados.get("confianca"), execucao, conferencia.situacao,
+            conferencia.motivo, bruta, ",".join(str(c.trecho_id) for c in candidatos),
+        ),
+    )  # fmt: skip
+
+
+def _um_par(cliente, modelo, con, nome, codigo, subitem, descricao):
+    """Devolve (dados, conferência, resposta bruta, candidatos enviados)."""
+    candidatos = busca.buscar(con, cliente, codigo, subitem)
+    if not candidatos:
+        return None, Conferencia("sem trechos"), None, []
+    n = len(candidatos)
+    while True:
+        try:
+            bruta = cliente.conversar(modelo, mensagens(nome, subitem, descricao, candidatos[:n]), ESQUEMA)
+            break
+        except llm.ContextoExcedido as e:
+            if n == 1:
+                return None, Conferencia("fora do esquema", "pedido maior que o contexto"), str(e), candidatos[:1]
+            n -= 1
+    enviados = candidatos[:n]
+    try:
+        dados = json.loads(bruta)
+    except json.JSONDecodeError:
+        return None, Conferencia("fora do esquema", "a resposta não é JSON"), bruta, enviados
+    motivo = fora_do_esquema(dados)
+    if motivo:
+        return None, Conferencia("fora do esquema", motivo), bruta, enviados
+    return dados, conferir(dados, enviados), bruta, enviados
+
+
+def extrair(
+    caminho: Path,
+    spec: Path,
+    config: llm.ArquivoModelos,
+    nome_modelo: str,
+    municipios: Iterable[int] = (),
+    subitens: Iterable[str] = (),
+    continuar: int | None = None,
+    ao_terminar_par=None,
+) -> Resumo:
+    if nome_modelo not in config.modelos:
+        raise ErroAgente(
+            f"modelo {nome_modelo} não está em config/modelos.yaml (há: {', '.join(sorted(config.modelos))})"
+        )
+    modelo = config.modelos[nome_modelo]
+    cliente = llm.Cliente(config)
+    with banco.conectar(caminho) as con:
+        pares = _pares(con, municipios, subitens)
+        codigos = sorted({c for c, _ in pares})
+        faltam = sum(
+            busca.faltam_vetores(con, busca.trechos_do_municipio(con, c), config.embeddings.modelo_lote)
+            for c in codigos
+        )
+        if faltam:
+            raise ErroAgente(f"{faltam} trechos sem vetor; rode agents-iss indexar")
+        if continuar is None:
+            execucao = con.execute(
+                "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec) "
+                "VALUES (?, ?, ?, ?, NULL, ?)",
+                (
+                    datetime.now(UTC).isoformat(timespec="seconds"), modelo.arquivo, modelo.quantizacao,
+                    tecnicas(config), versao_do_spec(spec),
+                ),
+            ).lastrowid  # fmt: skip
+            feitos = set()
+        else:
+            linha = con.execute("SELECT modelo FROM execucao WHERE id = ?", (continuar,)).fetchone()
+            if linha is None:
+                raise ErroAgente(f"execução {continuar} não existe")
+            if linha[0] != modelo.arquivo:
+                raise ErroAgente(f"execução {continuar} é do modelo {linha[0]}, não de {nome_modelo}")
+            execucao = continuar
+            feitos = set(con.execute("SELECT codigo_ibge, subitem_lc116 FROM achado WHERE execucao_id = ?", (continuar,)))
+        nomes = dict(con.execute("SELECT codigo_ibge, nome || '/' || uf FROM municipio"))
+        descricoes = dict(con.execute("SELECT subitem_lc116, descricao FROM servico"))
+    resumo = Resumo(execucao, nome_modelo)
+    for codigo, subitem in pares:
+        if (codigo, subitem) in feitos:
+            continue
+        with banco.conectar(caminho) as con:
+            try:
+                dados, conferencia, bruta, enviados = _um_par(
+                    cliente, modelo.nome_no_servidor, con, nomes[codigo], codigo, subitem, descricoes[subitem]
+                )
+            except (llm.ErroServidor, busca.ErroIndice) as e:
+                raise ErroAgente(
+                    f"execução {execucao} parou em {nomes[codigo]}, subitem {subitem}: {e}. "
+                    f"Os pares já feitos ficaram gravados; retome com --continuar {execucao}"
+                ) from e
+            _gravar(con, execucao, codigo, subitem, dados, conferencia, bruta, enviados)
+        resumo.situacoes[conferencia.situacao] += 1
+        if ao_terminar_par:
+            ao_terminar_par(codigo, subitem, conferencia.situacao)
+    return resumo

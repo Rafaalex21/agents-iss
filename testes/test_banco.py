@@ -8,7 +8,9 @@ ENTIDADES = {
     "documento": "id fonte_id url coletado_em sha256 tipo_mime caminho_local pendencia",
     "trecho": "id documento_id ordem rotulo texto paginas_ocr",
     "ocr_pagina": "documento_id pagina confianca cobertura situacao",
-    "achado": "id codigo_ibge subitem_lc116 aliquota base_legal vigencia_inicio evidencia trecho_id confianca execucao_id",
+    "achado": "id codigo_ibge subitem_lc116 aliquota base_legal vigencia_inicio evidencia trecho_id confianca execucao_id "
+    "situacao motivo resposta candidatos",
+    "trecho_vetor": "trecho_id modelo vetor",
     "nfse_aliquota": "codigo_ibge codigo_nacional aliquota vigencia_inicio vigencia_fim extraido_em origem",
     "conciliacao": "codigo_ibge subitem_lc116 achado_id aliquota_lei aliquota_nfse situacao prioridade",
     "validacao": "id codigo_ibge subitem_lc116 decisao aliquota_final base_legal_final nota validado_em",
@@ -21,7 +23,10 @@ CHAVES = {
     "nfse_aliquota": ["codigo_ibge", "codigo_nacional", "vigencia_inicio"],
     "conciliacao": ["codigo_ibge", "subitem_lc116"],
     "ocr_pagina": ["documento_id", "pagina"],
+    "trecho_vetor": ["trecho_id"],
 }
+# o índice lexical: tabela virtual do FTS5 e as tabelas internas dela
+FTS5 = {"trecho_fts", "trecho_fts_data", "trecho_fts_idx", "trecho_fts_docsize", "trecho_fts_config"}
 FONTE = "    fontes:\n      - tipo: html\n        url: https://a.test/lei\n"
 MUNICIPIO = "municipios:\n  - codigo_ibge: 3534401\n    nome: Osasco\n    uf: SP\n    grupo: Polo de serviços\n"
 
@@ -34,7 +39,7 @@ def contar(projeto, tabela):
 def test_b01_entidades_com_campos_e_chaves(com_banco):
     with com_banco.sql() as con:
         tabelas = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert tabelas == set(ENTIDADES)
+        assert tabelas == set(ENTIDADES) | FTS5
         for tabela, campos in ENTIDADES.items():
             info = con.execute(f"PRAGMA table_info({tabela})").fetchall()
             assert [c[1] for c in info] == campos.split(), tabela

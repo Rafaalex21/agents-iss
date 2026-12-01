@@ -77,8 +77,35 @@ CREATE TABLE IF NOT EXISTS achado (
   evidencia       TEXT,
   trecho_id       INTEGER REFERENCES trecho,
   confianca       TEXT,
-  execucao_id     INTEGER NOT NULL REFERENCES execucao
+  execucao_id     INTEGER NOT NULL REFERENCES execucao,
+  situacao        TEXT NOT NULL CHECK (
+    situacao IN ('com evidência', 'sem evidência', 'não encontrou', 'sem trechos', 'fora do esquema')
+  ),
+  motivo          TEXT,  -- por que a evidência não conferiu, ou o erro do servidor
+  resposta        TEXT,  -- resposta do modelo como veio
+  candidatos      TEXT   -- trechos que o modelo recebeu, como "12,15,3"
 );
+-- índice lexical (BM25) e vetorial dos trechos (C4); os gatilhos acompanham inclusão, troca e remoção
+CREATE VIRTUAL TABLE IF NOT EXISTS trecho_fts USING fts5(
+  texto, content='trecho', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TABLE IF NOT EXISTS trecho_vetor (
+  trecho_id INTEGER PRIMARY KEY REFERENCES trecho ON DELETE CASCADE,
+  modelo    TEXT NOT NULL,
+  vetor     BLOB NOT NULL  -- float32, norma 1
+);
+CREATE TRIGGER IF NOT EXISTS trecho_fts_inclui AFTER INSERT ON trecho BEGIN
+  INSERT INTO trecho_fts (rowid, texto) VALUES (new.id, new.texto);
+END;
+CREATE TRIGGER IF NOT EXISTS trecho_fts_remove AFTER DELETE ON trecho BEGIN
+  INSERT INTO trecho_fts (trecho_fts, rowid, texto) VALUES ('delete', old.id, old.texto);
+  DELETE FROM trecho_vetor WHERE trecho_id = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS trecho_fts_troca AFTER UPDATE OF texto ON trecho BEGIN
+  INSERT INTO trecho_fts (trecho_fts, rowid, texto) VALUES ('delete', old.id, old.texto);
+  INSERT INTO trecho_fts (rowid, texto) VALUES (new.id, new.texto);
+  DELETE FROM trecho_vetor WHERE trecho_id = new.id;
+END;
 -- aliquota vazia registra que o cadastro nacional não tem alíquota vigente para o código
 CREATE TABLE IF NOT EXISTS nfse_aliquota (
   codigo_ibge     INTEGER NOT NULL,
@@ -148,6 +175,8 @@ def esquema_atual(con: sqlite3.Connection) -> bool:
         and all("pendencia" in _colunas(con, tabela) for tabela in ("fonte", "documento"))
         and "paginas_ocr" in _colunas(con, "trecho")
         and bool(_colunas(con, "ocr_pagina"))
+        and "situacao" in _colunas(con, "achado")
+        and bool(_colunas(con, "trecho_vetor"))
     )
 
 
@@ -165,6 +194,13 @@ def _atualizar_esquema(con: sqlite3.Connection) -> None:
     trecho = _colunas(con, "trecho")
     if trecho and "paginas_ocr" not in trecho:
         con.execute("ALTER TABLE trecho ADD COLUMN paginas_ocr TEXT")
+    achado = _colunas(con, "achado")
+    if achado and "situacao" not in achado:
+        if con.execute("SELECT COUNT(*) FROM achado").fetchone()[0]:
+            for coluna in ("situacao", "motivo", "resposta", "candidatos"):
+                con.execute(f"ALTER TABLE achado ADD COLUMN {coluna} TEXT")
+        else:
+            con.execute("DROP TABLE achado")  # vazia até a F3: o ESQUEMA recria com a situação
 
 
 def criar(caminho: Path, registro: Registro) -> list[str]:
@@ -172,7 +208,10 @@ def criar(caminho: Path, registro: Registro) -> list[str]:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     with conectar(caminho) as con:
         _atualizar_esquema(con)
+        tinha_indice = bool(_colunas(con, "trecho_fts"))
         con.executescript(ESQUEMA)
+        if not tinha_indice:  # banco de uma fase anterior: o índice lexical nasce com os trechos que já existem
+            con.execute("INSERT INTO trecho_fts (trecho_fts) VALUES ('rebuild')")
         con.executemany(
             "INSERT INTO municipio (codigo_ibge, nome, uf, grupo) VALUES (?, ?, ?, ?) "
             "ON CONFLICT (codigo_ibge) DO UPDATE SET nome = excluded.nome, uf = excluded.uf, grupo = excluded.grupo",

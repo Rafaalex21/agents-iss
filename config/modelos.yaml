@@ -1,2 +1,40 @@
-# Modelos GGUF e parâmetros de execução do llama.cpp.
-# Preenchido na fase F3, tarefa T-15.
+# Modelos locais da fase F3 (C4 e C5). Tudo roda no llama-swap desta máquina, o mesmo do projeto de
+# Graph RAG; os perfis do Agents ISS ficam no llama-swap.yaml de lá. Nenhum texto sai da máquina.
+servidor: http://127.0.0.1:8080
+tempo_limite: 600  # segundos por pedido
+
+embeddings:
+  modelo: qwen3-embed-0.6b         # consultas, na CPU
+  modelo_lote: qwen3-embed-0.6b-lote  # trechos, na GPU; mesmos pesos
+  dimensoes: 1024
+  lote: 16
+  # o Qwen3-Embedding recomenda a instrução da consulta em inglês
+  instrucao: "Given a Brazilian municipal tax law and a service from the LC 116/2003 list, retrieve the passage that sets the ISS tax rate for that service"
+
+reranker:
+  modelo: qwen3-rerank-0.6b
+
+busca:
+  por_via: 30   # candidatos de cada via (número do subitem, palavras, vetor) que vão ao reranker
+  rrf_k: 60
+  candidatos: 5  # trechos que o Agente recebe
+
+geracao:
+  temperatura: 0
+  semente: 42
+  max_tokens: 1024
+
+# Arquivos em C:/modelos, baixados do Hugging Face no commit indicado e conferidos pelo SHA-256.
+modelos:
+  qwen3-14b:
+    nome_no_servidor: agents-iss-qwen3-14b
+    arquivo: Qwen3-14B-Q4_K_M.gguf
+    quantizacao: Q4_K_M
+    origem: Qwen/Qwen3-14B-GGUF@530227a7d994db8eca5ab5ced2fb692b614357fd
+    sha256: 500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0
+  qwen3-4b:
+    nome_no_servidor: agents-iss-qwen3-4b
+    arquivo: Qwen3-4B-Q4_K_M.gguf
+    quantizacao: Q4_K_M
+    origem: Qwen/Qwen3-4B-GGUF@bc640142c66e1fdd12af0bd68f40445458f3869b
+    sha256: 7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5

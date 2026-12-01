@@ -1,12 +1,16 @@
 """Linha de comando do Agents ISS."""
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 
-from . import banco, status
+from . import banco, llm, status
+from .agente.extrator import ErroAgente, extrair
+from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
+from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
 from .coletor import config as coleta_config
 from .nfse import ErroNfse, api, download, extrato
 from .nfse import carga as nfse_carga
@@ -173,6 +177,92 @@ def _normalizar(args: argparse.Namespace) -> int:
     return 1 if contagem["erro"] else 0
 
 
+def _banco_pronto(caminho: Path) -> None:
+    if not caminho.exists():
+        raise ErroIndice(f"o banco {caminho.as_posix()} não existe; rode primeiro: agents-iss banco criar")
+    with banco.conectar(caminho) as con:
+        if not banco.esquema_atual(con):
+            raise ErroIndice("o banco é de uma versão anterior; rode: agents-iss banco criar")
+
+
+def _indexar(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    novos, ja = indexar(args.banco, llm.Cliente(config), args.refazer)
+    print(
+        f"Índice: {_contagem(novos, 'trecho indexado', 'trechos indexados')} agora, {ja} já estavam "
+        f"({config.embeddings.modelo_lote})."
+    )
+    return 0
+
+
+def _buscar(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    with banco.conectar(args.banco) as con:
+        candidatos = buscar(con, llm.Cliente(config), args.municipio, args.subitem)
+    if args.json:
+        print(json.dumps(
+            [{"trecho_id": c.trecho_id, "rotulo": c.rotulo, "nota": c.nota, "texto": c.texto} for c in candidatos],
+            ensure_ascii=False, indent=2,
+        ))  # fmt: skip
+        return 0
+    if not candidatos:
+        print("Nenhum trecho do município.")
+    for posicao, c in enumerate(candidatos, 1):
+        print(f"{posicao}. trecho {c.trecho_id} ({c.rotulo or 'sem rótulo'}), nota {c.nota:.3f}")
+        print(f"   {c.texto[:200]}")
+    return 0
+
+
+def _extrair(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    resumo = extrair(
+        args.banco, args.spec, config, args.modelo, args.municipio, args.subitem, args.continuar,
+        lambda c, s, situacao: print(f"{c} {s}: {situacao}", file=sys.stderr, flush=True),
+    )  # fmt: skip
+    total = sum(resumo.situacoes.values())
+    ordem = ("com evidência", "sem evidência", "não encontrou", "sem trechos", "fora do esquema")
+    partes = [f"{s} {resumo.situacoes[s]}" for s in ordem if resumo.situacoes[s]]
+    print(
+        f"Execução {resumo.execucao_id} ({resumo.modelo}): {_contagem(total, 'par', 'pares')}"
+        + (f"; {', '.join(partes)}." if partes else ".")
+    )
+    return 0
+
+
+def _conciliar(args: argparse.Namespace) -> int:
+    resumo = conciliar(args.banco, args.execucao)
+    total = sum(resumo.situacoes.values())
+    partes = ", ".join(f"{s} {resumo.situacoes[s]}" for s in SITUACOES if resumo.situacoes[s])
+    print(
+        f"Conciliação da execução {resumo.execucao_id}: {_contagem(total, 'par', 'pares')} ({partes}); "
+        f"{resumo.na_fila} na fila da tela."
+    )
+    return 0
+
+
+def _tela(args: argparse.Namespace) -> int:
+    from .tela import servidor
+
+    _banco_pronto(args.banco)
+    http = servidor.criar(args.banco, args.porta)
+    endereco = f"http://127.0.0.1:{http.server_address[1]}"
+    print(f"Tela de validação em {endereco} (Ctrl+C encerra)", flush=True)
+    if args.abrir:
+        import webbrowser
+
+        webbrowser.open(endereco)
+    try:
+        http.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        http.server_close()
+    return 0
+
+
 def _analisador() -> argparse.ArgumentParser:
     raiz = argparse.ArgumentParser(prog="agents-iss", description="Pesquisa de alíquotas de ISS por agentes.")
     comandos = raiz.add_subparsers(required=True, metavar="comando")
@@ -232,6 +322,34 @@ def _analisador() -> argparse.ArgumentParser:
     cortar.add_argument("--refazer", action="store_true", help="refaz os trechos que já existem")
     cortar.set_defaults(rodar=_normalizar)
 
+    indice = comandos.add_parser("indexar", help="calcula os vetores dos trechos que ainda não têm (Índice, C4)")
+    indice.add_argument("--refazer", action="store_true", help="apaga os vetores e calcula todos de novo")
+    procurar = comandos.add_parser("buscar", help="mostra os trechos candidatos de um par")
+    procurar.add_argument("municipio", type=int, help="código IBGE")
+    procurar.add_argument("subitem", help="subitem da LC 116, como 1.05")
+    procurar.add_argument("--json", action="store_true")
+    agente = comandos.add_parser("extrair", help="roda o Agente nos pares e grava os achados (C5)")
+    agente.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
+    agente.add_argument("--municipio", type=int, action="append", default=[], help="código IBGE; repetível")
+    agente.add_argument("--subitem", action="append", default=[], help="repetível; padrão: todos")
+    agente.add_argument("--continuar", type=int, metavar="EXECUCAO", help="retoma a execução com os pares que faltam")
+    agente.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    for comando, rodar in ((indice, _indexar), (procurar, _buscar), (agente, _extrair)):
+        comando.add_argument("--config", type=Path, default=Path("config"))
+        comando.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+        comando.set_defaults(rodar=rodar)
+
+    conciliacao = comandos.add_parser("conciliar", help="compara lei e cadastro nacional e monta a fila (C7)")
+    conciliacao.add_argument("--execucao", type=int, help="padrão: a mais recente com achado em todos os pares")
+    conciliacao.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    conciliacao.set_defaults(rodar=_conciliar)
+
+    validar_tela = comandos.add_parser("tela", help="abre a tela de validação no navegador desta máquina (C8)")
+    validar_tela.add_argument("--porta", type=int, default=8765, help="0 escolhe uma porta livre")
+    validar_tela.add_argument("--abrir", action="store_true", help="abre o navegador")
+    validar_tela.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    validar_tela.set_defaults(rodar=_tela)
+
     atualizar = comandos.add_parser("status", help="grava no SPEC.md a situação dos municípios e os indicadores")
     atualizar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     atualizar.add_argument("--spec", type=Path, default=Path("SPEC.md"))
@@ -247,7 +365,11 @@ def main(argv: list[str] | None = None) -> int:
         return args.rodar(args)
     except carga.ErroRegistro as e:
         print(f"Registro inválido:\n{e}", file=sys.stderr)
-    except (ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao) as e:
+    except (
+        ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
+        ErroConciliacao,
+        llm.ErroServidor,
+    ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)
     return 1
 

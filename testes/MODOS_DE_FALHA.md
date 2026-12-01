@@ -222,3 +222,76 @@ O RapidOCR lê; o Tesseract confere. Só páginas sem camada de texto passam pel
 | V02 | Município com uma fonte pendente aparece como coletado | Coletado só com trechos em todas as fontes ativas |
 | V03 | Fonte ainda não coletada some do relatório | Aparece como não coletada |
 | V04 | `status` e relatório discordam quando a fotografia nova não gera trechos | Os dois olham a fotografia mais nova |
+
+## F3 · Índice de busca (RF-07)
+
+Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do município, fundidas por RRF e reordenadas pelo reranker, como no projeto de Graph RAG. Os modelos rodam no llama-swap; nos testes, um servidor falso no lugar dele.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| I01 | Trecho de outro município, de fonte inativa ou de fotografia antiga aparece entre os candidatos | Só trechos do documento mais recente de cada fonte ativa do município |
+| I02 | Tabela que cita o subitem só pelo número (`1.05`, `01.05`) e não pela descrição fica fora dos candidatos | A via lexical procura o número do subitem como expressão; o trecho aparece entre os 5 |
+| I03 | Descrição com aspas, hífen, parênteses ou palavra reservada do FTS5 (`AND`, `OR`, `NOT`, `NEAR`) quebra a consulta | Termos escapados; a busca roda |
+| I04 | Trecho sem vetor (indexação não rodou ou parou no meio) some da via vetorial em silêncio | A busca recusa com mensagem que manda indexar; a indexação retoma de onde parou |
+| I05 | Vetores de outro modelo ou de outra dimensão se misturam no índice | O índice guarda modelo e dimensão; vetor com dimensão errada interrompe a indexação; trocar de modelo pede `--refazer` |
+| I06 | Trecho refeito pela normalização fica com vetor ou texto antigo no índice | Índice lexical e vetores acompanham inclusão, troca e remoção de trechos |
+| I07 | Servidor de embeddings ou reranker fora do ar, ou com erro HTTP, devolve candidatos sem reordenar | Falha com mensagem que nomeia o modelo e o erro; nada é gravado |
+| I08 | Reranker devolve índice repetido, fora da faixa ou faltando, e o candidato errado é escolhido | Resposta conferida; resposta incoerente é erro |
+| I09 | Mesma consulta devolve outra ordem em empate | Desempate pelo id do trecho |
+| I10 | Município sem trechos derruba a busca | Lista vazia |
+
+## F3 · Agente extrator (RF-08, RF-09, RNF-04)
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| A01 | Pedido vai ao modelo sem a gramática e ele responde em texto livre | Todo pedido leva o esquema da seção 6 em `response_format`, com temperatura e semente fixas e o raciocínio do Qwen3 desligado |
+| A02 | Resposta fora do esquema (JSON inválido ou cortado, campo faltando, campo a mais, tipo errado, confiança fora da lista, alíquota acima de 100) vira achado | Achado `fora do esquema`, sem alíquota, com a resposta bruta guardada e contado no resumo |
+| A03 | Evidência que não está no trecho citado é aceita | Achado `sem evidência` (RF-09); a alíquota proposta fica guardada só para a revisão |
+| A04 | Evidência copiada com outra quebra de linha ou espaço duplo é recusada; ou diferença de letra, acento ou número passa | Só espaços são normalizados; qualquer outra diferença recusa |
+| A05 | Trecho citado não estava entre os candidatos do par (inventado ou de outro município) | `sem evidência` |
+| A06 | Resposta contraditória: encontrou sem alíquota ou sem evidência, ou não encontrou com alíquota | `sem evidência` |
+| A07 | Evidência curta demais (como `5%`) confere com qualquer trecho | Evidência com menos de 20 caracteres é recusada |
+| A08 | Evidência literal que não contém a alíquota respondida (como 0,05 para 5%) | `sem evidência`; vale o número com vírgula ou ponto e por extenso de dois a cinco por cento |
+| A09 | Par sem trechos candidatos chama o modelo e ele inventa | Achado `sem trechos`, sem chamar o modelo |
+| A10 | Servidor do modelo fora do ar, com erro HTTP ou sem resposta no tempo limite grava achado vazio | A execução para com mensagem; os pares já feitos ficam gravados |
+| A11 | Execução interrompida perde tudo ou refaz o que já fez | Cada par é gravado ao terminar; `--continuar` retoma a mesma execução só com os pares que faltam |
+| A12 | Pedido maior que o contexto do modelo derruba a execução | Tenta de novo com menos candidatos, até um; depois, `fora do esquema` com o erro guardado |
+| A13 | Execução sem modelo, quantização, técnicas ou versão do SPEC | Linha em `execucao` antes do primeiro par, com os valores de config/modelos.yaml e do SPEC.md |
+| A14 | Modelo pedido não existe em config/modelos.yaml, ou o arquivo está errado | Falha antes de criar a execução, apontando arquivo e campo |
+| A15 | Achados de execuções diferentes se misturam | Cada achado aponta a sua execução; o resumo conta só a dela |
+
+## F4 · Conciliador (RF-12, RN-01, RN-02)
+
+Compara, para cada par, a alíquota que o Agente achou na lei com a do cadastro nacional (`nfse_aliquota`) e põe o par numa das cinco situações da seção 6.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| C01 | Par fica sem situação (município sem linha no extrato, subitem sem achado utilizável) | Todos os pares do Registro recebem situação |
+| C02 | Tolerância aplicada errado ou vítima do ponto flutuante (5,00 contra 5,01 diverge; 5,00 contra 5,02 confere) | Diferença de até 0,01 ponto confere; acima diverge |
+| C03 | Alíquota da lei fora de 2% a 5% descartada, ou tratada como CONFERE porque o cadastro tem a mesma | FORA_DA_FAIXA, na fila; DIVERGE tem precedência quando o cadastro difere |
+| C04 | Subitem com vários códigos nacionais: um código diverge e o par passa como CONFERE | DIVERGE se qualquer código com alíquota difere; `aliquota_nfse` é a mais distante da lei |
+| C05 | Código sem alíquota vigente, ou sem linha no extrato, conta como alíquota zero e gera DIVERGE | É ignorado; sem nenhum código com alíquota, AUSENTE_NA_BASE |
+| C06 | Achado `sem evidência`, `não encontrou`, `sem trechos` ou `fora do esquema` entra com a alíquota proposta | SEM_EVIDENCIA, sem alíquota da lei, ligado ao achado |
+| C07 | Achados de execuções diferentes se misturam, ou uma execução incompleta é conciliada | Usa a execução mais recente com achado em todos os pares, ou a pedida em `--execucao`; execução incompleta é recusada com quantos pares faltam |
+| C08 | A amostra de CONFERE muda a cada rodada ou não é de 10% | Amostra fixa, sorteada pelo hash do par: 10% arredondado para cima |
+| C09 | Rodar de novo duplica linhas, deixa as de antes ou apaga decisões | A tabela inteira é substituída numa transação; `validacao` fica intacta |
+| C10 | Extrato não carregado faz todo par com alíquota virar AUSENTE_NA_BASE | Recusa, mandando rodar `nfse carregar` |
+| C11 | `status` não reconhece os municípios conciliados | Município com todos os pares conciliados passa a Conciliado |
+
+## F4 · Tela de validação (RF-13, RF-14, RF-15)
+
+Aplicação local (`agents-iss tela`), servida só em 127.0.0.1. Os testes abrem a tela no Microsoft Edge.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| U01 | Tela aberta antes da conciliação mostra erro ou fila vazia sem explicação | Aviso que manda rodar `agents-iss conciliar` |
+| U02 | Fila fora da ordem de prioridade, com CONFERE fora da amostra, ou setas do teclado que não andam | Só pares com prioridade, na ordem prioridade, município, subitem; setas andam na fila |
+| U03 | Filtros de município, serviço e situação não combinam entre si | Combinam; sem resultado, a fila diz que não há par |
+| U04 | Evidência mostrada sem o entorno, ou texto da lei (baixado da internet) vira HTML na tela | Evidência destacada dentro do trecho; todo texto escapado |
+| U05 | Sem link para a fonte ou para a fotografia; ou a rota da fotografia serve arquivo fora de `dados/fotografias` | Links para a URL de origem e para a fotografia; caminho fora da pasta ou documento inexistente dá 404 |
+| U06 | Nova decisão sobrescreve a anterior | Cada decisão grava uma linha em `validacao` com data e hora; o histórico do par aparece na tela |
+| U07 | Correção sem valor, com valor inválido ou sem base legal é gravada; confirmar par sem alíquota da lei grava vazio | Recusa com mensagem; vírgula decimal aceita; confirmar exige alíquota da lei |
+| U08 | Atalho de teclado dispara enquanto se digita a nota | Atalhos só fora dos campos de texto |
+| U09 | Decisão para par fora da fila ou inexistente é gravada | 409 para par fora da fila, 404 para par inexistente; nada gravado |
+| U10 | Outro site no navegador (ou DNS rebinding) lê a fila ou grava decisões | Escuta só em 127.0.0.1; `Host` diferente ou `Origin` de fora dá 403; decisão só por JSON |
+| U11 | Adiar conta como decidido, ou par decidido some da fila | Adiar não conta no progresso; par decidido fica na fila com a última decisão |
