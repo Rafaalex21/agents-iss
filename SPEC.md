@@ -584,12 +584,12 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 - [x] **T-18** Implementar o Conciliador com as cinco situações
 - [x] **T-19** Construir a Tela de validação com fila, comparação e decisões
-- [ ] **T-20** Montar o gabarito prata: a alíquota do cadastro nos pares com lei coletada e uma só alíquota em todos os códigos do subitem, e a conferência na lei de cada par em DIVERGE, com o motivo (D-27). A validação na tela fica opcional
+- [x] **T-20** Montar o gabarito prata: a alíquota do cadastro nos pares com lei coletada e uma só alíquota em todos os códigos do subitem, e a conferência na lei de cada par em DIVERGE, com o motivo (D-27). A validação na tela fica opcional (02/12/2026, `agents-iss gabarito`: 254 pares, 235 do cadastro e 19 da conferência; os 21 DIVERGE da execução 8 conferidos em `config/gabarito.yaml`: 19 confirmam o cadastro e 2 saem porque a alíquota muda dentro do subitem. Duas leis de Porto Alegre posteriores à tabela coletada, LC 995 e LC 998, explicam dois deles)
 
 **Critério de saída**
 
 - [x] Os 600 pares têm situação atribuída
-- [ ] O gabarito prata está montado, com cada DIVERGE conferido na lei e o motivo registrado
+- [x] O gabarito prata está montado, com cada DIVERGE conferido na lei e o motivo registrado
 - [x] Cada decisão está gravada com data e hora, sem sobrescrita
 
 ### F5 · Avaliação

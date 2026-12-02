@@ -17,7 +17,7 @@ The output supports human review only. The legal source remains each municipalit
 
 ## How it works
 
-Two tracks meet at reconciliation: one reads the law, the other reads the national register. Nothing counts as validated until a person decides it on the review screen.
+Two tracks meet at reconciliation: one reads the law, the other reads the national register. The reference answers that measure the agent are silver: the national register, checked against the law wherever the two disagree. A local review screen lets a person confirm or correct any pair, and that decision wins.
 
 ```mermaid
 flowchart LR
@@ -28,17 +28,19 @@ flowchart LR
   X[NFS-e extract<br/>national register] --> L[Loader]
   A --> K[Reconciler]
   L --> K
-  K --> V[Review screen<br/>a person decides]
-  V --> E[Export and evaluation]
+  K --> G[Silver reference set<br/>register, checked where it diverges]
+  K -.-> V[Review screen<br/>optional, a person decides]
+  V -.-> G
+  G --> E[Evaluation]
 ```
 
 | Phase | What it delivers | State |
 |---|---|---|
 | F0 · Foundation | Registry, SQLite database, status command, dashboard | Done |
 | F1 · National database | NFS-e extract downloaded, profiled and loaded | Done |
-| F2 · Collection | Law snapshots split into labelled passages, with local OCR | In progress |
-| F3 · Extraction | Search index and agent with grammar-constrained output | In progress |
-| F4 · Reconciliation and review | Reconciler and review screen (done); 300 pairs reviewed by a person | In progress |
+| F2 · Collection | Law snapshots split into labelled passages, with local OCR | Done |
+| F3 · Extraction | Search index and agent with grammar-constrained output | Done |
+| F4 · Reconciliation and reference set | Reconciler, optional review screen and silver reference set | Done |
 | F5–F7 | Evaluation, training, publication | Planned |
 
 ## Quick start (Windows, PowerShell)
@@ -147,6 +149,14 @@ Open the review screen in your browser. It runs only on this machine (127.0.0.1)
 ```
 
 The queue on the left follows the reconciliation priority and filters by municipality, service and situation. The middle shows the law: the rate, the legal basis and the evidence highlighted inside its passage, with links to the dated snapshot and to the official source. The right shows the national register for every national code of the service. Decide with the buttons or the keyboard: `C` confirms the law, `R` corrects (rate and legal basis), `X` rejects the finding, `A` postpones, arrows move through the queue. Every decision adds a row to `validacao` with date and time; nothing is overwritten.
+
+### Silver reference set
+
+Build the reference set that measures the agent. For each pair of a municipality whose law was collected, it takes the national register rate when every national code of the service has the same one; `config/gabarito.yaml` holds the checks against the law for the pairs in `DIVERGE`, each with its reason, and overrides the register (an empty rate drops the pair); a decision on the review screen overrides both. Pairs in `DIVERGE` with no check are left out and listed:
+
+```powershell
+.venv\Scripts\agents-iss gabarito
+```
 
 Rewrite municipality status and indicators in `SPEC.md` from the database:
 

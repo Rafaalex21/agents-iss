@@ -289,6 +289,21 @@ Compara, para cada par, a alíquota que o Agente achou na lei com a do cadastro 
 | C10 | Extrato não carregado faz todo par com alíquota virar AUSENTE_NA_BASE | Recusa, mandando rodar `nfse carregar` |
 | C11 | `status` não reconhece os municípios conciliados | Município com todos os pares conciliados passa a Conciliado |
 
+## F4 · Gabarito prata (D-27, T-20)
+
+O gabarito que mede o agente na F5. Para cada par de município com lei coletada, vale a alíquota do cadastro nacional quando todos os códigos do subitem têm a mesma; a conferência na lei (`config/gabarito.yaml`) passa por cima do cadastro, e a decisão da tela passa por cima das duas.
+
+| Modo | Falha | O que se espera |
+|------|-------|-----------------|
+| G01 | `config/gabarito.yaml` com campo faltando, campo a mais, alíquota fora de 0 a 100, par fora do Registro ou par repetido vira gabarito | Falha apontando o arquivo e o campo; a tabela `gabarito` fica como estava |
+| G02 | Subitem com códigos nacionais de alíquotas diferentes, ou com código sem alíquota, entra com uma delas | Fica fora, a menos que a conferência dê a alíquota |
+| G03 | Par de município sem lei coletada entra pelo cadastro, ou conferência de município sem lei é aceita | Fica fora; conferência de município sem lei coletada é recusada como G01 |
+| G04 | A conferência não passa por cima do cadastro, ou a tela não passa por cima da conferência; adiar ou rejeitar na tela muda o gabarito | Tela (confirmar ou corrigir, a última decisão do par) > conferência > cadastro; a origem fica gravada |
+| G05 | Par em DIVERGE sem conferência entra no gabarito com a alíquota do cadastro, sem aviso | Fica fora e aparece no resumo como DIVERGE sem conferência |
+| G06 | Conferência com alíquota vazia (a alíquota muda dentro do subitem) deixa o par com a do cadastro | O par sai do gabarito; o resumo conta os excluídos na conferência |
+| G07 | Rodar de novo duplica pares ou mantém os que deixaram de valer | A tabela é refeita inteira a cada rodada |
+| G08 | Sem banco, banco antigo ou extrato não carregado gera gabarito vazio sem explicar | Falha ensinando o comando: `banco criar` ou `nfse carregar` |
+
 ## F4 · Tela de validação (RF-13, RF-14, RF-15)
 
 Aplicação local (`agents-iss tela`), servida só em 127.0.0.1. Os testes abrem a tela no Microsoft Edge.

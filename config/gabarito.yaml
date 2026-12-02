@@ -1,0 +1,117 @@
+# Gabarito prata (D-27, T-20): conferência na lei dos pares em DIVERGE.
+# Cada item passa por cima do cadastro da NFS-e no gabarito; aliquota vazia (null) tira o par do gabarito.
+# Conferido pelo agente de desenvolvimento em 02/12/2026, sobre a execução 8, lendo os trechos da lei
+# coletada e, quando a lei coletada estava desatualizada, a lei nova no site da Câmara.
+conferencias:
+  # Vitória (Lei 6.075/2003): o art. 25, VI, fixa 5% para os demais serviços. O art. 35 dá 2,5% ao item 1 só
+  # a quem tem certificado ISO 9000 ou CMM; o art. 25, § 1º, dá 2% aos incisos V e IX só a requerimento e a
+  # quem não deve ao fisco. São reduções condicionadas; vale a alíquota sem condição, a do cadastro.
+  - codigo_ibge: 3205309
+    subitem: "1.01"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "1.02"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "1.03"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "1.04"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "1.05"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "1.06"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "1.07"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "1.08"
+    aliquota: 5
+    motivo: "Os 2,5% do art. 35 dependem de certificado ISO ou CMM; sem condição vale o art. 25, VI (5%)"
+    base_legal: "Lei 6.075/2003, art. 25, VI"
+  - codigo_ibge: 3205309
+    subitem: "4.03"
+    aliquota: 5
+    motivo: "Os 2% do art. 25, V, valem só a requerimento e sem débito (§ 1º); sem condição, 5% (art. 25, VI)"
+    base_legal: "Lei 6.075/2003, art. 25, VI e § 1º"
+  - codigo_ibge: 3205309
+    subitem: "10.05"
+    aliquota: 5
+    motivo: "Os 2% do art. 25, V, valem só a requerimento e sem débito (§ 1º); sem condição, 5% (art. 25, VI)"
+    base_legal: "Lei 6.075/2003, art. 25, VI e § 1º"
+  - codigo_ibge: 3205309
+    subitem: "17.01"
+    aliquota: 5
+    motivo: "Os 2% do art. 25, IX, são só do tele-atendimento e dependem de requerimento (§ 1º); sem condição, 5%"
+    base_legal: "Lei 6.075/2003, art. 25, VI e § 1º"
+  # Florianópolis (LC 007/1997, art. 256, com a redação da LC 485/2014): I, 2% para os itens 01, 04, 12 e 16;
+  # III, 3% para os itens 07, 08 e 10. O 1% da LC 057/2000 para base tecnológica ficou abaixo do piso da
+  # LC 157/2016, que o próprio art. 256, § 3º, adota.
+  - codigo_ibge: 4205407
+    subitem: "1.02"
+    aliquota: 2
+    motivo: "O item 01 inteiro está no art. 256, I (2%); o Agente respondeu a regra geral de 5%"
+    base_legal: "LC 007/1997, art. 256, I"
+  - codigo_ibge: 4205407
+    subitem: "1.05"
+    aliquota: 2
+    motivo: "O 1% da LC 057/2000 fica abaixo do piso de 2% (LC 116, art. 8º-A); vale o art. 256, I (2%)"
+    base_legal: "LC 007/1997, art. 256, I"
+  - codigo_ibge: 4205407
+    subitem: "1.07"
+    aliquota: 2
+    motivo: "O 1% da LC 057/2000 fica abaixo do piso de 2% (LC 116, art. 8º-A); vale o art. 256, I (2%)"
+    base_legal: "LC 007/1997, art. 256, I"
+  - codigo_ibge: 4205407
+    subitem: "1.08"
+    aliquota: 2
+    motivo: "O item 01 inteiro está no art. 256, I (2%); o Agente respondeu a regra geral de 5%"
+    base_legal: "LC 007/1997, art. 256, I"
+  - codigo_ibge: 4205407
+    subitem: "7.02"
+    aliquota: 3
+    motivo: "O item 07 está no art. 256, III (3%), e o 7.02 não está nas exceções dos incisos I e II"
+    base_legal: "LC 007/1997, art. 256, III"
+  # Salvador: os 2% da nota 9 da tabela de receita valem só no programa RENOVA CENTRO, por cinco anos.
+  - codigo_ibge: 2927408
+    subitem: "1.08"
+    aliquota: 5
+    motivo: "Os 2% valem só para empresa do programa RENOVA CENTRO (nota 9); sem condição, 5%"
+    base_legal: "Código Tributário de Salvador, tabela de receita do ISS"
+  # Porto Alegre: a tabela coletada é o anexo da LC 966/2022, anterior às leis que baixaram estas alíquotas.
+  - codigo_ibge: 4314902
+    subitem: "7.02"
+    aliquota: 2.5
+    motivo: "A LC 998 baixou o 7.02 de 4% para 2,5% a partir de 1/6/2024; a lei coletada é anterior"
+    base_legal: "LC 998, de Porto Alegre"
+  - codigo_ibge: 4314902
+    subitem: "15.01"
+    aliquota: 2
+    motivo: "A LC 995 baixa o 15.01 a 3% em 2024, 2,5% em 2025 e 2% a partir de 2026; a tabela coletada saiu embaralhada"
+    base_legal: "LC 995, de Porto Alegre"
+  # A alíquota muda dentro do subitem e o cadastro separa por código: fora do gabarito por subitem.
+  - codigo_ibge: 4106902
+    subitem: "4.03"
+    aliquota: null
+    motivo: "4% só para hospitais e congêneres (art. 3, III); o cadastro tem 4% no 04.03.01 e 5% nos outros códigos"
+  - codigo_ibge: 4314902
+    subitem: "10.05"
+    aliquota: null
+    motivo: "4% só para compra, venda e aluguel de imóveis e 5% para o resto; o 10.05.01 não tem alíquota no cadastro"

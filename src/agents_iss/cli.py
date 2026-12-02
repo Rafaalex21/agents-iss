@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import banco, llm, status
 from .agente.extrator import ErroAgente, extrair
+from .avaliacao import gabarito
 from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
 from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
@@ -243,6 +244,21 @@ def _conciliar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _gabarito(args: argparse.Namespace) -> int:
+    resumo = gabarito.gerar(args.banco, args.config / "gabarito.yaml")
+    o = resumo.origens
+    print(
+        f"Gabarito: {_contagem(resumo.total, 'par', 'pares')} (cadastro {o['cadastro']}, "
+        f"conferência {o['conferência']}, tela {o['tela']}). Fora: {resumo.sem_lei} sem lei coletada, "
+        f"{resumo.codigos_divergentes} com alíquotas diferentes ou ausentes entre os códigos, "
+        f"{_contagem(resumo.excluidos, 'excluído', 'excluídos')} na conferência."
+    )
+    print(f"DIVERGE sem conferência: {len(resumo.pendentes)}")
+    for par in resumo.pendentes:
+        print(f"  {par}")
+    return 0
+
+
 def _tela(args: argparse.Namespace) -> int:
     from .tela import servidor
 
@@ -344,6 +360,11 @@ def _analisador() -> argparse.ArgumentParser:
     conciliacao.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     conciliacao.set_defaults(rodar=_conciliar)
 
+    prata = comandos.add_parser("gabarito", help="monta o gabarito prata: cadastro, conferências e tela (D-27)")
+    prata.add_argument("--config", type=Path, default=Path("config"), help="pasta com gabarito.yaml")
+    prata.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    prata.set_defaults(rodar=_gabarito)
+
     validar_tela = comandos.add_parser("tela", help="abre a tela de validação no navegador desta máquina (C8)")
     validar_tela.add_argument("--porta", type=int, default=8765, help="0 escolhe uma porta livre")
     validar_tela.add_argument("--abrir", action="store_true", help="abre o navegador")
@@ -367,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Registro inválido:\n{e}", file=sys.stderr)
     except (
         ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
-        ErroConciliacao,
+        ErroConciliacao, gabarito.ErroGabarito,
         llm.ErroServidor,
     ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)

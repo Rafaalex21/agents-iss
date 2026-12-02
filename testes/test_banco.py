@@ -15,6 +15,7 @@ ENTIDADES = {
     "conciliacao": "codigo_ibge subitem_lc116 achado_id aliquota_lei aliquota_nfse situacao prioridade",
     "validacao": "id codigo_ibge subitem_lc116 decisao aliquota_final base_legal_final nota validado_em",
     "execucao": "id iniciado_em modelo quantizacao tecnicas adaptador_sha256 versao_spec",
+    "gabarito": "codigo_ibge subitem_lc116 aliquota origem motivo",
 }
 CHAVES = {
     "municipio": ["codigo_ibge"],
@@ -24,6 +25,7 @@ CHAVES = {
     "conciliacao": ["codigo_ibge", "subitem_lc116"],
     "ocr_pagina": ["documento_id", "pagina"],
     "trecho_vetor": ["trecho_id"],
+    "gabarito": ["codigo_ibge", "subitem_lc116"],
 }
 # o índice lexical: tabela virtual do FTS5 e as tabelas internas dela
 FTS5 = {"trecho_fts", "trecho_fts_data", "trecho_fts_idx", "trecho_fts_docsize", "trecho_fts_config"}

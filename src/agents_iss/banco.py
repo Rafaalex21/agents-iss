@@ -140,6 +140,15 @@ CREATE TABLE IF NOT EXISTS validacao (
   nota             TEXT,
   validado_em      TEXT NOT NULL
 );
+-- gabarito prata (D-27): refeito inteiro por `agents-iss gabarito`
+CREATE TABLE IF NOT EXISTS gabarito (
+  codigo_ibge   INTEGER NOT NULL REFERENCES municipio,
+  subitem_lc116 TEXT NOT NULL REFERENCES servico,
+  aliquota      REAL NOT NULL,
+  origem        TEXT NOT NULL CHECK (origem IN ('cadastro', 'conferência', 'tela')),
+  motivo        TEXT,
+  PRIMARY KEY (codigo_ibge, subitem_lc116)
+);
 CREATE TABLE IF NOT EXISTS execucao (
   id               INTEGER PRIMARY KEY,
   iniciado_em      TEXT NOT NULL,
@@ -177,6 +186,7 @@ def esquema_atual(con: sqlite3.Connection) -> bool:
         and bool(_colunas(con, "ocr_pagina"))
         and "situacao" in _colunas(con, "achado")
         and bool(_colunas(con, "trecho_vetor"))
+        and bool(_colunas(con, "gabarito"))
     )
 
 
