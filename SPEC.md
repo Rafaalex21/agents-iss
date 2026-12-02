@@ -192,7 +192,7 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RF-05 | Funcional | Essencial | O Normalizador converte HTML e PDF com texto em trechos rotulados por artigo, item ou linha de tabela | Em amostra de 20 documentos, 95% dos trechos mantêm o rótulo correto | Entregue |
 | RF-06 | Funcional | Importante | Página de PDF sem camada de texto é lida por OCR local, na CPU: o RapidOCR lê e o Tesseract confere. Página lida mal, ou OCR indisponível, vira pendência e não segue para a extração | Cada trecho lido por OCR registra as páginas de origem; cada página fica no banco com confiança e cobertura; a pendência aparece no relatório de cobertura com o motivo | Entregue |
 | RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Parcial |
-| RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Parcial |
+| RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Entregue |
 | RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Entregue |
 | RF-10 | Funcional | Essencial | A Ingestão NFS-e baixa o extrato público, registra data e hash e perfila o leiaute antes de carregar | Relatório de perfil lista colunas, tipos e contagem por UF; carga falha se o leiaute mudar | Entregue |
 | RF-11 | Funcional | Desejável | Adaptador para a API de Parâmetros Municipais, ativado só quando houver certificado configurado | Sem certificado, o adaptador não é chamado e nada falha | Parcial |
@@ -526,12 +526,12 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-14** Integrar o Índice de busca a partir do projeto de Graph RAG
 - [x] **T-15** Subir o llama.cpp com um modelo de 14B e saída por gramática
 - [x] **T-16** Implementar o laço do Agente com verificação de evidência
-- [x] **T-17** Rodar a primeira execução completa nos 600 pares (execução 5, 02/12/2026: 224 com evidência, 178 sem evidência, 57 não encontrou, 140 sem trechos, 1 fora do esquema)
+- [x] **T-17** Rodar a primeira execução completa nos 600 pares (execução 7, 02/12/2026: 223 com evidência, 180 sem evidência, 57 não encontrou, 140 sem trechos, nenhuma fora do esquema; cerca de 1h20 na máquina de referência)
 
 **Critério de saída**
 
-- [ ] Nenhuma resposta fora do esquema nos 600 pares (execução 5: 1, uma repetição no campo observacao até o limite de tokens; corrigido com maxLength no esquema, falta uma execução nova)
-- [x] Toda evidência aceita confere literalmente com o trecho citado (224 de 224 na execução 5)
+- [x] Nenhuma resposta fora do esquema nos 600 pares (execução 7; na 5 houve uma, repetição no campo observacao até o limite de tokens, corrigida com maxLength no esquema)
+- [x] Toda evidência aceita confere literalmente com o trecho citado (223 de 223 na execução 7)
 - [x] A execução está registrada com modelo, quantização e técnicas
 
 ### F4 · Conciliação e validação
