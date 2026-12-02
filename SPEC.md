@@ -63,6 +63,41 @@ O resultado é apoio à conferência. A fonte normativa continua sendo a lei mun
 | FD-5 | IBGE, API de localidades | Código de 7 dígitos e nome oficial de cada município | Público, API | Valida o registro de municípios |
 | FD-6 | Lista de serviços da LC 116/2003 e código de tributação nacional | Subitens da lista e o código nacional de 6 dígitos (por exemplo, 18.01.01) | Público | Chave de junção dos serviços entre a lei e a base nacional. Lida do Anexo B da documentação da NFS-e, versão 1.01 de 22/01/2026 |
 
+**Cobertura do Querido Diário (T-13).** Conferida em 02/12/2026 no código dos coletores (`okfn-brasil/querido-diario`, commit `c86565811497`), porque a API respondeu com falha de TLS. 26 dos 30 municípios têm coletor; Rio Branco, Fortaleza, Porto Velho e São Paulo não têm. A data é a primeira edição que o coletor pede ao site do diário; o código não diz se a coleta está em dia, o que só a API mostra.
+
+| Município | UF | Coletor | Período declarado |
+|-----------|----|---------|-------------------|
+| Rio Branco | AC | sem coletor | |
+| Maceió | AL | `al_maceio.py` | desde 09/08/2018 |
+| Manaus | AM | `am_manaus.py` | desde 03/04/2000 |
+| Macapá | AP | `ap_macapa.py` | desde 01/01/2018 |
+| Salvador | BA | `ba_salvador.py` | desde 01/01/2001 |
+| Fortaleza | CE | sem coletor | |
+| Brasília | DF | `df_brasilia.py` | desde 25/12/1967 |
+| Vitória | ES | `es_vitoria.py` | desde 21/07/2014 |
+| Goiânia | GO | `go_goiania.py` | desde 21/04/1960 |
+| São Luís | MA | `ma_sao_luis.py` | desde 04/01/1993 |
+| Belo Horizonte | MG | `mg_belo_horizonte.py` | desde 26/09/1995 |
+| Campo Grande | MS | `ms_campo_grande.py` | desde 09/01/1998 |
+| Cuiabá | MT | `mt_cuiaba.py` | desde 01/01/1967 |
+| Belém | PA | `pa_belem.py` | desde 01/02/2005 |
+| João Pessoa | PB | `pb_joao_pessoa.py` | desde 28/03/2022 |
+| Recife | PE | `pe_recife_2015.py`, `pe_recife_2020.py` | desde 30/04/2015 até 01/08/2020; desde 02/08/2020 |
+| Teresina | PI | `pi_teresina.py` | desde 07/01/2005 |
+| Curitiba | PR | `pr_curitiba.py` | desde 05/01/1993 |
+| Rio de Janeiro | RJ | `rj_rio_de_janeiro.py` | desde 16/03/2006 |
+| Natal | RN | `rn_natal.py` | desde 19/11/2003 |
+| Porto Velho | RO | sem coletor | |
+| Boa Vista | RR | `rr_boa_vista.py` | desde 14/06/2010 |
+| Porto Alegre | RS | `rs_porto_alegre.py` | desde 03/09/2003 |
+| Florianópolis | SC | `sc_florianopolis_2009.py`, `sc_florianopolis_2024.py` | desde 01/06/2009; desde 05/08/2024 |
+| Aracaju | SE | `se_aracaju.py` | desde 01/07/1991 |
+| Barueri | SP | `sp_barueri.py` | desde 06/01/2010 |
+| Campinas | SP | `sp_campinas.py` | desde 05/01/1995 |
+| Osasco | SP | `sp_osasco.py` | desde 02/08/2002 |
+| São Paulo | SP | sem coletor | |
+| Palmas | TO | `to_palmas.py` | desde 22/03/2010 |
+
 Dados de terceiros não são versionados no repositório. O projeto baixa cada arquivo da origem, registra data e hash, e trabalha sobre a cópia local.
 
 ## 5. Arquitetura
@@ -503,7 +538,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-11** Implementar o Coletor com cache, robots.txt e limite por domínio
 - [x] **T-12** Implementar o Normalizador para HTML e PDF com texto
 - [x] **T-37** Ler por OCR local as páginas sem camada de texto, com conferência
-- [ ] **T-13** Conferir a cobertura do Querido Diário para os 30 municípios (parcial: 26 têm coletor; períodos não conferidos, API fora do ar)
+- [x] **T-13** Conferir a cobertura do Querido Diário para os 30 municípios (26 têm coletor, com o período declarado na seção 4; conferido no código dos coletores, porque a API estava fora do ar)
 
 **Critério de saída**
 
