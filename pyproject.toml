@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 dependencies = [
   "pydantic>=2.7,<3",
   "PyYAML>=6,<7",
-  "httpx>=0.28,<0.29",
+  "httpx>=0.28,<0.30",
   "protego>=0.6,<1",
   "truststore>=0.10,<0.11",
   "selectolax>=0.4,<2",
