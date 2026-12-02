@@ -44,6 +44,7 @@ SISTEMA = """Você lê legislação municipal brasileira e extrai a alíquota do
 - Quando o trecho traz várias redações do mesmo dispositivo, vale a última.
 - Achando, responda encontrou true, a alíquota em pontos percentuais (5% é 5), a base legal (lei e artigo), o número do trecho em trecho_id e, em evidencia, uma cópia literal e contínua do trecho com a frase que fixa a alíquota. Nos casos (2) e (3), diga em observacao de qual deles veio e use confianca media ou baixa.
 - Se nenhum trecho permite chegar à alíquota, responda encontrou false, com alíquota, evidência e trecho vazios (null).
+- Valor fixo (em UFM, UFIR ou reais, por ano ou por mês) não é alíquota; a alíquota é um percentual do \npreço do serviço.
 - confianca: alta, media ou baixa."""
 
 
@@ -98,9 +99,27 @@ def _sem_acento(texto: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
 
 
+# A20: a evidência fala de valor fixo, não de percentual
+_UNIDADE = re.compile(r"\b(?:ufm|ufir|ufib|upf|ufr|vrte|urm|reais)|r\$|por\s+(?:ano|m[eê]s)|\banua|\bmensa", re.I)
+# A21: o número é de item, subitem, artigo, lei, inciso ou o segundo de uma enumeração
+_ANTES = re.compile(
+    r"(?:\b(?:itens?|subitens?|arts?|artigos?|lei|incisos?|anexos?|n|e)\.?\s*[º°o.]?\s*|,\s*)$", re.I
+)
+
+
 def contem_aliquota(evidencia: str, aliquota: float) -> bool:
-    for numero in re.findall(r"\d+(?:[.,]\d+)?", evidencia):
-        if abs(float(numero.replace(",", ".")) - aliquota) <= 0.01:
+    for achado in re.finditer(r"\d+(?:[.,]\d+)?", evidencia):
+        numero = achado.group(0)
+        if abs(float(numero.replace(",", ".")) - aliquota) > 0.01:
+            continue
+        if re.match(r"\s*(?:%|por\s*cento)", evidencia[achado.end() :], re.I):
+            return True
+        solto_valido = (
+            "." not in numero  # 2.01 é código de subitem
+            and not _UNIDADE.search(evidencia)
+            and not _ANTES.search(evidencia[: achado.start()])
+        )
+        if solto_valido:
             return True
     simples = _sem_acento(evidencia.lower())
     for palavra, meio in re.findall(r"\b(" + "|".join(_EXTENSO) + r")( e meio)? por cento", simples):

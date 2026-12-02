@@ -313,7 +313,7 @@ def _palavras(texto: str) -> list[str]:
     """Palavras sem acento; número de subitem sem zero à esquerda (01.05 e 1.05 viram 1.05)."""
     sem_acento = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
     return [
-        ".".join(str(int(p)) for p in t.split(".")) if t[0].isdigit() else t
+        ".".join(str(int(p)) for p in t.split(".")) if re.fullmatch(r"\d+(?:\.\d+)*", t) else t
         for t in re.findall(r"\d+(?:\.\d+)+|\w+", sem_acento)
     ]
 

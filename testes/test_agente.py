@@ -1,4 +1,4 @@
-"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A19 de MODOS_DE_FALHA.md.
+"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A21 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest; cada teste dita o que ele responde.
 """
@@ -345,3 +345,42 @@ def test_a19_texto_livre_com_limite(par, llama, campo, limite):
     achado = rodar_um(par, llama, resposta(**{campo: "Porém, " * (limite // 7 + 1)}))
     assert achado["situacao"] == "fora do esquema"
     assert campo in achado["motivo"]
+
+
+TABELA = "1.01 - Análise e desenvolvimento de sistemas; 5 260"
+LISTA = "a) nos itens 4 e 5 e nos subitens 1.09, 2.01, 6.04 da lista do caput do art. 1º;"
+
+
+@pytest.mark.parametrize(
+    ("texto", "aliquota", "situacao"),
+    [
+        ("Item 4.03 | Hospitais e clínicas | 15 | UFM por ano", 15, "sem evidência"),
+        ("Subitem 1.05: R$ 5,00 por mês por estabelecimento", 5, "sem evidência"),
+        ("Subitem 1.05: 260 UFIR por ano, ou 5% sobre o preço", 5, "com evidência"),
+        (TABELA, 5, "com evidência"),
+    ],
+)
+def test_a20_valor_fixo_nao_e_aliquota(par, llama, texto, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
+
+
+@pytest.mark.parametrize(
+    ("texto", "aliquota", "situacao"),
+    [
+        (LISTA, 2, "sem evidência"),
+        (LISTA, 5, "sem evidência"),
+        ("Os serviços do art. 3 pagam conforme a tabela anexa.", 3, "sem evidência"),
+        ("Os serviços da Lei nº 4 pagam conforme a tabela anexa.", 4, "sem evidência"),
+        ("I - 2,0% para os subitens 1.09, 2.01 e 6.04;", 2, "com evidência"),
+        ("A alíquota de 2.5% vale para o subitem 1.05.", 2.5, "com evidência"),
+        ("Os subitens 1.05 e 1.06 pagam 3 (três) na tabela.", 3, "com evidência"),
+    ],
+)
+def test_a21_numero_de_subitem_ou_artigo_nao_e_aliquota(par, llama, texto, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
