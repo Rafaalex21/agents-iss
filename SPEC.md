@@ -18,7 +18,7 @@ O Agents ISS faz três coisas:
 
 1. Coleta a legislação municipal por web scraping e extrai dela, com um agente rodando em modelo local, a alíquota de cada serviço, sempre com o trecho da lei como evidência.
 2. Junta esse achado com a alíquota cadastrada na base nacional da NFS-e e classifica cada par município × serviço: confere, diverge ou falta.
-3. Leva os casos a uma tela de validação, em que uma pessoa confirma, corrige ou rejeita. Cada decisão vira gabarito.
+3. Monta o gabarito com o cadastro nacional, conferido contra a lei nos pares que divergem (D-27). Uma tela de validação local permite que uma pessoa confirme, corrija ou rejeite cada par, mas não é obrigatória.
 
 O gabarito fecha o ciclo: com ele se mede o agente e se responde à pergunta de engenharia do projeto, que é quanto o harness em volta de um modelo pequeno o aproxima de um modelo maior. Uma fase de treino acrescenta a segunda metade da pergunta: quanto um ajuste fino barato substitui o tamanho do modelo e o próprio harness.
 
@@ -122,7 +122,7 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 **Princípios**
 
 - **Evidência obrigatória.** Achado sem trecho literal da lei não entra na conciliação como alíquota; entra como "sem evidência".
-- **A pessoa decide.** Nenhuma alíquota é dada por validada sem passar pela tela.
+- **Validado é só o que passou pela tela.** O gabarito de medida é prata (D-27) e não conta como validação; a exportação (RF-16) continua só com os pares decididos na tela.
 - **Etapas retomáveis.** Cada componente lê e grava no banco local; interromper e continuar não repete trabalho.
 - **Configuração em vez de código.** Município novo, serviço novo ou fonte nova entram pelo Registro.
 - **Treina-se a habilidade, não o fato.** O treino ensina a ler a lei e citar a evidência. Nenhuma alíquota dos 30 municípios é vista no treino, para o modelo não decorar valores que mudam com a lei.
@@ -267,7 +267,7 @@ Aplicação web local, servida em `localhost`, sem login.
 
 ## 9. Avaliação
 
-O gabarito são as linhas de `validacao` com decisão confirmar ou corrigir.
+O gabarito é prata (D-27): para cada par de município com lei coletada em que todos os códigos nacionais do subitem têm a mesma alíquota no cadastro, vale essa alíquota; nos pares em DIVERGE, vale a conferência feita na lei pelo agente de desenvolvimento, com o motivo, guardada em `config/gabarito.yaml`. Uma decisão da tela (confirmar ou corrigir), quando houver, prevalece sobre as duas. No extrato de 03/09/2026 são 254 pares.
 
 | Métrica | Definição |
 |---------|-----------|
@@ -275,7 +275,7 @@ O gabarito são as linhas de `validacao` com decisão confirmar ou corrigir.
 | Cobertura | Pares em que o agente devolveu alíquota com evidência válida |
 | Evidência válida | Achados cuja evidência confere literalmente com o documento |
 | Abstenção correta | Pares sem alíquota na lei coletada em que o agente respondeu que não encontrou |
-| Recuperação nos 5 primeiros | Pares em que o trecho do gabarito está entre os 5 candidatos do Índice |
+| Recuperação nos 5 primeiros | Pares em que um trecho com evidência literal da alíquota do gabarito está entre os 5 candidatos do Índice; mede-se nos pares em que alguma execução achou esse trecho |
 
 **Matriz de experimentos.** Cada célula é uma execução completa sobre o mesmo conjunto de fotografias. A matriz mínima tem 10 execuções: dois modelos por cinco níveis de harness.
 
@@ -286,7 +286,7 @@ O gabarito são as linhas de `validacao` com decisão confirmar ou corrigir.
 - Nível 3: mais autoconsistência com várias amostras.
 - Nível 4: mais uma segunda passada de refinamento.
 
-Só se comparam configurações depois de 300 pares validados. As diferenças são relatadas com intervalo de confiança por bootstrap.
+Só se comparam configurações depois de montado o gabarito prata. As diferenças são relatadas com intervalo de confiança por bootstrap.
 
 **Eixo de treino.** Na fase F6, a matriz ganha até quatro execuções, todas sobre as mesmas fotografias: o 4B ajustado por LoRA e o 4B ajustado mais GRPO, cada um nos níveis 2 e 4. A comparação que interessa é o 4B ajustado no nível 2 contra o 14B no nível 4. O reranker ajustado entra como ablação separada, medido pela recuperação nos 5 primeiros.
 
@@ -302,34 +302,34 @@ As 26 capitais, o Distrito Federal e três polos de serviços paulistas fora da 
 |------|-----------|----|-------|----------|------------|
 | 1200401 | Rio Branco | AC | Capital | Fontes mapeadas | No extrato de 03/09/2026, sem alíquota vigente no código 10.05.01. Pendência da F2: código tributário digitalizado; lido por OCR local, 12 das 56 páginas ficaram para conferir à mão (cópia torta e desbotada) |
 | 2704302 | Maceió | AL | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: a fonte achada é um recorte de diário oficial embaralhado e incompleto |
-| 1600303 | Macapá | AP | Capital | Coletado | |
-| 1302603 | Manaus | AM | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026. Código tributário com 9 páginas digitalizadas, em colunas, lidas por OCR local |
-| 2927408 | Salvador | BA | Capital | Coletado | |
-| 2304400 | Fortaleza | CE | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 1600303 | Macapá | AP | Capital | Conciliado | |
+| 1302603 | Manaus | AM | Capital | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026. Código tributário com 9 páginas digitalizadas, em colunas, lidas por OCR local |
+| 2927408 | Salvador | BA | Capital | Conciliado | |
+| 2304400 | Fortaleza | CE | Capital | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha |
 | 5300108 | Brasília | DF | Distrito Federal | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. O Distrito Federal não tem arquivo no extrato. Pendência da F2: o certificado do SINJ-DF não passa na verificação e o robots.txt do outro portal não permite o PDF |
-| 3205309 | Vitória | ES | Capital | Coletado | |
+| 3205309 | Vitória | ES | Capital | Conciliado | |
 | 5208707 | Goiânia | GO | Capital | A mapear | Pendência da F2: a fonte achada é o código revogado; falta o texto da LC 344/2021 |
 | 2111300 | São Luís | MA | Capital | A mapear | Pendência da F2: a lei está em imagem no diário oficial (OCR) |
-| 5103403 | Cuiabá | MT | Capital | Coletado | |
-| 5002704 | Campo Grande | MS | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
-| 3106200 | Belo Horizonte | MG | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 5103403 | Cuiabá | MT | Capital | Conciliado | |
+| 5002704 | Campo Grande | MS | Capital | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 3106200 | Belo Horizonte | MG | Capital | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha |
 | 1501402 | Belém | PA | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: o servidor não respondeu na coleta |
-| 2507507 | João Pessoa | PB | Capital | Coletado | No extrato de 03/09/2026, os 31 códigos pesquisados só têm períodos encerrados. PDF digitalizado, lido por OCR local |
-| 4106902 | Curitiba | PR | Capital | Coletado | Uma página digitalizada (anexo de alíquotas), lida por OCR local |
-| 2611606 | Recife | PE | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
+| 2507507 | João Pessoa | PB | Capital | Conciliado | No extrato de 03/09/2026, os 31 códigos pesquisados só têm períodos encerrados. PDF digitalizado, lido por OCR local |
+| 4106902 | Curitiba | PR | Capital | Conciliado | Uma página digitalizada (anexo de alíquotas), lida por OCR local |
+| 2611606 | Recife | PE | Capital | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
 | 2211001 | Teresina | PI | Capital | A mapear | Fora do extrato de 03/09/2026: nenhuma linha. Pendência da F2: a fonte passou a redirecionar para um portal sem o texto da lei |
-| 3304557 | Rio de Janeiro | RJ | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
-| 2408102 | Natal | RN | Capital | Coletado | |
+| 3304557 | Rio de Janeiro | RJ | Capital | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 2408102 | Natal | RN | Capital | Conciliado | |
 | 4314902 | Porto Alegre | RS | Capital | Fontes mapeadas | No extrato de 03/09/2026, sem alíquota vigente nos códigos 10.05.01 e 14.01.01. Pendência da F2: o arquivo .doc do código tributário não pôde ser convertido |
-| 1100205 | Porto Velho | RO | Capital | Coletado | |
-| 1400100 | Boa Vista | RR | Capital | Coletado | PDF digitalizado, em duas colunas, lido por OCR local |
-| 4205407 | Florianópolis | SC | Capital | Coletado | |
-| 3550308 | São Paulo | SP | Capital | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
-| 2800308 | Aracaju | SE | Capital | Coletado | |
-| 1721000 | Palmas | TO | Capital | Coletado | |
+| 1100205 | Porto Velho | RO | Capital | Conciliado | |
+| 1400100 | Boa Vista | RR | Capital | Conciliado | PDF digitalizado, em duas colunas, lido por OCR local |
+| 4205407 | Florianópolis | SC | Capital | Conciliado | |
+| 3550308 | São Paulo | SP | Capital | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 2800308 | Aracaju | SE | Capital | Conciliado | |
+| 1721000 | Palmas | TO | Capital | Conciliado | |
 | 3534401 | Osasco | SP | Polo de serviços | A mapear | Pendência da F2: texto localizado só em portal com proteção antirrobô, que não é contornada |
-| 3505708 | Barueri | SP | Polo de serviços | Coletado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
-| 3509502 | Campinas | SP | Polo de serviços | Coletado | Fora do extrato de 03/09/2026: nenhuma linha |
+| 3505708 | Barueri | SP | Polo de serviços | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha. Confirma o levantamento de terceiros de nov/2026 |
+| 3509502 | Campinas | SP | Polo de serviços | Conciliado | Fora do extrato de 03/09/2026: nenhuma linha |
 
 Cada município anda pelas situações abaixo, nesta ordem. A coluna Fase diz em que fase a situação é alcançada.
 
@@ -444,6 +444,7 @@ agents-iss/
 | D-24 | Repositório público no GitHub, com o histórico inteiro auditado antes do primeiro push | O projeto é de portfólio e de pesquisa aberta; nada de terceiros entra no repositório (`dados/` fica fora) e os commits usam o e-mail noreply | Tomada |
 | D-25 | Índice em quatro vias (número do subitem no FTS5, palavras da descrição por BM25, vetor do Qwen3-Embedding e a regra geral, `demais serviços`), todas reordenadas pelo Qwen3-Reranker, com RRF k = 60 para desempate. Cada candidato leva as partes contíguas do mesmo artigo, e a regra geral com a melhor nota entra como candidato a mais | Segue o projeto de Graph RAG, que já mediu esses modelos nesta máquina. A via do número existe porque tabela de alíquotas costuma citar só `1.05`, que nenhuma das outras vias acha. No piloto de 02/12/2026 (São Paulo, Barueri, Manaus e Curitiba) a alíquota estava na segunda parte do artigo ou só na regra geral, e o par saía como não encontrado; os pares com evidência passaram de 23 para 42 de 80. Vetores em SQLite e busca exata por município: são poucos milhares de trechos por município | Tomada |
 | D-26 | Os modelos rodam no llama-swap do projeto de Graph RAG, com perfis próprios do Agents ISS | Um só servidor decide o que fica na memória, então os dois projetos não disputam a GPU; os embeddings e o reranker são os mesmos arquivos | Tomada |
+| D-27 | Gabarito prata: a alíquota do cadastro da NFS-e nos pares com lei coletada e uma só alíquota por subitem, e a conferência na lei pelo agente de desenvolvimento nos pares em DIVERGE. A tela de validação fica opcional | O dono do projeto não vai validar pares na tela. Na análise de 02/12/2026, as 33 divergências da execução 7 eram quase todas erro da extração (piso de 2%, alíquota condicionada, item errado), e o cadastro batia com a lei. O cadastro não depende do modelo, então a matriz 4B × 14B não favorece quem gerou o gabarito, o que aconteceria se o gabarito fossem os pares em CONFERE. O risco é o cadastro errado virar gabarito; a conferência dos DIVERGE reduz esse risco | Tomada |
 
 ## 14. Riscos
 
@@ -572,9 +573,9 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 ### F4 · Conciliação e validação
 
 - **Trilha:** Tronco
-- **Objetivo:** Classificar cada par e formar o gabarito pela decisão de uma pessoa.
+- **Objetivo:** Classificar cada par e formar o gabarito prata, com o cadastro da NFS-e conferido contra a lei nos pares que divergem (D-27).
 - **Entradas:** Achados da fase F3; Alíquotas da fase F1
-- **Entregáveis:** Conciliador; Tela de validação; 300 pares validados
+- **Entregáveis:** Conciliador; Tela de validação (opcional); Gabarito prata
 - **Componentes:** C7, C8
 - **Requisitos:** RF-12, RF-13, RF-14, RF-15, RN-01, RN-02
 - **Depende de:** F1, F3
@@ -583,12 +584,12 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 - [x] **T-18** Implementar o Conciliador com as cinco situações
 - [x] **T-19** Construir a Tela de validação com fila, comparação e decisões
-- [ ] **T-20** Validar os primeiros 300 pares
+- [ ] **T-20** Montar o gabarito prata: a alíquota do cadastro nos pares com lei coletada e uma só alíquota em todos os códigos do subitem, e a conferência na lei de cada par em DIVERGE, com o motivo (D-27). A validação na tela fica opcional
 
 **Critério de saída**
 
-- [ ] Os 600 pares têm situação atribuída
-- [ ] 300 pares estão validados na tela
+- [x] Os 600 pares têm situação atribuída
+- [ ] O gabarito prata está montado, com cada DIVERGE conferido na lei e o motivo registrado
 - [x] Cada decisão está gravada com data e hora, sem sobrescrita
 
 ### F5 · Avaliação
@@ -672,10 +673,10 @@ O painel acompanha o processo por três leituras deste arquivo: as caixas marcad
 |-----------|-------|------|------|
 | Pares com alíquota nacional carregada ou ausência registrada | 600 | 600 | F1 |
 | Municípios com legislação coletada | 21 | 30 | F2 |
-| Pares com achado e evidência válida | 0 | 600 | F3 |
-| Pares com situação na conciliação | 0 | 600 | F4 |
-| Pares validados na tela | 0 | 300 | F4 |
-| Execuções da matriz de experimentos | 0 | 10 | F5 |
+| Pares com achado e evidência válida | 271 | 600 | F3 |
+| Pares com situação na conciliação | 600 | 600 | F4 |
+| Pares validados na tela | 0 | — | F4 |
+| Execuções da matriz de experimentos | 1 | 10 | F5 |
 | Exemplos de treino prata aprovados nos filtros | 0 | 1.000 | F6 |
 | Execuções do eixo de treino | 0 | 4 | F6 |
 
@@ -700,10 +701,10 @@ Para trabalhar com agentes de código: o agente recebe uma fase por vez, impleme
 - **Subitem.** Cada serviço da lista anexa à LC 116/2003, como 1.01.
 - **Código nacional.** Código de tributação nacional de 6 dígitos usado na NFS-e, formado por item, subitem e desdobro.
 - **Harness.** O programa em volta do modelo: ferramentas, contexto, verificação e laço de execução.
-- **Gabarito.** Conjunto de pares validados por uma pessoa, usado para medir o agente.
+- **Gabarito.** Alíquota de referência de cada par, usada para medir o agente. Neste projeto é prata: vem do cadastro nacional, conferido contra a lei onde diverge (D-27).
 - **Fase.** Etapa do trabalho com entregáveis e critério de saída próprios, de F0 a F7.
 - **Ajuste fino com LoRA.** Treino que congela o modelo e aprende só um adaptador pequeno, que se liga e desliga sobre o modelo base.
-- **Rótulo prata.** Resposta gerada automaticamente e aceita por filtros, sem conferência humana caso a caso. O gabarito, conferido por uma pessoa, é o ouro.
+- **Rótulo prata.** Resposta gerada automaticamente e aceita por filtros, sem conferência humana caso a caso. Ouro seria a decisão de uma pessoa caso a caso, na tela.
 - **GRPO.** Treino por reforço em que o modelo gera várias respostas e aprende com a pontuação dada por verificações automáticas.
 - **Reranker.** Modelo que reordena os trechos candidatos da busca pela relevância para a consulta.
 
