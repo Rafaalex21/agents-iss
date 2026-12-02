@@ -1,4 +1,4 @@
-"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A24 de MODOS_DE_FALHA.md.
+"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A28 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest; cada teste dita o que ele responde.
 """
@@ -433,3 +433,91 @@ def test_a24_subitem_fora_da_lista_da_evidencia(par, llama, texto, aliquota, sit
         con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
     assert par.projeto.rodar("indexar").returncode == 0
     assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
+
+
+def pedidos_de_chat(llama):
+    return llama.de("/v1/chat/completions")
+
+
+@pytest.mark.parametrize(
+    "bruta",
+    [
+        "Aqui está:\n```json\n{corpo}\n```",
+        "Resposta: {corpo} Espero ter ajudado.",
+        "{corpo}",
+    ],
+)
+def test_a25_nivel_0_texto_livre(par, llama, bruta):
+    corpo = encontrou(par)
+    llama.respostas.append(bruta.replace("{corpo}", corpo))
+    assert extrair(par.projeto, "--nivel", "0").returncode == 0
+    (pedido,) = pedidos_de_chat(llama)
+    assert "response_format" not in pedido
+    assert "aliquota_percentual" in pedido["messages"][0]["content"]
+    assert achados(par.projeto)[0]["situacao"] == "com evidência"
+
+
+def test_a25_nivel_0_sem_json(par, llama):
+    llama.respostas.append("Não encontrei a alíquota nos trechos.")
+    assert extrair(par.projeto, "--nivel", "0").returncode == 0
+    assert achados(par.projeto)[0]["situacao"] == "fora do esquema"
+
+
+def test_a26_nivel_gravado_e_continuar(par, llama):
+    llama.respostas.append(resposta())
+    assert extrair(par.projeto, "--nivel", "1").returncode == 0
+    with par.projeto.sql() as con:
+        (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
+    assert tecnicas.startswith("nível 1:")
+    r = extrair(par.projeto, "--nivel", "2", "--continuar", "1")
+    assert r.returncode == 1 and "nível 1" in r.stderr
+    r = extrair(par.projeto, "--nivel", "5")
+    assert r.returncode == 2
+
+
+def test_a27_nivel_3_amostras_e_votacao(par, llama):
+    outra = "Os demais serviços pagam a alíquota de 2%"
+    llama.respostas.extend(
+        [
+            encontrou(par),
+            encontrou(par, evidencia=outra, aliquota=2, trecho=par.outro),
+            encontrou(par, evidencia="Texto que não está na lei, de 2%", aliquota=2),
+        ]
+    )
+    assert extrair(par.projeto, "--nivel", "3").returncode == 0
+    pedidos = pedidos_de_chat(llama)
+    assert len(pedidos) == 3
+    assert [p["seed"] for p in pedidos] == [42, 43, 44]
+    assert all(p["temperature"] == 0.7 for p in pedidos)
+    (achado,) = achados(par.projeto)
+    # uma com evidência de 5%, uma com evidência de 2%, uma de 2% sem evidência: empate entre as válidas
+    assert achado["situacao"] == "sem evidência"
+    assert "empate" in achado["motivo"]
+
+
+def test_a27_nivel_3_maioria(par, llama):
+    llama.respostas.extend([encontrou(par), resposta(), encontrou(par)])
+    assert extrair(par.projeto, "--nivel", "3").returncode == 0
+    (achado,) = achados(par.projeto)
+    assert (achado["situacao"], achado["aliquota"]) == ("com evidência", 5)
+    assert "5: 2" in achado["motivo"]
+
+
+def test_a28_nivel_4_refina_so_a_resposta_recusada(par, llama):
+    recusada = encontrou(par, evidencia="A alíquota é de 5% para todos os serviços")
+    llama.respostas.extend([recusada, resposta(), resposta(), encontrou(par)])
+    assert extrair(par.projeto, "--nivel", "4").returncode == 0
+    pedidos = pedidos_de_chat(llama)
+    assert len(pedidos) == 4
+    refino = pedidos[-1]["messages"]
+    assert refino[-2]["role"] == "assistant" and refino[-2]["content"] == recusada
+    assert "evidência não está no trecho" in refino[-1]["content"]
+    (achado,) = achados(par.projeto)
+    assert (achado["situacao"], achado["aliquota"]) == ("com evidência", 5)
+
+
+def test_a28_nivel_4_sem_refino_quando_ninguem_achou(par, llama):
+    llama.respostas.extend([resposta(), resposta(), resposta()])
+    assert extrair(par.projeto, "--nivel", "4").returncode == 0
+    assert len(pedidos_de_chat(llama)) == 3
+    assert achados(par.projeto)[0]["situacao"] == "não encontrou"

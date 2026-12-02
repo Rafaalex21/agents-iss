@@ -43,6 +43,8 @@ class Geracao(Base):
     temperatura: Annotated[float, Field(ge=0)] = 0
     semente: int = 42
     max_tokens: Inteiro = 1024
+    amostras: Inteiro = 3  # nível 3 e 4: autoconsistência
+    temperatura_amostras: Annotated[float, Field(gt=0)] = 0.7
 
 
 class Modelo(Base):
@@ -61,6 +63,7 @@ class ArquivoModelos(Base):
     busca: Busca = Busca()
     geracao: Geracao = Geracao()
     modelos: dict[str, Modelo]
+    matriz: list[Texto] = []  # células MODELO:NÍVEL de `agents-iss matriz`
 
 
 def carregar(pasta: Path) -> ArquivoModelos:
@@ -104,6 +107,14 @@ class Cliente:
         except (json.JSONDecodeError, UnicodeDecodeError) as e:
             raise ErroServidor(f"{onde}: resposta que não é JSON") from e
 
+    def descarregar(self) -> None:
+        """Pede ao llama-swap que tire todos os modelos da memória (GPU e RAM)."""
+        try:
+            with urllib.request.urlopen(self.base + "/unload", timeout=30) as r:
+                r.read()
+        except (urllib.error.URLError, TimeoutError, socket.timeout) as e:
+            raise ErroServidor(f"{self.base}/unload: {e}") from e
+
     def embutir(self, textos: list[str], lote: bool = False) -> np.ndarray:
         """Vetores de norma 1, um por linha, na ordem dos textos."""
         cfg = self.config.embeddings
@@ -144,18 +155,26 @@ class Cliente:
             )
         return [notas[i] for i in range(len(documentos))]
 
-    def conversar(self, modelo: str, mensagens: list[dict], esquema: dict) -> str:
-        """Conteúdo da resposta, restrita pelo esquema JSON (gramática do llama.cpp)."""
+    def conversar(
+        self,
+        modelo: str,
+        mensagens: list[dict],
+        esquema: dict | None,
+        temperatura: float | None = None,
+        semente: int | None = None,
+    ) -> str:
+        """Conteúdo da resposta; com esquema, restrita a ele pela gramática do llama.cpp."""
         g = self.config.geracao
         corpo = {
             "model": modelo,
             "messages": mensagens,
-            "temperature": g.temperatura,
-            "seed": g.semente,
+            "temperature": g.temperatura if temperatura is None else temperatura,
+            "seed": g.semente if semente is None else semente,
             "max_tokens": g.max_tokens,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "achado", "schema": esquema}},
             "chat_template_kwargs": {"enable_thinking": False},
         }
+        if esquema is not None:
+            corpo["response_format"] = {"type": "json_schema", "json_schema": {"name": "achado", "schema": esquema}}
         dados = self._post("/v1/chat/completions", corpo, modelo)
         try:
             return dados["choices"][0]["message"]["content"] or ""

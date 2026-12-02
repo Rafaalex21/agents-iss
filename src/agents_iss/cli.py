@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 
 from . import banco, llm, status
-from .agente.extrator import ErroAgente, extrair
-from .avaliacao import gabarito
+from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz
+from .avaliacao import gabarito, metricas
 from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
 from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
@@ -216,19 +216,69 @@ def _buscar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _progresso(codigo, subitem, situacao) -> None:
+    print(f"{codigo} {subitem}: {situacao}", file=sys.stderr, flush=True)
+
+
+def _avisos(avisos: list[str]) -> None:
+    for aviso in avisos:
+        print(f"Aviso: {aviso}", file=sys.stderr)
+
+
 def _extrair(args: argparse.Namespace) -> int:
     config = llm.carregar(args.config)
     _banco_pronto(args.banco)
+    arquivo_de_pausa(args.banco).unlink(missing_ok=True)  # pedido antigo não para esta rodada
     resumo = extrair(
-        args.banco, args.spec, config, args.modelo, args.municipio, args.subitem, args.continuar,
-        lambda c, s, situacao: print(f"{c} {s}: {situacao}", file=sys.stderr, flush=True),
+        args.banco, args.spec, config, args.modelo, args.municipio, args.subitem, args.continuar, _progresso,
+        args.nivel,
     )  # fmt: skip
+    _avisos(resumo.avisos)
     total = sum(resumo.situacoes.values())
     ordem = ("com evidência", "sem evidência", "não encontrou", "sem trechos", "fora do esquema")
     partes = [f"{s} {resumo.situacoes[s]}" for s in ordem if resumo.situacoes[s]]
     print(
         f"Execução {resumo.execucao_id} ({resumo.modelo}): {_contagem(total, 'par', 'pares')}"
         + (f"; {', '.join(partes)}." if partes else ".")
+    )
+    if resumo.pausado or resumo.interrompido:
+        filtros = "".join(f" --municipio {m}" for m in args.municipio) + "".join(f" --subitem {s}" for s in args.subitem)
+        print(
+            f"Execução {resumo.execucao_id} {'pausada' if resumo.pausado else 'interrompida'}: os pares feitos "
+            "ficaram gravados e os modelos foram descarregados. Para retomar: agents-iss extrair "
+            f"--modelo {args.modelo} --nivel {args.nivel}{filtros} --continuar {resumo.execucao_id}"
+        )
+        return 130 if resumo.interrompido else 0
+    return 0
+
+
+def _matriz(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    arquivo_de_pausa(args.banco).unlink(missing_ok=True)
+    resumo = matriz(
+        args.banco, args.spec, config, args.celula or config.matriz, args.municipio, args.subitem, _progresso,
+        lambda texto: print(texto, flush=True), espera=args.espera,
+    )  # fmt: skip
+    _avisos(resumo.avisos)
+    if resumo.parada:
+        print(
+            f"Matriz {'interrompida' if resumo.interrompida else 'pausada'} em {resumo.parada}: os pares feitos "
+            "ficaram gravados e os modelos foram descarregados. Para retomar, rode de novo: agents-iss matriz"
+            + (" com as mesmas opções" if args.celula or args.municipio or args.subitem else "")
+        )
+        return 130 if resumo.interrompida else 0
+    print(f"Matriz completa: {_contagem(len(resumo.feitas), 'célula', 'células')}.")
+    return 0
+
+
+def _pausar(args: argparse.Namespace) -> int:
+    pedido = arquivo_de_pausa(args.banco)
+    pedido.parent.mkdir(parents=True, exist_ok=True)
+    pedido.write_text("pausa pedida por agents-iss pausar\n", encoding="utf-8")
+    print(
+        "Pausa pedida: o que estiver rodando termina o par em curso, grava, descarrega os modelos e para. "
+        "Para retomar: agents-iss matriz (ou agents-iss extrair ... --continuar N)."
     )
     return 0
 
@@ -256,6 +306,43 @@ def _gabarito(args: argparse.Namespace) -> int:
     print(f"DIVERGE sem conferência: {len(resumo.pendentes)}")
     for par in resumo.pendentes:
         print(f"  {par}")
+    return 0
+
+
+def _pct(x: float | None, sinal: bool = False) -> str:
+    if x is None:
+        return "—"
+    return (f"{100 * x:+.1f}" if sinal else f"{100 * x:.1f}").replace(".", ",")
+
+
+NOMES_METRICAS = {
+    "acuracia": "acurácia",
+    "cobertura": "cobertura",
+    "precisao": "precisão",
+    "evidencia_valida": "evidência válida",
+    "recuperacao": "recuperação",
+}
+
+
+def _avaliar(args: argparse.Namespace) -> int:
+    if args.comparar:
+        a, b = args.comparar
+        print(f"Execução {b} menos execução {a}, nos mesmos pares do gabarito:")
+        for nome, d in metricas.comparar(args.banco, a, b).items():
+            baixo, alto = d["ic"]
+            print(f"  {nome}: {_pct(d['valor'], True)} pontos [{_pct(baixo, True)}; {_pct(alto, True)}]")
+        return 0
+    resultado = metricas.avaliar(args.banco, args.execucao)
+    if args.json:
+        print(json.dumps(resultado, ensure_ascii=False, indent=1))
+        return 0
+    for r in resultado:
+        print(f"Execução {r['execucao']} · {r['modelo']} · nível {r['nivel']} · {r['pares']} pares do gabarito")
+        for chave, nome in NOMES_METRICAS.items():
+            m = r["metricas"][chave]
+            baixo, alto = m["ic"]
+            print(f"  {nome}: {_pct(m['valor'])}% [{_pct(baixo)}; {_pct(alto)}] (n = {m['n']})")
+        print(f"  abstenção correta: {r['metricas']['abstencao_correta']['motivo']}")
     return 0
 
 
@@ -350,10 +437,27 @@ def _analisador() -> argparse.ArgumentParser:
     agente.add_argument("--subitem", action="append", default=[], help="repetível; padrão: todos")
     agente.add_argument("--continuar", type=int, metavar="EXECUCAO", help="retoma a execução com os pares que faltam")
     agente.add_argument("--spec", type=Path, default=Path("SPEC.md"))
-    for comando, rodar in ((indice, _indexar), (procurar, _buscar), (agente, _extrair)):
+    agente.add_argument(
+        "--nivel", type=int, choices=range(5), default=2, help="nível de harness da seção 9 do SPEC (padrão 2)"
+    )
+    experimento = comandos.add_parser(
+        "matriz", help="roda as células de experimento que faltam; interrompida, retoma de onde parou (T-22)"
+    )
+    experimento.add_argument(
+        "--celula", action="append", default=[], metavar="MODELO:NIVEL", help="repetível; padrão: `matriz` do config"
+    )
+    experimento.add_argument("--municipio", type=int, action="append", default=[], help="código IBGE; repetível")
+    experimento.add_argument("--subitem", action="append", default=[], help="repetível; padrão: todos")
+    experimento.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    experimento.add_argument("--espera", type=float, default=30, help=argparse.SUPPRESS)
+    for comando, rodar in ((indice, _indexar), (procurar, _buscar), (agente, _extrair), (experimento, _matriz)):
         comando.add_argument("--config", type=Path, default=Path("config"))
         comando.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
         comando.set_defaults(rodar=rodar)
+
+    parar = comandos.add_parser("pausar", help="pede que extrair ou matriz parem depois do par em curso")
+    parar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    parar.set_defaults(rodar=_pausar)
 
     conciliacao = comandos.add_parser("conciliar", help="compara lei e cadastro nacional e monta a fila (C7)")
     conciliacao.add_argument("--execucao", type=int, help="padrão: a mais recente com achado em todos os pares")
@@ -364,6 +468,13 @@ def _analisador() -> argparse.ArgumentParser:
     prata.add_argument("--config", type=Path, default=Path("config"), help="pasta com gabarito.yaml")
     prata.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     prata.set_defaults(rodar=_gabarito)
+
+    medir = comandos.add_parser("avaliar", help="mede as execuções completas contra o gabarito (C9)")
+    medir.add_argument("--execucao", type=int, action="append", help="padrão: a mais nova de cada configuração")
+    medir.add_argument("--comparar", type=int, nargs=2, metavar=("A", "B"), help="B − A, com bootstrap pareado")
+    medir.add_argument("--json", action="store_true")
+    medir.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    medir.set_defaults(rodar=_avaliar)
 
     validar_tela = comandos.add_parser("tela", help="abre a tela de validação no navegador desta máquina (C8)")
     validar_tela.add_argument("--porta", type=int, default=8765, help="0 escolhe uma porta livre")
@@ -388,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Registro inválido:\n{e}", file=sys.stderr)
     except (
         ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
-        ErroConciliacao, gabarito.ErroGabarito,
+        ErroConciliacao, gabarito.ErroGabarito, metricas.ErroAvaliacao,
         llm.ErroServidor,
     ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)

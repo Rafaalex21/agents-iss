@@ -270,6 +270,10 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A22 | O piso de 2% (`a alíquota mínima é de 2%`, `não poderá ser inferior a 2%`) passa como a alíquota do serviço | Evidência que fixa piso (alíquota mínima, inferior a) é `sem evidência` |
 | A23 | O modelo toma uma alíquota condicionada (a requerimento, com certificado, em certa região, para quem contrata com o município, por programa de incentivo) como a alíquota do subitem, ou erra o item a que o subitem pertence (lê o 14.01 como do item 01) | O pedido diz o item do subitem (`subitem 14.01, do item 14`) e o prompt manda usar a alíquota sem condição e dizer a condicionada em observacao |
 | A24 | A evidência enumera subitens ou itens e o subitem pedido não está entre eles, mas a alíquota passa | Evidência com dois ou mais subitens ou com lista de itens só vale se cita o subitem pedido ou o item dele; os que vêm depois de `exceto` ou `salvo` não contam |
+| A25 | O nível 0 vai com gramática, ou a resposta em texto livre (com cercas de código ou texto em volta do JSON) não é lida | Nível 0 sem `response_format` e com os campos descritos no pedido; o JSON é tirado do texto; sem JSON, `fora do esquema` |
+| A26 | A execução não diz o nível de harness, ou `--continuar` mistura níveis | `tecnicas` começa com `nível N:`; `--continuar` de outro nível falha; nível fora de 0 a 4 é recusado |
+| A27 | Nível 3: as amostras saem iguais (sem temperatura ou com a mesma semente), ou a votação conta resposta sem evidência | `amostras` pedidos com a temperatura de amostragem e sementes seguidas; vota só as `com evidência`, por alíquota; empate fica `sem evidência`; o motivo guarda os votos |
+| A28 | Nível 4: o refinamento roda sempre, ou não diz ao modelo por que a resposta foi recusada | Só quando o nível 3 não deu evidência válida e alguma amostra deu alíquota: um pedido a mais, com a resposta recusada e o motivo, conferido de novo |
 
 ## F4 · Conciliador (RF-12, RN-01, RN-02)
 
@@ -321,3 +325,32 @@ Aplicação local (`agents-iss tela`), servida só em 127.0.0.1. Os testes abrem
 | U09 | Decisão para par fora da fila ou inexistente é gravada | 409 para par fora da fila, 404 para par inexistente; nada gravado |
 | U10 | Outro site no navegador (ou DNS rebinding) lê a fila ou grava decisões | Escuta só em 127.0.0.1; `Host` diferente ou `Origin` de fora dá 403; decisão só por JSON |
 | U11 | Adiar conta como decidido, ou par decidido some da fila | Adiar não conta no progresso; par decidido fica na fila com a última decisão |
+
+## F5 · Métricas (RF-17, T-21)
+
+Mede cada execução completa contra o gabarito prata, com intervalo de confiança por bootstrap. A resposta que conta depende do nível de harness da execução: nos níveis 0 e 1 vale qualquer alíquota que o modelo deu; do nível 2 em diante, só a que passou na conferência da evidência.
+
+| Modo | Falha | O que se espera |
+|------|-------|-----------------|
+| M01 | Sem gabarito montado, as métricas saem zeradas | Falha ensinando `agents-iss gabarito` |
+| M02 | Execução incompleta entra na comparação, ou várias execuções da mesma configuração aparecem como células diferentes | Só execuções com achado nos 600 pares; por padrão, a mais nova de cada configuração (modelo, quantização, técnicas, adaptador); `--execucao` incompleta falha dizendo quantos pares faltam |
+| M03 | O nível de harness é ignorado: o nível 1 descarta respostas sem evidência, ou o nível 2 conta respostas sem evidência | Nível lido de `tecnicas`; níveis 0 e 1 entregam toda alíquota respondida; nível 2 em diante, só as `com evidência` |
+| M04 | Diferença de ponto flutuante vira erro (2,07 contra 2,08) | Acerto com a tolerância de RN-01 (0,01 ponto) |
+| M05 | O intervalo muda a cada rodada ou não contém o valor medido | Bootstrap com semente fixa: a mesma saída sempre; o intervalo contém o valor |
+| M06 | Evidência que não está no trecho conta como válida (níveis 0 e 1) | Evidência válida só se aparece literalmente no trecho citado, com diferença só nos espaços |
+| M07 | Par fora do gabarito entra no denominador | Acurácia e cobertura dividem pelos pares do gabarito; precisão e evidência válida, pelas respostas entregues nesses pares; recuperação, pelos pares do gabarito em que alguma execução achou o trecho com a alíquota certa |
+| M08 | Diferença entre duas execuções sem intervalo, ou com reamostragem não pareada | `--comparar A B` dá B − A em acurácia e cobertura, com bootstrap pareado sobre os mesmos pares |
+| M09 | Abstenção correta sai como número sem base: o gabarito prata não diz quais pares não têm alíquota na lei | Sai como não medida, com o motivo |
+
+## F5 · Pausa e retomada (RNF-03, T-22)
+
+As etapas longas (a extração e a matriz de experimentos, que levam horas) precisam parar quando o dono do PC quer usá-lo ou desligá-lo, e retomar depois sem perder nem duplicar nada.
+
+| Modo | Falha | O que se espera |
+|------|-------|-----------------|
+| P01 | Não há como pausar sem matar o processo, ou a pausa corta o par no meio | `agents-iss pausar` deixa um pedido ao lado do banco; o `extrair` e a `matriz` terminam e gravam o par em curso, param antes do próximo, saem com 0 e dizem como retomar |
+| P02 | Depois da pausa os modelos continuam ocupando a GPU e a RAM, ou uma falha ao descarregar vira erro | A pausa pede ao llama-swap que descarregue os modelos (`/unload`); se ele não responder, é só um aviso |
+| P03 | Retomar a matriz refaz células prontas, começa de novo a célula interrompida ou mistura configurações | `agents-iss matriz` pula a célula que já tem execução completa da mesma configuração (modelo e técnicas), continua a incompleta mais nova e cria só as que faltam |
+| P04 | Um pedido de pausa antigo faz a próxima rodada parar logo no começo | `extrair` e `matriz` apagam o pedido de pausa ao começar |
+| P05 | Interrupção brusca (processo morto, PC desligado) deixa par gravado pela metade ou duplicado na retomada | Cada par é gravado numa transação ao terminar; a retomada refaz só o par que estava em curso |
+| P06 | A matriz começa com célula inválida (modelo desconhecido, nível fora de 0 a 4) ou sem células e só falha horas depois | Erro antes de criar qualquer execução |

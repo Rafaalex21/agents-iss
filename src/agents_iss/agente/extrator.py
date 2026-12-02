@@ -9,6 +9,7 @@ import json
 import math
 import re
 import sqlite3
+import time
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable
@@ -19,7 +20,13 @@ from pathlib import Path
 from .. import banco, llm
 from ..indice import busca
 
-NIVEL = "nível 2: gramática do esquema, evidência literal no trecho citado"
+NIVEIS = {
+    0: "nível 0: resposta livre, sem gramática",
+    1: "nível 1: gramática do esquema",
+    2: "nível 2: gramática do esquema, evidência literal no trecho citado",
+    3: "nível 3: gramática do esquema, evidência literal no trecho citado, autoconsistência",
+    4: "nível 4: gramática do esquema, evidência literal no trecho citado, autoconsistência, refinamento",
+}
 EVIDENCIA_MINIMA = 20
 
 ESQUEMA = {
@@ -52,8 +59,30 @@ cite-a em observacao e procure a que vale sem condição, que costuma ser a regr
 - confianca: alta, media ou baixa."""
 
 
+# A25: no nível 0 não há gramática; o pedido descreve os campos
+CAMPOS_LIVRES = """
+
+Responda só com um objeto JSON, sem mais nada, com os campos: encontrou (true ou false), aliquota_percentual \
+(número ou null), base_legal, vigencia_inicio, evidencia e trecho_id (texto ou null), confianca (alta, media ou \
+baixa) e observacao (texto ou null)."""
+
+REFINAR = (
+    "A conferência recusou essa resposta: {motivo}. Releia os trechos. Se a alíquota estiver neles, responda de "
+    "novo, com a evidência copiada literalmente do trecho que fixa a alíquota; se não estiver, responda encontrou false."
+)
+
+
 class ErroAgente(Exception):
     pass
+
+
+class ParouNoMeio(ErroAgente):
+    """O servidor do modelo falhou no meio da execução; os pares feitos ficaram gravados e dá para retomar."""
+
+
+def arquivo_de_pausa(caminho_banco: Path) -> Path:
+    """O pedido de pausa de `agents-iss pausar`: as etapas longas o olham entre um par e outro."""
+    return caminho_banco.parent / "PAUSAR"
 
 
 @dataclass
@@ -61,6 +90,9 @@ class Resumo:
     execucao_id: int
     modelo: str
     situacoes: Counter = field(default_factory=Counter)
+    pausado: bool = False
+    interrompido: bool = False
+    avisos: list[str] = field(default_factory=list)
 
 
 _TIPOS = {
@@ -216,11 +248,14 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
     return Conferencia("com evidência", None, candidato.trecho_id, literal)
 
 
-def mensagens(municipio: str, subitem: str, descricao: str, candidatos: list[busca.Candidato]) -> list[dict]:
+def mensagens(
+    municipio: str, subitem: str, descricao: str, candidatos: list[busca.Candidato], livre: bool = False
+) -> list[dict]:
     trechos = "\n\n".join(f"[{c.trecho_id}] {c.rotulo or ''}\n{c.texto}" for c in candidatos)
     item = int(subitem.split(".")[0])
     pedido = f"Município: {municipio}\nSubitem {subitem}, do item {item}: {descricao}\n\nTrechos:\n\n{trechos}"
-    return [{"role": "system", "content": SISTEMA}, {"role": "user", "content": pedido}]
+    sistema = SISTEMA + CAMPOS_LIVRES if livre else SISTEMA
+    return [{"role": "system", "content": sistema}, {"role": "user", "content": pedido}]
 
 
 def versao_do_spec(spec: Path) -> str:
@@ -230,10 +265,15 @@ def versao_do_spec(spec: Path) -> str:
     return achado.group(1)
 
 
-def tecnicas(config: llm.ArquivoModelos) -> str:
+def tecnicas(config: llm.ArquivoModelos, nivel: int = 2) -> str:
     g, b = config.geracao, config.busca
+    amostras = (
+        f"; {g.amostras} amostras com temperatura {g.temperatura_amostras:g} e sementes a partir de {g.semente}"
+        if nivel >= 3
+        else ""
+    )
     return (
-        f"{NIVEL}; temperatura {g.temperatura:g}, semente {g.semente}; {b.candidatos} candidatos do Índice "
+        f"{NIVEIS[nivel]}; temperatura {g.temperatura:g}, semente {g.semente}{amostras}; {b.candidatos} candidatos do Índice "
         f"({config.embeddings.modelo_lote}, {config.reranker.modelo}) com as partes do artigo e a regra geral; "
         "alíquota pelo subitem, pelo item ou pela regra geral"
     )
@@ -272,29 +312,109 @@ def _gravar(con, execucao, codigo, subitem, dados, conferencia, bruta, candidato
     )  # fmt: skip
 
 
-def _um_par(cliente, modelo, con, nome, codigo, subitem, descricao):
+def ler_resposta(bruta: str, livre: bool):
+    """Os dados da resposta, ou a conferência `fora do esquema`. No nível 0 o JSON vem no meio do texto (A25)."""
+    texto = bruta
+    if livre:
+        inicio, fim = bruta.find("{"), bruta.rfind("}")
+        if inicio == -1 or fim < inicio:
+            return Conferencia("fora do esquema", "a resposta não tem JSON")
+        texto = bruta[inicio : fim + 1]
+    try:
+        dados = json.loads(texto)
+    except json.JSONDecodeError:
+        return Conferencia("fora do esquema", "a resposta não é JSON")
+    motivo = fora_do_esquema(dados)
+    if motivo:
+        return Conferencia("fora do esquema", motivo)
+    return dados
+
+
+@dataclass
+class Tentativa:
+    dados: dict | None
+    conferencia: Conferencia
+    bruta: str | None
+    enviados: list
+    conversa: list[dict] = field(default_factory=list)
+
+
+def _tentar(cliente, modelo, nome, subitem, descricao, candidatos, nivel, temperatura=None, semente=None):
+    livre = nivel == 0
+    n = len(candidatos)
+    while True:
+        conversa = mensagens(nome, subitem, descricao, candidatos[:n], livre)
+        try:
+            bruta = cliente.conversar(modelo, conversa, None if livre else ESQUEMA, temperatura, semente)
+            break
+        except llm.ContextoExcedido as e:
+            if n == 1:
+                return Tentativa(None, Conferencia("fora do esquema", "pedido maior que o contexto"), str(e), candidatos[:1])
+            n -= 1
+    enviados = candidatos[:n]
+    lido = ler_resposta(bruta, livre)
+    if isinstance(lido, Conferencia):
+        return Tentativa(None, lido, bruta, enviados, conversa)
+    return Tentativa(lido, conferir(lido, enviados, subitem), bruta, enviados, conversa)
+
+
+def _votar(tentativas: list[Tentativa]) -> Tentativa:
+    """A27: maioria entre as amostras com evidência válida, por alíquota; empate não decide."""
+    validas = [t for t in tentativas if t.conferencia.situacao == "com evidência"]
+    votos = Counter(round(t.dados["aliquota_percentual"], 2) for t in validas)
+    placar = ", ".join(f"{a:g}: {n}" for a, n in votos.most_common())
+    if votos:
+        (primeira, n), *resto = votos.most_common()
+        if resto and resto[0][1] == n:
+            base = next(t for t in tentativas if t.dados and t.dados.get("aliquota_percentual") is not None)
+            return Tentativa(
+                base.dados, Conferencia("sem evidência", f"empate na votação ({placar})"), base.bruta, base.enviados,
+                base.conversa,
+            )  # fmt: skip
+        escolhida = next(t for t in validas if round(t.dados["aliquota_percentual"], 2) == primeira)
+        c = escolhida.conferencia
+        return Tentativa(
+            escolhida.dados, Conferencia(c.situacao, f"votos {placar}", c.trecho_id, c.evidencia), escolhida.bruta,
+            escolhida.enviados, escolhida.conversa,
+        )  # fmt: skip
+    # nenhuma válida: a primeira que deu alíquota, senão a primeira
+    return next((t for t in tentativas if t.dados and t.dados.get("aliquota_percentual") is not None), tentativas[0])
+
+
+def _refinar(cliente, modelo, subitem, recusada: Tentativa) -> Tentativa:
+    """A28: um pedido a mais, com a resposta recusada e o motivo, conferido de novo."""
+    conversa = [
+        *recusada.conversa,
+        {"role": "assistant", "content": recusada.bruta},
+        {"role": "user", "content": REFINAR.format(motivo=recusada.conferencia.motivo)},
+    ]
+    try:
+        bruta = cliente.conversar(modelo, conversa, ESQUEMA)
+    except llm.ContextoExcedido:
+        return recusada
+    lido = ler_resposta(bruta, False)
+    if isinstance(lido, Conferencia):
+        return recusada
+    return Tentativa(lido, conferir(lido, recusada.enviados, subitem), bruta, recusada.enviados, conversa)
+
+
+def _um_par(cliente, modelo, con, nome, codigo, subitem, descricao, nivel=2):
     """Devolve (dados, conferência, resposta bruta, candidatos enviados)."""
     candidatos = busca.buscar(con, cliente, codigo, subitem)
     if not candidatos:
         return None, Conferencia("sem trechos"), None, []
-    n = len(candidatos)
-    while True:
-        try:
-            bruta = cliente.conversar(modelo, mensagens(nome, subitem, descricao, candidatos[:n]), ESQUEMA)
-            break
-        except llm.ContextoExcedido as e:
-            if n == 1:
-                return None, Conferencia("fora do esquema", "pedido maior que o contexto"), str(e), candidatos[:1]
-            n -= 1
-    enviados = candidatos[:n]
-    try:
-        dados = json.loads(bruta)
-    except json.JSONDecodeError:
-        return None, Conferencia("fora do esquema", "a resposta não é JSON"), bruta, enviados
-    motivo = fora_do_esquema(dados)
-    if motivo:
-        return None, Conferencia("fora do esquema", motivo), bruta, enviados
-    return dados, conferir(dados, enviados, subitem), bruta, enviados
+    if nivel < 3:
+        t = _tentar(cliente, modelo, nome, subitem, descricao, candidatos, nivel)
+        return t.dados, t.conferencia, t.bruta, t.enviados
+    g = cliente.config.geracao
+    amostras = [
+        _tentar(cliente, modelo, nome, subitem, descricao, candidatos, nivel, g.temperatura_amostras, g.semente + i)
+        for i in range(g.amostras)
+    ]
+    t = _votar(amostras)
+    if nivel >= 4 and t.conferencia.situacao == "sem evidência" and t.conversa and t.bruta:
+        t = _refinar(cliente, modelo, subitem, t)
+    return t.dados, t.conferencia, t.bruta, t.enviados
 
 
 def extrair(
@@ -306,6 +426,7 @@ def extrair(
     subitens: Iterable[str] = (),
     continuar: int | None = None,
     ao_terminar_par=None,
+    nivel: int = 2,
 ) -> Resumo:
     if nome_modelo not in config.modelos:
         raise ErroAgente(
@@ -328,36 +449,148 @@ def extrair(
                 "VALUES (?, ?, ?, ?, NULL, ?)",
                 (
                     datetime.now(UTC).isoformat(timespec="seconds"), modelo.arquivo, modelo.quantizacao,
-                    tecnicas(config), versao_do_spec(spec),
+                    tecnicas(config, nivel), versao_do_spec(spec),
                 ),
             ).lastrowid  # fmt: skip
             feitos = set()
         else:
-            linha = con.execute("SELECT modelo FROM execucao WHERE id = ?", (continuar,)).fetchone()
+            linha = con.execute("SELECT modelo, tecnicas FROM execucao WHERE id = ?", (continuar,)).fetchone()
             if linha is None:
                 raise ErroAgente(f"execução {continuar} não existe")
             if linha[0] != modelo.arquivo:
                 raise ErroAgente(f"execução {continuar} é do modelo {linha[0]}, não de {nome_modelo}")
+            if not linha[1].startswith(f"nível {nivel}:"):
+                raise ErroAgente(f"execução {continuar} é de outro nível ({linha[1].split(':')[0]}); use o mesmo --nivel")
             execucao = continuar
             feitos = set(con.execute("SELECT codigo_ibge, subitem_lc116 FROM achado WHERE execucao_id = ?", (continuar,)))
         nomes = dict(con.execute("SELECT codigo_ibge, nome || '/' || uf FROM municipio"))
         descricoes = dict(con.execute("SELECT subitem_lc116, descricao FROM servico"))
     resumo = Resumo(execucao, nome_modelo)
-    for codigo, subitem in pares:
-        if (codigo, subitem) in feitos:
-            continue
-        with banco.conectar(caminho) as con:
+    pausa = arquivo_de_pausa(caminho)
+    try:
+        for codigo, subitem in pares:
+            if (codigo, subitem) in feitos:
+                continue
+            if pausa.exists():
+                resumo.pausado = True
+                break
+            # cada par numa transação: interrompido no meio, nada dele fica gravado e a retomada o refaz
+            with banco.conectar(caminho) as con:
+                try:
+                    dados, conferencia, bruta, enviados = _um_par(
+                        cliente, modelo.nome_no_servidor, con, nomes[codigo], codigo, subitem, descricoes[subitem],
+                        nivel,
+                    )  # fmt: skip
+                except (llm.ErroServidor, busca.ErroIndice) as e:
+                    raise ParouNoMeio(
+                        f"execução {execucao} parou em {nomes[codigo]}, subitem {subitem}: {e}. "
+                        f"Os pares já feitos ficaram gravados; retome com --continuar {execucao}"
+                    ) from e
+                _gravar(con, execucao, codigo, subitem, dados, conferencia, bruta, enviados)
+            resumo.situacoes[conferencia.situacao] += 1
+            if ao_terminar_par:
+                ao_terminar_par(codigo, subitem, conferencia.situacao)
+    except KeyboardInterrupt:
+        resumo.interrompido = True
+    if resumo.pausado or resumo.interrompido:
+        descarregar(cliente, resumo.avisos)
+    return resumo
+
+
+def descarregar(cliente: llm.Cliente, avisos: list[str]) -> None:
+    """Tira os modelos da GPU e da RAM; se o llama-swap não responder, fica só o aviso."""
+    try:
+        cliente.descarregar()
+    except llm.ErroServidor as e:
+        avisos.append(f"não consegui descarregar os modelos do llama-swap: {e}")
+
+
+@dataclass
+class ResumoMatriz:
+    feitas: list[str] = field(default_factory=list)
+    parada: str | None = None  # a célula em que a matriz pausou ou foi interrompida
+    interrompida: bool = False
+    avisos: list[str] = field(default_factory=list)
+
+
+def ler_celula(texto: str, config: llm.ArquivoModelos) -> tuple[str, int]:
+    nome, _, nivel = texto.partition(":")
+    if not nivel.isdigit() or int(nivel) not in NIVEIS:
+        raise ErroAgente(f"célula {texto} inválida: use MODELO:NÍVEL, com nível de 0 a 4 (como qwen3-4b:2)")
+    if nome not in config.modelos:
+        raise ErroAgente(
+            f"célula {texto}: modelo {nome} não está em config/modelos.yaml (há: {', '.join(sorted(config.modelos))})"
+        )
+    return nome, int(nivel)
+
+
+def _situacao_da_celula(con, config, nome_modelo: str, nivel: int, pares) -> tuple[int | None, bool]:
+    """A execução da célula (mesmo modelo e mesmas técnicas) e se ela já cobre todos os pares."""
+    ids = [
+        i
+        for (i,) in con.execute(
+            "SELECT id FROM execucao WHERE modelo = ? AND tecnicas = ? AND adaptador_sha256 IS NULL ORDER BY id DESC",
+            (config.modelos[nome_modelo].arquivo, tecnicas(config, nivel)),
+        )
+    ]
+    for i in ids:
+        feitos = set(con.execute("SELECT codigo_ibge, subitem_lc116 FROM achado WHERE execucao_id = ?", (i,)))
+        if set(pares) <= feitos:
+            return i, True
+    return (ids[0] if ids else None), False
+
+
+def matriz(
+    caminho: Path,
+    spec: Path,
+    config: llm.ArquivoModelos,
+    celulas: list[str],
+    municipios: Iterable[int] = (),
+    subitens: Iterable[str] = (),
+    ao_terminar_par=None,
+    avisar=print,
+    tentativas: int = 3,
+    espera: float = 30,
+) -> ResumoMatriz:
+    """Roda as células que faltam, uma por vez. Pode parar a qualquer hora: rodar de novo retoma de onde parou."""
+    if not celulas:
+        raise ErroAgente("nenhuma célula: liste em `matriz` no config/modelos.yaml ou passe --celula MODELO:NÍVEL")
+    lidas = [ler_celula(c, config) for c in celulas]
+    municipios, subitens = list(municipios), list(subitens)
+    with banco.conectar(caminho) as con:
+        pares = _pares(con, municipios, subitens)
+    resumo = ResumoMatriz()
+    pausa = arquivo_de_pausa(caminho)
+    for nome_modelo, nivel in lidas:
+        rotulo = f"{nome_modelo} nível {nivel}"
+        falhas = 0
+        while True:
+            with banco.conectar(caminho) as con:
+                execucao, completa = _situacao_da_celula(con, config, nome_modelo, nivel, pares)
+            if completa:
+                avisar(f"{rotulo}: execução {execucao} já completa")
+                resumo.feitas.append(rotulo)
+                break
+            if pausa.exists():
+                resumo.parada = rotulo
+                descarregar(llm.Cliente(config), resumo.avisos)
+                return resumo
+            avisar(f"{rotulo}: " + (f"continua a execução {execucao}" if execucao else "nova execução"))
             try:
-                dados, conferencia, bruta, enviados = _um_par(
-                    cliente, modelo.nome_no_servidor, con, nomes[codigo], codigo, subitem, descricoes[subitem]
+                parcial = extrair(
+                    caminho, spec, config, nome_modelo, municipios, subitens, execucao, ao_terminar_par, nivel
                 )
-            except (llm.ErroServidor, busca.ErroIndice) as e:
-                raise ErroAgente(
-                    f"execução {execucao} parou em {nomes[codigo]}, subitem {subitem}: {e}. "
-                    f"Os pares já feitos ficaram gravados; retome com --continuar {execucao}"
-                ) from e
-            _gravar(con, execucao, codigo, subitem, dados, conferencia, bruta, enviados)
-        resumo.situacoes[conferencia.situacao] += 1
-        if ao_terminar_par:
-            ao_terminar_par(codigo, subitem, conferencia.situacao)
+            except ParouNoMeio as e:
+                falhas += 1
+                if falhas > tentativas:
+                    raise
+                avisar(f"{rotulo}: {e}; nova tentativa ({falhas} de {tentativas}) em {espera:g} s")
+                time.sleep(espera)
+                continue
+            resumo.avisos += parcial.avisos
+            if parcial.pausado or parcial.interrompido:
+                resumo.parada = f"{rotulo} (execução {parcial.execucao_id})"
+                resumo.interrompida = parcial.interrompido
+                return resumo
+    descarregar(llm.Cliente(config), resumo.avisos)
     return resumo

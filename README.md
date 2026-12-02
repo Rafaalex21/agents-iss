@@ -158,6 +158,28 @@ Build the reference set that measures the agent. For each pair of a municipality
 .venv\Scripts\agents-iss gabarito
 ```
 
+### Evaluation
+
+Measure every complete run against the reference set: exact accuracy, coverage, precision, valid evidence and retrieval, each with a 95% bootstrap interval (1,000 resamples, fixed seed). By default it takes the newest complete run of each configuration; `--execucao` picks runs, `--json` prints machine-readable output, and `--comparar A B` gives the paired difference B − A:
+
+```powershell
+.venv\Scripts\agents-iss avaliar
+```
+
+Runs are made at one of five harness levels with `extrair --nivel N`: 0 free text, 1 grammar, 2 grammar and literal evidence check (the default), 3 adds self-consistency over 3 samples, 4 adds a refinement pass that shows the model why its answer was rejected.
+
+The full experiment matrix (both models at the five levels, listed under `matriz` in `config/modelos.yaml`) runs with one command. Cells that already have a complete run are skipped and an unfinished one is continued, so the same command also resumes:
+
+```powershell
+.venv\Scripts\agents-iss matriz
+```
+
+To get the machine back during a long `extrair` or `matriz`, ask it to pause from another terminal. It finishes the pair in progress, saves it, unloads the models from llama-swap and exits, printing how to resume. Killing the process or shutting the PC down is also safe: only the pair in progress is lost and redone on resume.
+
+```powershell
+.venv\Scripts\agents-iss pausar
+```
+
 Rewrite municipality status and indicators in `SPEC.md` from the database:
 
 ```powershell

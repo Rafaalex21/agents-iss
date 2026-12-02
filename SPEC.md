@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.12.0
+versao: 0.12.1
 status: Rascunho
 atualizado: 2026-12-02
 ---
@@ -123,7 +123,7 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 
 - **Evidência obrigatória.** Achado sem trecho literal da lei não entra na conciliação como alíquota; entra como "sem evidência".
 - **Validado é só o que passou pela tela.** O gabarito de medida é prata (D-27) e não conta como validação; a exportação (RF-16) continua só com os pares decididos na tela.
-- **Etapas retomáveis.** Cada componente lê e grava no banco local; interromper e continuar não repete trabalho.
+- **Etapas retomáveis.** Cada componente lê e grava no banco local; interromper e continuar não repete trabalho. As etapas longas (`extrair` e `matriz`) também param a pedido: `agents-iss pausar` faz terminar o par em curso, descarregar os modelos do llama-swap e sair; rodar de novo retoma de onde parou. Processo morto ou PC desligado perde só o par em curso, que é gravado numa transação.
 - **Configuração em vez de código.** Município novo, serviço novo ou fonte nova entram pelo Registro.
 - **Treina-se a habilidade, não o fato.** O treino ensina a ler a lei e citar a evidência. Nenhuma alíquota dos 30 municípios é vista no treino, para o modelo não decorar valores que mudam com a lei.
 
@@ -271,20 +271,25 @@ O gabarito é prata (D-27): para cada par de município com lei coletada em que 
 
 | Métrica | Definição |
 |---------|-----------|
-| Acurácia exata | Pares em que a alíquota do agente é igual à do gabarito, dentro da tolerância |
-| Cobertura | Pares em que o agente devolveu alíquota com evidência válida |
-| Evidência válida | Achados cuja evidência confere literalmente com o documento |
-| Abstenção correta | Pares sem alíquota na lei coletada em que o agente respondeu que não encontrou |
-| Recuperação nos 5 primeiros | Pares em que um trecho com evidência literal da alíquota do gabarito está entre os 5 candidatos do Índice; mede-se nos pares em que alguma execução achou esse trecho |
+| Acurácia exata | Pares do gabarito em que a alíquota entregue é igual à do gabarito, dentro da tolerância de RN-01 |
+| Cobertura | Pares do gabarito com alíquota entregue |
+| Precisão | Acertos entre as alíquotas entregues |
+| Evidência válida | Alíquotas entregues cuja evidência aparece literalmente no trecho citado |
+| Abstenção correta | Pares sem alíquota na lei coletada em que o agente respondeu que não encontrou. Não medida: o gabarito prata não diz quais pares não têm alíquota na lei |
+| Recuperação nos candidatos | Pares do gabarito em que um trecho com a alíquota certa, achado como evidência por alguma execução, estava entre os candidatos que o modelo recebeu (os 5 do reranker, as partes do mesmo artigo e a regra geral) |
+
+A alíquota entregue depende do nível de harness: nos níveis 0 e 1 vale toda alíquota que o modelo respondeu; do nível 2 em diante, só a que passou na conferência da evidência. Acurácia e cobertura dividem pelos pares do gabarito; precisão e evidência válida, pelas alíquotas entregues. Os intervalos são de 95%, por bootstrap de percentil com 1.000 reamostragens dos pares e semente 42; a diferença entre duas execuções usa bootstrap pareado (`agents-iss avaliar --comparar A B`). Por padrão entra a execução completa mais nova de cada configuração.
 
 **Matriz de experimentos.** Cada célula é uma execução completa sobre o mesmo conjunto de fotografias. A matriz mínima tem 10 execuções: dois modelos por cinco níveis de harness.
 
 - Modelos: um de 4B e um de 14B, ambos em GGUF e em Q4.
-- Nível 0: resposta livre, sem restrição.
+- Nível 0: resposta livre, sem restrição: sem gramática, com os campos descritos no pedido; o JSON é tirado do texto.
 - Nível 1: saída restrita por gramática.
 - Nível 2: mais a verificação literal da evidência.
-- Nível 3: mais autoconsistência com várias amostras.
-- Nível 4: mais uma segunda passada de refinamento.
+- Nível 3: mais autoconsistência: 3 amostras com temperatura 0,7 e sementes seguidas, votação por maioria entre as que passaram na conferência; empate não entrega alíquota.
+- Nível 4: mais uma segunda passada de refinamento: quando o nível 3 não entrega alíquota e alguma amostra deu uma, o modelo recebe a resposta recusada e o motivo e responde de novo, conferido outra vez.
+
+Todos os níveis gravam a conferência da evidência no achado; o que muda entre o nível 1 e o 2 é só a alíquota entregue. O nível fica no começo de `execucao.tecnicas`, e `agents-iss extrair --nivel N` escolhe o nível.
 
 Só se comparam configurações depois de montado o gabarito prata. As diferenças são relatadas com intervalo de confiança por bootstrap.
 
@@ -604,8 +609,8 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 **Tarefas**
 
-- [ ] **T-21** Implementar as métricas da seção 9
-- [ ] **T-22** Rodar a matriz: 4B contra 14B, nos cinco níveis de harness
+- [x] **T-21** Implementar as métricas da seção 9 (`agents-iss avaliar`; na execução 8, 14B no nível 2: acurácia de 36,6% [30,3; 42,1], cobertura de 44,1% e precisão de 83,0%)
+- [ ] **T-22** Rodar a matriz: 4B contra 14B, nos cinco níveis de harness (`agents-iss matriz`, com as células em `config/modelos.yaml`; pausável com `agents-iss pausar`)
 - [ ] **T-23** Escrever o relatório de resultados
 
 **Critério de saída**

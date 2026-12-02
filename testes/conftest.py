@@ -75,6 +75,16 @@ class Projeto:
             timeout=60,
         )
 
+    def iniciar(self, *args: str) -> subprocess.Popen:
+        """Como `rodar`, mas sem esperar: para matar o processo no meio."""
+        return subprocess.Popen(
+            [sys.executable, "-m", "agents_iss.cli", *args],
+            cwd=self.pasta,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env={**os.environ, "PYTHONUTF8": "1"},
+        )
+
     def ler_yaml(self, nome: str) -> dict:
         return yaml.safe_load((self.pasta / "config" / nome).read_text(encoding="utf-8"))
 
@@ -376,6 +386,14 @@ def llama(projeto):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(dados.encode())
+
+        def do_GET(self):
+            falso.pedidos.append((self.path, None))
+            if self.path in falso.falhar:
+                return self._enviar(*falso.falhar[self.path])
+            if self.path == "/unload":
+                return self._enviar(200, "OK")
+            self._enviar(404, '{"error": "caminho desconhecido"}')
 
         def do_POST(self):
             corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

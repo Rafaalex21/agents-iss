@@ -23,6 +23,9 @@ geracao:
   temperatura: 0
   semente: 42
   max_tokens: 1024
+  # níveis 3 e 4 (autoconsistência): quantas respostas por par e a temperatura delas
+  amostras: 3
+  temperatura_amostras: 0.7
 
 # Arquivos em C:/modelos, baixados do Hugging Face no commit indicado e conferidos pelo SHA-256.
 modelos:
@@ -38,3 +41,17 @@ modelos:
     quantizacao: Q4_K_M
     origem: Qwen/Qwen3-4B-GGUF@bc640142c66e1fdd12af0bd68f40445458f3869b
     sha256: 7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5
+
+# Matriz da F5 (T-22): células MODELO:NÍVEL que `agents-iss matriz` roda, uma por vez, na ordem. Interrompida
+# (`agents-iss pausar`, Ctrl+C ou PC desligado), basta rodar de novo: pula as completas e continua a incompleta.
+matriz:
+  - qwen3-4b:0
+  - qwen3-4b:1
+  - qwen3-4b:2
+  - qwen3-14b:0
+  - qwen3-14b:1
+  - qwen3-14b:2
+  - qwen3-4b:3
+  - qwen3-4b:4
+  - qwen3-14b:3
+  - qwen3-14b:4
