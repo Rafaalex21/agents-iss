@@ -1,4 +1,4 @@
-"""F3 · Índice de busca (RF-07): modos I01 a I10 de MODOS_DE_FALHA.md.
+"""F3 · Índice de busca (RF-07): modos I01 a I12 de MODOS_DE_FALHA.md.
 
 Os trechos vão direto para o banco; os modelos são o llama-swap falso do conftest.
 """
@@ -167,7 +167,7 @@ def test_i08_reranker_incoerente(semente, llama):
 
 
 def test_i09_empate_pelo_id(semente, llama):
-    ids = semente.documento(semente.fonte(RIO_BRANCO), *[("art. 1", "Alíquota do subitem 1.05: 3%.")] * 7)
+    ids = semente.documento(semente.fonte(RIO_BRANCO), *[(f"art. {k}", "Alíquota do subitem 1.05: 3%.") for k in range(7)])
     indexar(semente.projeto)
     assert buscar(semente.projeto) == ids[:5]
     assert buscar(semente.projeto) == ids[:5]
@@ -175,3 +175,53 @@ def test_i09_empate_pelo_id(semente, llama):
 
 def test_i10_municipio_sem_trechos(semente, llama):
     assert buscar(semente.projeto, MACAPA) == []
+
+
+PARTE_1 = "Art. 16. As alíquotas são: I - 2% para os subitens 1.05 e 11.02;"
+PARTE_2 = "II - 2,9% para os subitens do item 1; III - 5% para os demais."
+REGRA_GERAL = "IV - 5% (cinco por cento) para os demais serviços."
+
+
+def test_i11_partes_seguintes_do_mesmo_artigo(semente, llama):
+    ids = semente.documento(
+        semente.fonte(RIO_BRANCO),
+        ("art. 16", PARTE_1),
+        ("art. 16", PARTE_2),
+        ("art. 17", "Art. 17. Disposições finais."),
+        ("art. 16", "Art. 16 (redação antiga, revogada)."),
+        *distratores(40),
+    )
+    parte_1, parte_2, _, antiga = ids[:4]
+    indexar(semente.projeto)
+    achados = buscar(semente.projeto)
+    assert achados[0] == parte_1 and achados[1] == parte_2
+    assert antiga not in achados
+    assert len(achados) == len(set(achados))
+
+
+def test_i11_parte_seguinte_ja_candidata_nao_repete(semente, llama):
+    parte_1, parte_2 = semente.documento(
+        semente.fonte(RIO_BRANCO), ("art. 16", PARTE_1), ("art. 16", "Subitem 1.05: veja o inciso I.")
+    )
+    indexar(semente.projeto)
+    assert sorted(buscar(semente.projeto)) == [parte_1, parte_2]
+
+
+def test_i12_regra_geral_entra_como_candidato_a_mais(semente, llama):
+    ids = semente.documento(
+        semente.fonte(RIO_BRANCO),
+        *distratores(40),
+        ("art. 20", REGRA_GERAL),
+        ("art. 21", "As demais atividades pagam 4% (quatro por cento)."),
+    )
+    indexar(semente.projeto)
+    achados = buscar(semente.projeto)
+    assert len(achados) == 6
+    assert achados[-1] in ids[-2:]
+    assert achados[:5] == [i for i in achados if i not in ids[-2:]]
+
+
+def test_i12_sem_regra_geral_nada_a_mais(semente, llama):
+    semente.documento(semente.fonte(RIO_BRANCO), *distratores(40))
+    indexar(semente.projeto)
+    assert len(buscar(semente.projeto)) == 5

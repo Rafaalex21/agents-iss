@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.11.0
+versao: 0.12.0
 status: Rascunho
-atualizado: 2026-12-01
+atualizado: 2026-12-02
 ---
 
 # Agents ISS
@@ -125,7 +125,8 @@ A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `pra
 - `fonte.pendencia` guarda por que a fonte está inativa (o motivo escrito no Registro) ou a falha da última coleta. `documento.pendencia` guarda por que o documento não virou trechos, como a falta de camada de texto, ou o que ainda falta conferir à mão, como a página que o OCR leu mal.
 - `trecho.paginas_ocr` lista as páginas lidas por OCR de onde veio o texto, como `3,4`; fica vazio no texto que veio da camada de texto. `ocr_pagina.situacao` vale `lida` (virou trechos), `revisar` (ficou para conferir) ou `em branco`. `confianca` é a do RapidOCR no que leu, de 0 a 100; `cobertura` é a fração do texto lido pelo Tesseract que o RapidOCR também leu. Os limites ficam em `config/ocr.yaml`.
 - `trecho.rotulo` vale `art. N` (com letra, `art. N-A`), `item N`, `tabela N, linha M`, `preâmbulo`, `anexo` ou `após tabela N`, o texto solto depois de uma tabela. Texto com mais de 3.000 caracteres é dividido em trechos de mesmo rótulo.
-- Uma evidência só conta como válida se aparecer literalmente no trecho citado e contiver a alíquota respondida, em algarismos ou por extenso. O Agente aceita diferença só nos espaços e grava a evidência como está no trecho; evidência com menos de 20 caracteres não conta.
+- Uma evidência só conta como válida se aparecer literalmente num dos trechos que o modelo recebeu e contiver a alíquota respondida, em algarismos ou por extenso. O Agente aceita diferença só nos espaços e grava a evidência como está no trecho; evidência com menos de 20 caracteres não conta. Se o modelo cita um trecho e a evidência está em outro dos que recebeu (a parte vizinha do artigo), o achado aponta para o trecho onde ela está. O trecho citado vale com colchetes ou com o rótulo dele em seguida, como `[123] art. 16`.
+- A alíquota pode vir do subitem citado, do item a que ele pertence (`subitens do item 1`) ou da regra geral (`demais serviços`), nessa ordem de preferência; nos dois últimos casos o modelo diz de onde veio em `observacao` e usa confiança média ou baixa. A evidência é a frase da lei que fixa a alíquota, mesmo sem o número do subitem. Quem confere a regra geral contra uma faixa especial que a busca não trouxe é o Conciliador (DIVERGE) e a tela.
 - `achado.situacao` vale `com evidência`, `sem evidência` (a resposta é contraditória, cita trecho que não estava entre os candidatos ou a evidência não confere), `não encontrou`, `sem trechos` (o município não tem trecho, e o modelo nem é chamado) ou `fora do esquema`. `motivo` diz por que a evidência não conferiu, `resposta` guarda a resposta do modelo como veio e `candidatos` lista os trechos que ele recebeu. Na conciliação, `sem evidência`, `não encontrou`, `sem trechos` e `fora do esquema` contam como SEM_EVIDENCIA.
 - O índice lexical `trecho_fts` (FTS5, sem acento) e `trecho_vetor` acompanham a tabela `trecho` por gatilhos: trecho trocado ou removido perde o vetor, e `agents-iss indexar` calcula os que faltam. Todos os vetores são do mesmo modelo, guardado em `modelo`.
 - Uma execução só entra nos indicadores da matriz e do eixo de treino quando tem achado para todos os pares.
@@ -154,12 +155,12 @@ A carga confere o cabeçalho e o formato de todas as linhas antes de gravar; qua
   "properties": {
     "encontrou": { "type": "boolean" },
     "aliquota_percentual": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
-    "base_legal": { "type": ["string", "null"] },
+    "base_legal": { "type": ["string", "null"], "maxLength": 300 },
     "vigencia_inicio": { "type": ["string", "null"] },
-    "evidencia": { "type": ["string", "null"] },
+    "evidencia": { "type": ["string", "null"], "maxLength": 1500 },
     "trecho_id": { "type": ["string", "null"] },
     "confianca": { "type": "string", "enum": ["alta", "media", "baixa"] },
-    "observacao": { "type": ["string", "null"] }
+    "observacao": { "type": ["string", "null"], "maxLength": 300 }
   },
   "additionalProperties": false
 }
@@ -192,10 +193,10 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RF-06 | Funcional | Importante | Página de PDF sem camada de texto é lida por OCR local, na CPU: o RapidOCR lê e o Tesseract confere. Página lida mal, ou OCR indisponível, vira pendência e não segue para a extração | Cada trecho lido por OCR registra as páginas de origem; cada página fica no banco com confiança e cobertura; a pendência aparece no relatório de cobertura com o motivo | Entregue |
 | RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Parcial |
 | RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Parcial |
-| RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Parcial |
+| RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Entregue |
 | RF-10 | Funcional | Essencial | A Ingestão NFS-e baixa o extrato público, registra data e hash e perfila o leiaute antes de carregar | Relatório de perfil lista colunas, tipos e contagem por UF; carga falha se o leiaute mudar | Entregue |
 | RF-11 | Funcional | Desejável | Adaptador para a API de Parâmetros Municipais, ativado só quando houver certificado configurado | Sem certificado, o adaptador não é chamado e nada falha | Parcial |
-| RF-12 | Funcional | Essencial | O Conciliador classifica cada par em uma das cinco situações da seção 6 | Os 600 pares recebem situação; nenhum fica sem classificar | Parcial |
+| RF-12 | Funcional | Essencial | O Conciliador classifica cada par em uma das cinco situações da seção 6 | Os 600 pares recebem situação; nenhum fica sem classificar | Entregue |
 | RF-13 | Funcional | Essencial | A Tela mostra, para cada par, a evidência da lei com link da fonte ao lado do registro da NFS-e | A pessoa decide sem abrir outro sistema | Entregue |
 | RF-14 | Funcional | Essencial | A Tela registra confirmar, corrigir, rejeitar ou adiar, com nota opcional e atalhos de teclado | Cada decisão grava uma linha em validacao com data e hora | Entregue |
 | RF-15 | Funcional | Importante | A fila da Tela segue a prioridade da conciliação e permite filtrar por município, serviço e situação | Filtros combinam entre si e a ordem respeita a prioridade | Entregue |
@@ -212,8 +213,8 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RNF-01 | Não funcional | Essencial | O projeto roda inteiro em Windows 11 com uma GPU de 16 GB, sem serviço pago | Instalação limpa seguindo o README chega à tela de validação | Proposto |
 | RNF-02 | Não funcional | Essencial | Acrescentar um município exige apenas editar o Registro | Um 31º município percorre o fluxo sem alteração de código | Proposto |
 | RNF-03 | Não funcional | Importante | Toda etapa é retomável e idempotente | Interromper e reexecutar não duplica documentos, achados nem validações | Proposto |
-| RNF-04 | Não funcional | Importante | Cada execução registra modelo, quantização, técnicas, adaptador e versão desta especificação | Dois resultados quaisquer podem ser comparados pela tabela execucao | Parcial |
-| RNF-05 | Não funcional | Desejável | A fila completa dos 600 pares é processada em uma noite na máquina de referência | Execução completa em até 8 horas com o modelo de 14B | Proposto |
+| RNF-04 | Não funcional | Importante | Cada execução registra modelo, quantização, técnicas, adaptador e versão desta especificação | Dois resultados quaisquer podem ser comparados pela tabela execucao | Entregue |
+| RNF-05 | Não funcional | Desejável | A fila completa dos 600 pares é processada em uma noite na máquina de referência | Execução completa em até 8 horas com o modelo de 14B | Entregue |
 | RNF-06 | Não funcional | Essencial | O treino não tem custo: roda na GPU local ou em cota gratuita de nuvem, e retoma de checkpoint quando a sessão cai | Uma sessão interrompida continua do último checkpoint sem recomeçar | Proposto |
 
 ## 8. Tela de validação
@@ -406,7 +407,7 @@ agents-iss/
 | D-22 | Fonte que não é o texto vigente fica inativa no Registro, com o motivo | Evita contar como coletado um texto revogado, ilegível ou incompleto | Tomada |
 | D-23 | OCR local híbrido: o RapidOCR (PP-OCRv6) lê e o Tesseract confere, só nas páginas sem camada de texto, na CPU | No comparativo de 30/11/2026 o RapidOCR acertou mais os números, mas misturou colunas e perdeu linhas sem baixar a confiança. A leitura do Tesseract mostra o que ele deixou de ver. O OCR hospedado continua desligado (D-20) | Tomada |
 | D-24 | Repositório público no GitHub, com o histórico inteiro auditado antes do primeiro push | O projeto é de portfólio e de pesquisa aberta; nada de terceiros entra no repositório (`dados/` fica fora) e os commits usam o e-mail noreply | Tomada |
-| D-25 | Índice em três vias (número do subitem no FTS5, palavras da descrição por BM25 e vetor do Qwen3-Embedding), todas reordenadas pelo Qwen3-Reranker, com RRF k = 60 para desempate | Segue o projeto de Graph RAG, que já mediu esses modelos nesta máquina. A via do número existe porque tabela de alíquotas costuma citar só `1.05`, que nenhuma das outras vias acha. Vetores em SQLite e busca exata por município: são poucos milhares de trechos por município | Tomada |
+| D-25 | Índice em quatro vias (número do subitem no FTS5, palavras da descrição por BM25, vetor do Qwen3-Embedding e a regra geral, `demais serviços`), todas reordenadas pelo Qwen3-Reranker, com RRF k = 60 para desempate. Cada candidato leva as partes contíguas do mesmo artigo, e a regra geral com a melhor nota entra como candidato a mais | Segue o projeto de Graph RAG, que já mediu esses modelos nesta máquina. A via do número existe porque tabela de alíquotas costuma citar só `1.05`, que nenhuma das outras vias acha. No piloto de 02/12/2026 (São Paulo, Barueri, Manaus e Curitiba) a alíquota estava na segunda parte do artigo ou só na regra geral, e o par saía como não encontrado; os pares com evidência passaram de 23 para 42 de 80. Vetores em SQLite e busca exata por município: são poucos milhares de trechos por município | Tomada |
 | D-26 | Os modelos rodam no llama-swap do projeto de Graph RAG, com perfis próprios do Agents ISS | Um só servidor decide o que fica na memória, então os dois projetos não disputam a GPU; os embeddings e o reranker são os mesmos arquivos | Tomada |
 
 ## 14. Riscos
@@ -523,15 +524,15 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 **Tarefas**
 
 - [x] **T-14** Integrar o Índice de busca a partir do projeto de Graph RAG
-- [ ] **T-15** Subir o llama.cpp com um modelo de 14B e saída por gramática
+- [x] **T-15** Subir o llama.cpp com um modelo de 14B e saída por gramática
 - [x] **T-16** Implementar o laço do Agente com verificação de evidência
-- [ ] **T-17** Rodar a primeira execução completa nos 600 pares
+- [x] **T-17** Rodar a primeira execução completa nos 600 pares (execução 5, 02/12/2026: 224 com evidência, 178 sem evidência, 57 não encontrou, 140 sem trechos, 1 fora do esquema)
 
 **Critério de saída**
 
-- [ ] Nenhuma resposta fora do esquema nos 600 pares
-- [ ] Toda evidência aceita confere literalmente com o trecho citado
-- [ ] A execução está registrada com modelo, quantização e técnicas
+- [ ] Nenhuma resposta fora do esquema nos 600 pares (execução 5: 1, uma repetição no campo observacao até o limite de tokens; corrigido com maxLength no esquema, falta uma execução nova)
+- [x] Toda evidência aceita confere literalmente com o trecho citado (224 de 224 na execução 5)
+- [x] A execução está registrada com modelo, quantização e técnicas
 
 ### F4 · Conciliação e validação
 

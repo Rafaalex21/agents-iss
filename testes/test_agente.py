@@ -1,4 +1,4 @@
-"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A15 de MODOS_DE_FALHA.md.
+"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A19 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest; cada teste dita o que ele responde.
 """
@@ -274,6 +274,7 @@ def test_a13_execucao_registrada(par, llama):
     modelo, quantizacao, tecnicas, adaptador, versao_spec = linha
     assert (modelo, quantizacao, adaptador, versao_spec) == ("Qwen3-14B-Q4_K_M.gguf", "Q4_K_M", None, versao)
     assert "gramática" in tecnicas and "evidência" in tecnicas
+    assert "partes do artigo" in tecnicas and "regra geral" in tecnicas
 
 
 def test_a14_modelo_desconhecido(par, llama):
@@ -303,3 +304,44 @@ def test_a15_execucoes_nao_se_misturam(par, llama):
         (1, "com evidência"),
         (2, "não encontrou"),
     ]
+
+
+@pytest.mark.parametrize("forma", ["[{}]", " [{}] ", "trecho {}", "Trecho [{}]", "[{}] art. 10"])
+def test_a16_trecho_citado_como_no_pedido(par, llama, forma):
+    achado = rodar_um(par, llama, encontrou(par, trecho=forma.format(par.lei)))
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.lei)
+
+
+@pytest.mark.parametrize("forma", ["[{}] e [{}]", "{}0", "art. 10 [{}]", "[{}] art. 11"])
+def test_a16_outro_texto_continua_recusado(par, llama, forma):
+    achado = rodar_um(par, llama, encontrou(par, trecho=forma.format(par.lei, par.outro)))
+    assert achado["situacao"] == "sem evidência"
+
+
+def test_a17_regra_geral_vale_como_evidencia(par, llama):
+    achado = rodar_um(
+        par, llama, encontrou(par, evidencia="Os demais serviços pagam a alíquota de 2%", aliquota=2, trecho=par.outro)
+    )
+    assert (achado["situacao"], achado["aliquota"], achado["trecho_id"]) == ("com evidência", 2, par.outro)
+    (pedido,) = llama.de("/v1/chat/completions")
+    sistema = pedido["messages"][0]["content"]
+    assert "demais serviços" in sistema and "item a que ele pertence" in sistema
+
+
+def test_a18_evidencia_em_outro_candidato_enviado(par, llama):
+    item = encontrou(par, evidencia="Os demais serviços pagam a alíquota de 2%", aliquota=2, trecho=par.lei)
+    achado = rodar_um(par, llama, item)
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.outro)
+
+
+def test_a18_evidencia_em_trecho_nao_enviado_continua_recusada(par, llama):
+    item = encontrou(par, evidencia="A alíquota do subitem 1.05 é de 4% em Macapá", aliquota=4, trecho=par.lei)
+    assert rodar_um(par, llama, item)["situacao"] == "sem evidência"
+
+
+@pytest.mark.parametrize(("campo", "limite"), [("base_legal", 300), ("evidencia", 1500), ("observacao", 300)])
+def test_a19_texto_livre_com_limite(par, llama, campo, limite):
+    assert esquema_do_spec()["properties"][campo]["maxLength"] == limite
+    achado = rodar_um(par, llama, resposta(**{campo: "Porém, " * (limite // 7 + 1)}))
+    assert achado["situacao"] == "fora do esquema"
+    assert campo in achado["motivo"]

@@ -5,11 +5,15 @@ Três vias procuram, cada uma, os `por_via` melhores trechos do município:
 - o número do subitem como expressão no FTS5 (`1.05` e `01.05`), porque tabela de alíquotas costuma citar só
   o número;
 - as palavras da descrição do subitem, por BM25;
-- o vetor da consulta (Qwen3-Embedding), por cosseno.
+- o vetor da consulta (Qwen3-Embedding), por cosseno;
+- a regra geral da lei (`demais serviços`, `demais atividades`), que vale para o subitem que a lei não cita.
 
 Os candidatos das três vias vão juntos ao reranker (Qwen3-Reranker), e a ordem final é a nota dele; a fusão
 por RRF (k = 60) e depois o id do trecho desempatam. Só contam os trechos do documento mais recente de cada
 fonte ativa do município.
+
+Depois do corte, cada candidato leva junto as outras partes do mesmo artigo (I11), e o trecho de regra geral
+com a melhor nota entra como candidato a mais, se nenhum já estiver lá (I12).
 """
 
 import re
@@ -27,6 +31,10 @@ VAZIAS = frozenset(
     "a ao aos as com da das de do dos e em na nas no nos o os ou para por qualquer quaisquer que se sem sob "
     "sobre natureza outros outras congeneres demais inclusive exceto".split()
 )
+
+
+REGRA_GERAL = '"demais servicos" OR "demais atividades" OR "demais itens" OR "demais subitens"'
+VIZINHAS = 3  # partes do mesmo artigo de cada lado da escolhida
 
 
 class ErroIndice(Exception):
@@ -104,6 +112,26 @@ def _via_vetor(con: sqlite3.Connection, vetor: np.ndarray, ids: list[int], limit
     return [linhas[k][0] for k in ordem[:limite]]
 
 
+def _partes_do_artigo(con: sqlite3.Connection, trecho_id: int) -> list[int]:
+    """I11: o trecho e as partes contíguas do mesmo documento com o mesmo rótulo, em ordem."""
+    documento, ordem, rotulo = con.execute(
+        "SELECT documento_id, ordem, rotulo FROM trecho WHERE id = ?", (trecho_id,)
+    ).fetchone()
+    if not rotulo:
+        return [trecho_id]
+    perto = con.execute(
+        "SELECT id, ordem, rotulo FROM trecho WHERE documento_id = ? AND ordem BETWEEN ? AND ? ORDER BY ordem",
+        (documento, ordem - VIZINHAS, ordem + VIZINHAS),
+    ).fetchall()
+    posicao = next(k for k, (i, _, _) in enumerate(perto) if i == trecho_id)
+    inicio = fim = posicao
+    while inicio > 0 and perto[inicio - 1][2] == rotulo and perto[inicio - 1][1] == perto[inicio][1] - 1:
+        inicio -= 1
+    while fim + 1 < len(perto) and perto[fim + 1][2] == rotulo and perto[fim + 1][1] == perto[fim][1] + 1:
+        fim += 1
+    return [i for i, _, _ in perto[inicio : fim + 1]]
+
+
 def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: str) -> list[Candidato]:
     config = cliente.config
     trechos = trechos_do_municipio(con, codigo)
@@ -124,6 +152,8 @@ def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: 
         _via_fts(con, _expressao_das_palavras(descricao), ids, n),
         _via_vetor(con, cliente.consulta(pergunta), sorted(ids), n),
     ]
+    geral = _via_fts(con, REGRA_GERAL, ids, n)
+    vias.append(geral)
     rrf: dict[int, float] = {}
     for via in vias:
         for posicao, i in enumerate(via):
@@ -131,7 +161,15 @@ def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: 
     grupo = sorted(rrf, key=lambda i: (-rrf[i], i))
     notas = cliente.reordenar(pergunta, [trechos[i][1] for i in grupo])
     nota = dict(zip(grupo, notas, strict=True))
-    final = sorted(grupo, key=lambda i: (-nota[i], -rrf[i], i))[: config.busca.candidatos]
+    ordem = sorted(grupo, key=lambda i: (-nota[i], -rrf[i], i))
+    final: list[int] = []
+    for i in ordem[: config.busca.candidatos]:
+        for j in _partes_do_artigo(con, i):
+            if j not in final:
+                final.append(j)
+                nota.setdefault(j, nota[i])  # parte fora do grupo do reranker leva a nota da escolhida
+    if geral and not set(geral) & set(final):
+        final.append(next(i for i in ordem if i in set(geral)))
     return [Candidato(i, trechos[i][0], trechos[i][1], nota[i]) for i in final]
 
 

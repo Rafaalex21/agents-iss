@@ -28,24 +28,22 @@ ESQUEMA = {
     "properties": {
         "encontrou": {"type": "boolean"},
         "aliquota_percentual": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
-        "base_legal": {"type": ["string", "null"]},
+        "base_legal": {"type": ["string", "null"], "maxLength": 300},
         "vigencia_inicio": {"type": ["string", "null"]},
-        "evidencia": {"type": ["string", "null"]},
+        "evidencia": {"type": ["string", "null"], "maxLength": 1500},
         "trecho_id": {"type": ["string", "null"]},
         "confianca": {"type": "string", "enum": ["alta", "media", "baixa"]},
-        "observacao": {"type": ["string", "null"]},
+        "observacao": {"type": ["string", "null"], "maxLength": 300},
     },
     "additionalProperties": False,
 }
 
-SISTEMA = """Você lê legislação municipal brasileira e extrai a alíquota do ISS de um serviço da lista da \
-LC 116/2003. Use somente os trechos fornecidos; cada um começa com o número entre colchetes.
+SISTEMA = """Você lê legislação municipal brasileira e extrai a alíquota do ISS de um serviço da lista da LC 116/2003. Use somente os trechos fornecidos; cada um começa com o número entre colchetes.
 
-- Se um trecho fixa a alíquota do subitem pedido, responda encontrou true, a alíquota em pontos percentuais \
-(5% é 5), a base legal (lei e artigo), o número do trecho em trecho_id e, em evidencia, uma cópia literal e \
-contínua do trecho que contenha a alíquota.
-- Se nenhum trecho fixa a alíquota desse subitem, responda encontrou false, com alíquota, evidência e trecho \
-vazios (null). Não deduza a alíquota de outro serviço nem da regra geral sem que o trecho diga isso.
+- A alíquota do subitem pode vir de três jeitos, nesta ordem de preferência: (1) o trecho cita o subitem pelo número ou pela descrição; (2) o trecho cita o item a que ele pertence (o subitem 1.05 é do item 1), sem excluí-lo; (3) só há a regra geral, como "demais serviços" ou "demais atividades", e nenhum trecho dá alíquota própria ao subitem ou ao item dele.
+- Quando o trecho traz várias redações do mesmo dispositivo, vale a última.
+- Achando, responda encontrou true, a alíquota em pontos percentuais (5% é 5), a base legal (lei e artigo), o número do trecho em trecho_id e, em evidencia, uma cópia literal e contínua do trecho com a frase que fixa a alíquota. Nos casos (2) e (3), diga em observacao de qual deles veio e use confianca media ou baixa.
+- Se nenhum trecho permite chegar à alíquota, responda encontrou false, com alíquota, evidência e trecho vazios (null).
 - confianca: alta, media ou baixa."""
 
 
@@ -83,6 +81,8 @@ def fora_do_esquema(dados) -> str | None:
         tipos = regra["type"] if isinstance(regra["type"], list) else [regra["type"]]
         if not any(_TIPOS[t](valor) for t in tipos):
             return f"{campo} com tipo errado"
+        if isinstance(valor, str) and len(valor) > regra.get("maxLength", math.inf):
+            return f"{campo} maior que {regra['maxLength']} caracteres"
         if "enum" in regra and valor not in regra["enum"]:
             return f"{campo} fora da lista"
         if isinstance(valor, (int, float)) and not isinstance(valor, bool):
@@ -126,6 +126,17 @@ class Conferencia:
     evidencia: str | None = None
 
 
+def _numero_citado(citado: str, por_id: dict) -> str | None:
+    """A16: o modelo copia o cabeçalho do pedido, "[123]" ou "[123] art. 16", às vezes com "trecho" na frente."""
+    achado = re.fullmatch(r"\s*(?:trecho\s*)?\[?\s*(\d+)\s*\]?\s*(.*?)\s*", citado, re.I | re.S)
+    if achado is None or achado.group(1) not in por_id:
+        return None
+    resto = achado.group(2)
+    if resto and " ".join(resto.split()) != " ".join((por_id[achado.group(1)].rotulo or "").split()):
+        return None
+    return achado.group(1)
+
+
 def conferir(dados: dict, candidatos: list[busca.Candidato]) -> Conferencia:
     """RF-09: só fica `com evidência` a resposta coerente cuja evidência está no trecho citado e traz a alíquota."""
     aliquota, evidencia, citado = dados["aliquota_percentual"], dados["evidencia"], dados["trecho_id"]
@@ -136,7 +147,7 @@ def conferir(dados: dict, candidatos: list[busca.Candidato]) -> Conferencia:
     if aliquota is None or not evidencia or citado is None:
         return Conferencia("sem evidência", "encontrou sem alíquota, evidência ou trecho", evidencia=evidencia)
     por_id = {str(c.trecho_id): c for c in candidatos}
-    candidato = por_id.get(citado.strip())
+    candidato = por_id.get(_numero_citado(citado, por_id) or citado.strip())
     if candidato is None:
         return Conferencia("sem evidência", f"trecho {citado} não estava entre os candidatos", evidencia=evidencia)
     if len(" ".join(evidencia.split())) < EVIDENCIA_MINIMA:
@@ -144,6 +155,10 @@ def conferir(dados: dict, candidatos: list[busca.Candidato]) -> Conferencia:
             "sem evidência", f"evidência com menos de {EVIDENCIA_MINIMA} caracteres", candidato.trecho_id, evidencia
         )
     literal = localizar(evidencia, candidato.texto)
+    if literal is None:  # A18: a evidência pode estar em outra parte enviada, como a vizinha do artigo
+        outro = next((c for c in candidatos if localizar(evidencia, c.texto) is not None), None)
+        if outro is not None:
+            candidato, literal = outro, localizar(evidencia, outro.texto)
     if literal is None:
         return Conferencia(
             "sem evidência", f"evidência não está no trecho {candidato.trecho_id}", candidato.trecho_id, evidencia
@@ -170,7 +185,8 @@ def tecnicas(config: llm.ArquivoModelos) -> str:
     g, b = config.geracao, config.busca
     return (
         f"{NIVEL}; temperatura {g.temperatura:g}, semente {g.semente}; {b.candidatos} candidatos do Índice "
-        f"({config.embeddings.modelo_lote}, {config.reranker.modelo})"
+        f"({config.embeddings.modelo_lote}, {config.reranker.modelo}) com as partes do artigo e a regra geral; "
+        "alíquota pelo subitem, pelo item ou pela regra geral"
     )
 
 

@@ -239,6 +239,8 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | I08 | Reranker devolve índice repetido, fora da faixa ou faltando, e o candidato errado é escolhido | Resposta conferida; resposta incoerente é erro |
 | I09 | Mesma consulta devolve outra ordem em empate | Desempate pelo id do trecho |
 | I10 | Município sem trechos derruba a busca | Lista vazia |
+| I11 | Artigo longo partido em vários trechos: só a parte mais parecida com o subitem vira candidata, e a alíquota está na parte seguinte | As outras partes do mesmo artigo (mesmo documento e rótulo, em ordem contígua, até três de cada lado) entram junto da parte escolhida, na ordem do documento; um rótulo igual fora da sequência não entra |
+| I12 | A regra geral (`demais serviços`, `demais atividades`) nunca chega aos candidatos, porque não se parece com a descrição do subitem | O trecho de regra geral com a melhor nota do reranker entra como candidato a mais, depois dos outros, sem repetir um que já esteja lá |
 
 ## F3 · Agente extrator (RF-08, RF-09, RNF-04)
 
@@ -259,6 +261,10 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A13 | Execução sem modelo, quantização, técnicas ou versão do SPEC | Linha em `execucao` antes do primeiro par, com os valores de config/modelos.yaml e do SPEC.md |
 | A14 | Modelo pedido não existe em config/modelos.yaml, ou o arquivo está errado | Falha antes de criar a execução, apontando arquivo e campo |
 | A15 | Achados de execuções diferentes se misturam | Cada achado aponta a sua execução; o resumo conta só a dela |
+| A16 | O modelo cita o trecho como aparece no pedido, `[123]`, `trecho 123` ou `[123] art. 16`, e o achado é recusado por trecho fora dos candidatos | Aceita o número com colchetes, espaços, a palavra trecho em volta ou o rótulo daquele candidato depois; qualquer outro texto continua recusado |
+| A17 | A lei fixa a alíquota pelo item (`subitens do item 1`) ou pela regra geral (`demais serviços`), sem citar o subitem, e o achado é recusado | Vale como evidência a frase literal do trecho que fixa a alíquota, mesmo sem o número do subitem; o pedido explica os três jeitos e a ordem de preferência |
+| A18 | A evidência é literal, mas está em outra parte do mesmo pedido (a parte vizinha do artigo), e o achado é recusado ou fica apontando para o trecho errado | Se a evidência não está no trecho citado mas está, literal, em outro candidato enviado, o achado vale e aponta para o primeiro candidato que a contém; se não está em nenhum, `sem evidência` |
+| A19 | O modelo entra em repetição num campo de texto livre até o limite de tokens, e o JSON sai cortado | O esquema limita o tamanho de `base_legal` (300), `evidencia` (1.500) e `observacao` (300), e a gramática não deixa passar disso; resposta acima do limite é `fora do esquema` |
 
 ## F4 · Conciliador (RF-12, RN-01, RN-02)
 
