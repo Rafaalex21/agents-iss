@@ -267,6 +267,9 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A19 | O modelo entra em repetição num campo de texto livre até o limite de tokens, e o JSON sai cortado | O esquema limita o tamanho de `base_legal` (300), `evidencia` (1.500) e `observacao` (300), e a gramática não deixa passar disso; resposta acima do limite é `fora do esquema` |
 | A20 | Valor fixo (ISS anual do autônomo em UFM, UFIR ou reais) passa como alíquota, porque o número está na evidência | Número seguido de `%` ou `por cento` sempre vale; número solto só vale se a evidência não fala em unidade fiscal, reais ou valor por ano ou mês |
 | A21 | Número de subitem, item ou artigo (`2.01`, `itens 4 e 5`, `art. 3`) passa como a alíquota | Número solto não vale quando é código com ponto (`2.01`) ou vem depois de item, subitem, artigo, lei, inciso, nº, `e` ou vírgula; com `%` ou `por cento` vale |
+| A22 | O piso de 2% (`a alíquota mínima é de 2%`, `não poderá ser inferior a 2%`) passa como a alíquota do serviço | Evidência que fixa piso (alíquota mínima, inferior a) é `sem evidência` |
+| A23 | O modelo toma uma alíquota condicionada (a requerimento, com certificado, em certa região, para quem contrata com o município, por programa de incentivo) como a alíquota do subitem, ou erra o item a que o subitem pertence (lê o 14.01 como do item 01) | O pedido diz o item do subitem (`subitem 14.01, do item 14`) e o prompt manda usar a alíquota sem condição e dizer a condicionada em observacao |
+| A24 | A evidência enumera subitens ou itens e o subitem pedido não está entre eles, mas a alíquota passa | Evidência com dois ou mais subitens ou com lista de itens só vale se cita o subitem pedido ou o item dele; os que vêm depois de `exceto` ou `salvo` não contam |
 
 ## F4 · Conciliador (RF-12, RN-01, RN-02)
 

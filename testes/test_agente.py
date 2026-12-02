@@ -1,4 +1,4 @@
-"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A21 de MODOS_DE_FALHA.md.
+"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A24 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest; cada teste dita o que ele responde.
 """
@@ -374,12 +374,61 @@ def test_a20_valor_fixo_nao_e_aliquota(par, llama, texto, aliquota, situacao):
         (LISTA, 5, "sem evidência"),
         ("Os serviços do art. 3 pagam conforme a tabela anexa.", 3, "sem evidência"),
         ("Os serviços da Lei nº 4 pagam conforme a tabela anexa.", 4, "sem evidência"),
-        ("I - 2,0% para os subitens 1.09, 2.01 e 6.04;", 2, "com evidência"),
+        ("I - 2,0% para os subitens 1.05, 2.01 e 6.04;", 2, "com evidência"),
         ("A alíquota de 2.5% vale para o subitem 1.05.", 2.5, "com evidência"),
         ("Os subitens 1.05 e 1.06 pagam 3 (três) na tabela.", 3, "com evidência"),
     ],
 )
 def test_a21_numero_de_subitem_ou_artigo_nao_e_aliquota(par, llama, texto, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
+
+
+@pytest.mark.parametrize(
+    ("texto", "situacao"),
+    [
+        ("A alíquota mínima do Imposto sobre Serviços é de 2% (dois por cento).", "sem evidência"),
+        ("A alíquota do imposto não poderá ser inferior a 2% (dois por cento).", "sem evidência"),
+        ("O imposto não resultará em alíquota efetiva inferior a 2% (dois por cento).", "sem evidência"),
+        ("A alíquota do subitem 1.05 é de 2% (dois por cento).", "com evidência"),
+    ],
+)
+def test_a22_piso_nao_e_aliquota(par, llama, texto, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=2))["situacao"] == situacao
+
+
+def test_a23_pedido_diz_o_item_e_prompt_trata_condicao_e_piso(par, llama):
+    llama.respostas.append(resposta())
+    assert extrair(par.projeto, subitens=("17.01",)).returncode == 0
+    (pedido,) = llama.de("/v1/chat/completions")
+    sistema, usuario = (m["content"] for m in pedido["messages"])
+    assert "Subitem 17.01, do item 17:" in usuario
+    assert "mínima" in sistema and "condição" in sistema
+
+
+@pytest.mark.parametrize(
+    ("texto", "aliquota", "situacao"),
+    [
+        ("V - serviços relacionados nos subitens 4.01, 4.03, 10.05 e 17.19 da Lista: 2% (dois por cento).", 2,
+         "sem evidência"),
+        ("V - serviços relacionados nos subitens 1.05, 4.03, 10.05 e 17.19 da Lista: 2% (dois por cento).", 2,
+         "com evidência"),
+        ("I – dois por cento para os serviços previstos nos itens 01, 04, 12 e 16 e nos subitens 03.03 e 08.01;", 2,
+         "com evidência"),
+        ("I – dois por cento para os serviços previstos nos itens 04, 12 e 16 e nos subitens 03.03 e 08.01;", 2,
+         "sem evidência"),
+        ("V – 5% (cinco por cento) para os demais serviços, exceto os subitens 7.02, 7.05 e 16.01.", 5,
+         "com evidência"),
+        ("A alíquota dos serviços previstos no item 1 e seus subitens será de 2,5% (dois e meio por cento).", 2.5,
+         "com evidência"),
+    ],
+)  # fmt: skip
+def test_a24_subitem_fora_da_lista_da_evidencia(par, llama, texto, aliquota, situacao):
     with par.projeto.sql() as con:
         con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
     assert par.projeto.rodar("indexar").returncode == 0

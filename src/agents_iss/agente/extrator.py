@@ -42,6 +42,10 @@ SISTEMA = """Você lê legislação municipal brasileira e extrai a alíquota do
 
 - A alíquota do subitem pode vir de três jeitos, nesta ordem de preferência: (1) o trecho cita o subitem pelo número ou pela descrição; (2) o trecho cita o item a que ele pertence (o subitem 1.05 é do item 1), sem excluí-lo; (3) só há a regra geral, como "demais serviços" ou "demais atividades", e nenhum trecho dá alíquota própria ao subitem ou ao item dele.
 - Quando o trecho traz várias redações do mesmo dispositivo, vale a última.
+- A alíquota mínima do imposto (o piso de 2%, "não poderá ser inferior a") não é a alíquota do subitem.
+- Vale a alíquota sem condição. A que depende de condição do contribuinte (requerimento, certificado, \
+estar em dia com o fisco, região, contratar com o município, programa de incentivo) não é a do subitem; \
+cite-a em observacao e procure a que vale sem condição, que costuma ser a regra geral.
 - Achando, responda encontrou true, a alíquota em pontos percentuais (5% é 5), a base legal (lei e artigo), o número do trecho em trecho_id e, em evidencia, uma cópia literal e contínua do trecho com a frase que fixa a alíquota. Nos casos (2) e (3), diga em observacao de qual deles veio e use confianca media ou baixa.
 - Se nenhum trecho permite chegar à alíquota, responda encontrou false, com alíquota, evidência e trecho vazios (null).
 - Valor fixo (em UFM, UFIR ou reais, por ano ou por mês) não é alíquota; a alíquota é um percentual do \npreço do serviço.
@@ -107,7 +111,13 @@ _ANTES = re.compile(
 )
 
 
+# A22: a evidência fixa o piso do imposto, não a alíquota do serviço
+_PISO = re.compile(r"al[ií]quota\s+m[ií]nima|inferior\s+a", re.I)
+
+
 def contem_aliquota(evidencia: str, aliquota: float) -> bool:
+    if _PISO.search(evidencia):
+        return False
     for achado in re.finditer(r"\d+(?:[.,]\d+)?", evidencia):
         numero = achado.group(0)
         if abs(float(numero.replace(",", ".")) - aliquota) > 0.01:
@@ -156,7 +166,22 @@ def _numero_citado(citado: str, por_id: dict) -> str | None:
     return achado.group(1)
 
 
-def conferir(dados: dict, candidatos: list[busca.Candidato]) -> Conferencia:
+_CODIGO = re.compile(r"(?<![\d.])(\d{1,2})\.(\d{2})(?![\d.])")
+_ITENS = re.compile(r"\bitens?\s+((?:\d{1,2}(?![\d.])(?:\s*(?:,|\be\b)\s*)?)+)", re.I)
+
+
+def fora_da_lista(evidencia: str, subitem: str) -> bool:
+    """A24: a evidência enumera subitens ou itens e não cita o subitem pedido nem o item dele."""
+    lista = re.split(r"\b(?:exceto|salvo)\b", evidencia, maxsplit=1, flags=re.I)[0]
+    codigos = {(int(i), int(s)) for i, s in _CODIGO.findall(lista)}
+    itens = {int(n) for m in _ITENS.finditer(lista) for n in re.findall(r"\d+", m.group(1))}
+    if len(codigos) < 2 and not itens:
+        return False
+    item, sub = (int(x) for x in subitem.split("."))
+    return (item, sub) not in codigos and item not in itens
+
+
+def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None = None) -> Conferencia:
     """RF-09: só fica `com evidência` a resposta coerente cuja evidência está no trecho citado e traz a alíquota."""
     aliquota, evidencia, citado = dados["aliquota_percentual"], dados["evidencia"], dados["trecho_id"]
     if not dados["encontrou"]:
@@ -184,12 +209,17 @@ def conferir(dados: dict, candidatos: list[busca.Candidato]) -> Conferencia:
         )
     if not contem_aliquota(literal, aliquota):
         return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
+    if subitem and fora_da_lista(literal, subitem):
+        return Conferencia(
+            "sem evidência", f"a evidência enumera subitens e não cita o {subitem}", candidato.trecho_id, literal
+        )
     return Conferencia("com evidência", None, candidato.trecho_id, literal)
 
 
 def mensagens(municipio: str, subitem: str, descricao: str, candidatos: list[busca.Candidato]) -> list[dict]:
     trechos = "\n\n".join(f"[{c.trecho_id}] {c.rotulo or ''}\n{c.texto}" for c in candidatos)
-    pedido = f"Município: {municipio}\nSubitem {subitem}: {descricao}\n\nTrechos:\n\n{trechos}"
+    item = int(subitem.split(".")[0])
+    pedido = f"Município: {municipio}\nSubitem {subitem}, do item {item}: {descricao}\n\nTrechos:\n\n{trechos}"
     return [{"role": "system", "content": SISTEMA}, {"role": "user", "content": pedido}]
 
 
@@ -264,7 +294,7 @@ def _um_par(cliente, modelo, con, nome, codigo, subitem, descricao):
     motivo = fora_do_esquema(dados)
     if motivo:
         return None, Conferencia("fora do esquema", motivo), bruta, enviados
-    return dados, conferir(dados, enviados), bruta, enviados
+    return dados, conferir(dados, enviados, subitem), bruta, enviados
 
 
 def extrair(
