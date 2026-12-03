@@ -1,4 +1,4 @@
-"""F5 · Pausa e retomada (RNF-03, T-22): modos P01 a P06 de MODOS_DE_FALHA.md.
+"""F5 · Pausa e retomada (RNF-03, T-22): modos P01 a P07 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest. A pausa é pedida de dentro de uma resposta do modelo, como quem roda
 `agents-iss pausar` noutro terminal enquanto um par está em curso.
@@ -184,3 +184,29 @@ def test_p06_matriz_sem_celulas(par, llama):
     assert r.returncode == 1
     assert "matriz" in r.stderr and "--celula" in r.stderr
     assert execucoes(par.projeto) == []
+
+
+def test_p07_uma_extracao_por_vez(par, llama):
+    llama.respostas += ["lento"]
+    args = ["extrair", "--modelo", "qwen3-14b", "--municipio", str(RIO_BRANCO)]
+    for s in SUBITENS:
+        args += ["--subitem", s]
+    processo = par.projeto.iniciar(*args)
+    try:
+        limite = time.monotonic() + 30
+        while not llama.de("/v1/chat/completions"):
+            assert time.monotonic() < limite, "o primeiro par não chegou ao modelo"
+            time.sleep(0.05)
+        r = extrair(par.projeto, subitens=SUBITENS)
+        assert r.returncode == 1
+        assert "já há uma extração rodando" in r.stderr and "extrair" in r.stderr
+        r = matriz(par.projeto, "qwen3-4b:1")
+        assert r.returncode == 1 and "já há uma extração rodando" in r.stderr
+        assert [e[0] for e in execucoes(par.projeto)] == [1]
+    finally:
+        processo.kill()
+        processo.wait(timeout=30)
+    # o processo morreu: a trava foi junto
+    r = extrair(par.projeto, "--continuar", "1", subitens=SUBITENS)
+    assert r.returncode == 0, r.stderr
+    assert sorted(a["subitem_lc116"] for a in achados(par.projeto)) == list(SUBITENS)

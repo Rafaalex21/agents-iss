@@ -7,17 +7,25 @@ Cada par é gravado ao terminar, então uma execução interrompida continua com
 
 import json
 import math
+import os
 import re
 import sqlite3
+import sys
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import banco, llm
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 from ..indice import busca
 
 NIVEIS = {
@@ -78,6 +86,39 @@ class ErroAgente(Exception):
 
 class ParouNoMeio(ErroAgente):
     """O servidor do modelo falhou no meio da execução; os pares feitos ficaram gravados e dá para retomar."""
+
+
+_BYTE_DA_TRAVA = 1 << 20  # longe do texto do arquivo: no Windows a região travada não pode ser lida
+
+
+@contextmanager
+def travar(caminho_banco: Path, o_que: str) -> Iterator[None]:
+    """Uma extração por vez no banco. A trava é do sistema operacional: some quando o processo morre."""
+    arquivo = caminho_banco.parent / "EXTRAINDO"
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    with open(arquivo, "a+b") as f:
+        try:
+            if sys.platform == "win32":
+                f.seek(_BYTE_DA_TRAVA)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.seek(0)
+            quem = f.read(500).decode("utf-8", "replace").strip() or "outro processo"
+            raise ErroAgente(
+                f"já há uma extração rodando neste banco ({quem}); espere ela terminar ou peça agents-iss pausar"
+            ) from None
+        try:
+            f.seek(0)
+            f.truncate()
+            f.write(f"{o_que}, processo {os.getpid()}".encode())
+            f.flush()
+            yield
+        finally:
+            if sys.platform == "win32":
+                f.seek(_BYTE_DA_TRAVA)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def arquivo_de_pausa(caminho_banco: Path) -> Path:

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import banco, llm, status
-from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz
+from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz, travar
 from .avaliacao import gabarito, metricas
 from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
@@ -228,11 +228,12 @@ def _avisos(avisos: list[str]) -> None:
 def _extrair(args: argparse.Namespace) -> int:
     config = llm.carregar(args.config)
     _banco_pronto(args.banco)
-    arquivo_de_pausa(args.banco).unlink(missing_ok=True)  # pedido antigo não para esta rodada
-    resumo = extrair(
-        args.banco, args.spec, config, args.modelo, args.municipio, args.subitem, args.continuar, _progresso,
-        args.nivel,
-    )  # fmt: skip
+    with travar(args.banco, f"agents-iss extrair --modelo {args.modelo} --nivel {args.nivel}"):
+        arquivo_de_pausa(args.banco).unlink(missing_ok=True)  # pedido antigo não para esta rodada
+        resumo = extrair(
+            args.banco, args.spec, config, args.modelo, args.municipio, args.subitem, args.continuar, _progresso,
+            args.nivel,
+        )  # fmt: skip
     _avisos(resumo.avisos)
     total = sum(resumo.situacoes.values())
     ordem = ("com evidência", "sem evidência", "não encontrou", "sem trechos", "fora do esquema")
@@ -255,11 +256,12 @@ def _extrair(args: argparse.Namespace) -> int:
 def _matriz(args: argparse.Namespace) -> int:
     config = llm.carregar(args.config)
     _banco_pronto(args.banco)
-    arquivo_de_pausa(args.banco).unlink(missing_ok=True)
-    resumo = matriz(
-        args.banco, args.spec, config, args.celula or config.matriz, args.municipio, args.subitem, _progresso,
-        lambda texto: print(texto, flush=True), espera=args.espera,
-    )  # fmt: skip
+    with travar(args.banco, "agents-iss matriz"):
+        arquivo_de_pausa(args.banco).unlink(missing_ok=True)
+        resumo = matriz(
+            args.banco, args.spec, config, args.celula or config.matriz, args.municipio, args.subitem, _progresso,
+            lambda texto: print(texto, flush=True), espera=args.espera,
+        )  # fmt: skip
     _avisos(resumo.avisos)
     if resumo.parada:
         print(

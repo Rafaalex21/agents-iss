@@ -89,6 +89,7 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | P04 | ZIP sem o arquivo de texto esperado, ou com dois | Falha |
 | P05 | Arquivo que não é UTF-8 | Falha com mensagem clara |
 | P06 | Relatório sem colunas, tipos ou contagem por UF | Traz os três e aponta as UFs sem nenhuma linha |
+| P07 | Duas extrações no mesmo banco ao mesmo tempo (um `extrair` e uma `matriz`, ou duas matrizes) gravam o mesmo par duas vezes | A segunda falha ao começar, dizendo qual processo está rodando, sem criar execução; a trava é do sistema operacional e some com o processo, então processo morto ou PC desligado não deixa trava presa |
 
 ## F1 · Carga de nfse_aliquota (T-08)
 

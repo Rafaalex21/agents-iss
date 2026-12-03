@@ -123,7 +123,7 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 
 - **Evidência obrigatória.** Achado sem trecho literal da lei não entra na conciliação como alíquota; entra como "sem evidência".
 - **Validado é só o que passou pela tela.** O gabarito de medida é prata (D-27) e não conta como validação; a exportação (RF-16) continua só com os pares decididos na tela.
-- **Etapas retomáveis.** Cada componente lê e grava no banco local; interromper e continuar não repete trabalho. As etapas longas (`extrair` e `matriz`) também param a pedido: `agents-iss pausar` faz terminar o par em curso, descarregar os modelos do llama-swap e sair; rodar de novo retoma de onde parou. Processo morto ou PC desligado perde só o par em curso, que é gravado numa transação.
+- **Etapas retomáveis.** Cada componente lê e grava no banco local; interromper e continuar não repete trabalho. As etapas longas (`extrair` e `matriz`) também param a pedido: `agents-iss pausar` faz terminar o par em curso, descarregar os modelos do llama-swap e sair; rodar de novo retoma de onde parou. Processo morto ou PC desligado perde só o par em curso, que é gravado numa transação. Uma extração por vez em cada banco: uma trava do sistema operacional faz a segunda falhar ao começar e some com o processo.
 - **Configuração em vez de código.** Município novo, serviço novo ou fonte nova entram pelo Registro.
 - **Treina-se a habilidade, não o fato.** O treino ensina a ler a lei e citar a evidência. Nenhuma alíquota dos 30 municípios é vista no treino, para o modelo não decorar valores que mudam com a lei.
 

@@ -174,7 +174,7 @@ The full experiment matrix (both models at the five levels, listed under `matriz
 .venv\Scripts\agents-iss matriz
 ```
 
-To get the machine back during a long `extrair` or `matriz`, ask it to pause from another terminal. It finishes the pair in progress, saves it, unloads the models from llama-swap and exits, printing how to resume. Killing the process or shutting the PC down is also safe: only the pair in progress is lost and redone on resume.
+To get the machine back during a long `extrair` or `matriz`, ask it to pause from another terminal. It finishes the pair in progress, saves it, unloads the models from llama-swap and exits, printing how to resume. Killing the process or shutting the PC down is also safe: only the pair in progress is lost and redone on resume. Only one `extrair` or `matriz` runs per database at a time; a second one stops at once and says which command holds the lock.
 
 ```powershell
 .venv\Scripts\agents-iss pausar
