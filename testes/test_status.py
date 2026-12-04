@@ -201,3 +201,16 @@ def test_s11_municipio_fora_do_banco_e_preservado(semente):
     r = ok(projeto)
     assert "9999999" in r.stderr
     assert situacao(projeto, 9999999) == "Coletado"
+
+
+def test_s14_celula_reconferida_conta_uma_vez(semente):
+    projeto = semente.projeto
+    trecho = coletar(semente, OSASCO)
+    with projeto.sql() as con:
+        codigos = [r[0] for r in con.execute("SELECT codigo_ibge FROM municipio")]
+    for tecnicas in ("nível 2: grade", "nível 2: grade; conferência tolerante", "nível 3: grade"):
+        execucao = semente.execucao(tecnicas=tecnicas)
+        for codigo in codigos:
+            semente.achados(codigo, execucao, trecho)
+    ok(projeto)
+    assert indicador(projeto, "Execuções da matriz de experimentos") == "2"

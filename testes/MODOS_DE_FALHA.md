@@ -45,6 +45,7 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | B03 | Rodar de novo duplica ou apaga dados | Mesmo conteúdo; códigos já preenchidos ficam |
 | B04 | Fonte retirada do Registro continua ativa | Fica inativa, sem ser apagada |
 | B05 | Município trocado no Registro continua contando nos pares | Sem dados, sai do banco; com dados, é mantido e avisado |
+| B06 | Banco de antes da reconferência não tem `execucao.origem_id`, e os comandos falham ou perdem as execuções | Os comandos pedem `agents-iss banco criar`, que acrescenta a coluna e mantém as execuções |
 
 ## Comando de status (RF-18)
 
@@ -63,6 +64,7 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | S11 | Município do SPEC fora do banco | Linha preservada, com aviso |
 | S12 | Milhar sem separador | Escreve 1.000 |
 | S13 | Painel não mostra a mudança | Teste no navegador confirma antes e depois |
+| S14 | A mesma célula conta duas vezes na matriz quando é rodada de novo com outra conferência ou reconferida | Conta células: modelo, quantização, nível de harness e adaptador |
 
 ## F1 · Download do extrato (RF-10)
 
@@ -250,8 +252,8 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A01 | Pedido vai ao modelo sem a gramática e ele responde em texto livre | Todo pedido leva o esquema da seção 6 em `response_format`, com temperatura e semente fixas e o raciocínio do Qwen3 desligado |
 | A02 | Resposta fora do esquema (JSON inválido ou cortado, campo faltando, campo a mais, tipo errado, confiança fora da lista, alíquota acima de 100) vira achado | Achado `fora do esquema`, sem alíquota, com a resposta bruta guardada e contado no resumo |
 | A03 | Evidência que não está no trecho citado é aceita | Achado `sem evidência` (RF-09); a alíquota proposta fica guardada só para a revisão |
-| A04 | Evidência copiada com outra quebra de linha ou espaço duplo é recusada; ou diferença de letra, acento ou número passa | Só espaços são normalizados; qualquer outra diferença recusa |
-| A05 | Trecho citado não estava entre os candidatos do par (inventado ou de outro município) | `sem evidência` |
+| A04 | Evidência copiada com outra quebra de linha ou espaço duplo é recusada; ou diferença de número passa | Espaços são normalizados e a evidência é gravada como está no trecho; diferença de número recusa sempre. As outras diferenças toleradas estão em A29 a A31 |
+| A05 | Trecho citado não estava entre os candidatos do par (inventado ou de outro município) | `sem evidência`, a menos que a evidência esteja num candidato enviado (A32) |
 | A06 | Resposta contraditória: encontrou sem alíquota ou sem evidência, ou não encontrou com alíquota | `sem evidência` |
 | A07 | Evidência curta demais (como `5%`) confere com qualquer trecho | Evidência com menos de 20 caracteres é recusada |
 | A08 | Evidência literal que não contém a alíquota respondida (como 0,05 para 5%) | `sem evidência`; vale o número com vírgula ou ponto e por extenso de dois a cinco por cento |
@@ -262,19 +264,24 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A13 | Execução sem modelo, quantização, técnicas ou versão do SPEC | Linha em `execucao` antes do primeiro par, com os valores de config/modelos.yaml e do SPEC.md |
 | A14 | Modelo pedido não existe em config/modelos.yaml, ou o arquivo está errado | Falha antes de criar a execução, apontando arquivo e campo |
 | A15 | Achados de execuções diferentes se misturam | Cada achado aponta a sua execução; o resumo conta só a dela |
-| A16 | O modelo cita o trecho como aparece no pedido, `[123]`, `trecho 123` ou `[123] art. 16`, e o achado é recusado por trecho fora dos candidatos | Aceita o número com colchetes, espaços, a palavra trecho em volta ou o rótulo daquele candidato depois; qualquer outro texto continua recusado |
+| A16 | O modelo cita o trecho como aparece no pedido, `[123]`, `trecho 123` ou `[123] art. 16`, e o achado é recusado por trecho fora dos candidatos | Aceita o número com colchetes, espaços, a palavra trecho em volta ou o rótulo daquele candidato depois; qualquer outro texto não vale como número de trecho, e a evidência é procurada nos candidatos enviados (A32) |
 | A17 | A lei fixa a alíquota pelo item (`subitens do item 1`) ou pela regra geral (`demais serviços`), sem citar o subitem, e o achado é recusado | Vale como evidência a frase literal do trecho que fixa a alíquota, mesmo sem o número do subitem; o pedido explica os três jeitos e a ordem de preferência |
 | A18 | A evidência é literal, mas está em outra parte do mesmo pedido (a parte vizinha do artigo), e o achado é recusado ou fica apontando para o trecho errado | Se a evidência não está no trecho citado mas está, literal, em outro candidato enviado, o achado vale e aponta para o primeiro candidato que a contém; se não está em nenhum, `sem evidência` |
 | A19 | O modelo entra em repetição num campo de texto livre até o limite de tokens, e o JSON sai cortado | O esquema limita o tamanho de `base_legal` (300), `evidencia` (1.500) e `observacao` (300), e a gramática não deixa passar disso; resposta acima do limite é `fora do esquema` |
 | A20 | Valor fixo (ISS anual do autônomo em UFM, UFIR ou reais) passa como alíquota, porque o número está na evidência | Número seguido de `%` ou `por cento` sempre vale; número solto só vale se a evidência não fala em unidade fiscal, reais ou valor por ano ou mês |
 | A21 | Número de subitem, item ou artigo (`2.01`, `itens 4 e 5`, `art. 3`) passa como a alíquota | Número solto não vale quando é código com ponto (`2.01`) ou vem depois de item, subitem, artigo, lei, inciso, nº, `e` ou vírgula; com `%` ou `por cento` vale |
-| A22 | O piso de 2% (`a alíquota mínima é de 2%`, `não poderá ser inferior a 2%`) passa como a alíquota do serviço | Evidência que fixa piso (alíquota mínima, inferior a) é `sem evidência` |
+| A22 | O piso de 2% (`a alíquota mínima é de 2%`, `alíquota de ISS mínima de dois por cento`, `não poderá ser inferior a 2%`) passa como a alíquota do serviço | Evidência que fixa piso (alíquota mínima, com até três palavras entre as duas, alíquota no mínimo, inferior a) é `sem evidência` |
 | A23 | O modelo toma uma alíquota condicionada (a requerimento, com certificado, em certa região, para quem contrata com o município, por programa de incentivo) como a alíquota do subitem, ou erra o item a que o subitem pertence (lê o 14.01 como do item 01) | O pedido diz o item do subitem (`subitem 14.01, do item 14`) e o prompt manda usar a alíquota sem condição e dizer a condicionada em observacao |
 | A24 | A evidência enumera subitens ou itens e o subitem pedido não está entre eles, mas a alíquota passa | Evidência com dois ou mais subitens ou com lista de itens só vale se cita o subitem pedido ou o item dele; os que vêm depois de `exceto` ou `salvo` não contam |
 | A25 | O nível 0 vai com gramática, ou a resposta em texto livre (com cercas de código ou texto em volta do JSON) não é lida | Nível 0 sem `response_format` e com os campos descritos no pedido; o JSON é tirado do texto; sem JSON, `fora do esquema` |
 | A26 | A execução não diz o nível de harness, ou `--continuar` mistura níveis | `tecnicas` começa com `nível N:`; `--continuar` de outro nível falha; nível fora de 0 a 4 é recusado |
 | A27 | Nível 3: as amostras saem iguais (sem temperatura ou com a mesma semente), ou a votação conta resposta sem evidência | `amostras` pedidos com a temperatura de amostragem e sementes seguidas; vota só as `com evidência`, por alíquota; empate fica `sem evidência`; o motivo guarda os votos |
 | A28 | Nível 4: o refinamento roda sempre, ou não diz ao modelo por que a resposta foi recusada | Só quando o nível 3 não deu evidência válida e alguma amostra deu alíquota: um pedido a mais, com a resposta recusada e o motivo, conferido de novo |
+| A29 | O modelo copia o cabeçalho do pedido (`[123] art. 10`, `Trecho [123]:`) ou põe a base legal na frente da citação (`Art. 10, Lei 1.508/2003: '...'`), e a evidência, literal depois disso, é recusada | O cabeçalho do trecho e a base legal com dois-pontos são tirados antes de conferir; a evidência gravada é o texto do trecho |
+| A30 | A cópia difere do trecho só em acento, maiúscula, pontuação ou hífen de quebra de linha, e é recusada | Confere sem essas diferenças e grava o pedaço do trecho como está na lei; diferença de número continua recusando |
+| A31 | A cópia tem erros pequenos (letra trocada, erro de OCR corrigido, uma palavra a mais ou a menos) e é recusada; ou uma paráfrase, uma referência à lei (`art. 256, da LC 116/2003`) ou uma colagem de pedaços passa | Vale a cópia com pelo menos 40 caracteres, 90% igual a um pedaço do trecho e com os mesmos números, na mesma ordem; grava o pedaço do trecho, e é nele que a alíquota é procurada (A08). O motivo diz a tolerância usada. Abaixo disso, `sem evidência` |
+| A32 | O número do trecho citado é inventado ou errado (`Not Found`, outro número), mas a evidência está num candidato enviado, e o achado é recusado | O número citado só indica onde procurar primeiro; a evidência é procurada em todos os candidatos enviados e o achado aponta para o que a contém. Fora dos enviados, `sem evidência` |
+| A33 | Execuções com a conferência antiga e a tolerante se misturam na avaliação ou na matriz | `tecnicas` termina com a conferência usada; a matriz não conta como feita a célula com a conferência antiga |
 
 ## F4 · Conciliador (RF-12, RN-01, RN-02)
 
@@ -342,6 +349,20 @@ Mede cada execução completa contra o gabarito prata, com intervalo de confian�
 | M07 | Par fora do gabarito entra no denominador | Acurácia e cobertura dividem pelos pares do gabarito; precisão e evidência válida, pelas respostas entregues nesses pares; recuperação, pelos pares do gabarito em que alguma execução achou o trecho com a alíquota certa |
 | M08 | Diferença entre duas execuções sem intervalo, ou com reamostragem não pareada | `--comparar A B` dá B − A em acurácia e cobertura, com bootstrap pareado sobre os mesmos pares |
 | M09 | Abstenção correta sai como número sem base: o gabarito prata não diz quais pares não têm alíquota na lei | Sai como não medida, com o motivo |
+
+## F5 · Reconferência (A29 a A33)
+
+Aplica a conferência atual às respostas já gravadas, sem chamar o modelo. Serve para medir a conferência tolerante nas execuções da matriz sem rodar tudo de novo.
+
+| Modo | Falha | O que se espera |
+|------|-------|-----------------|
+| E01 | Reconferir chama o modelo ou altera a execução original | Cria uma execução nova, com as mesmas respostas e candidatos, as técnicas da conferência atual e `origem_id` apontando para a original, que fica intacta; nenhum pedido ao modelo |
+| E02 | Reconferir os níveis 3 e 4, que guardam só a amostra escolhida, dá um número que parece exato | Recusa a execução de nível 3 ou 4 dizendo que ela precisa rodar de novo (`agents-iss matriz`) |
+| E03 | Rodar de novo duplica a reconferência, ou reconfere uma execução que já usa a conferência atual | Pula a execução que já tem reconferida ou que já usa a conferência atual, dizendo qual |
+| E04 | Interrompida no meio, deixa execução pela metade | Cada execução é reconferida numa só transação |
+| E05 | Respostas sem JSON, fora do esquema, sem trechos ou com erro do servidor mudam de situação | São copiadas como estão; só as respostas lidas passam de novo pela conferência |
+| E06 | Sem `--execucao`, não fica claro o que é reconferido | Reconfere as execuções dos níveis 0 a 2 com conferência antiga e diz, para cada uma, a nova e quantos pares mudaram de situação |
+| E07 | Reconferir junto com uma extração em curso | Usa a mesma trava de `extrair` e `matriz` (P07) |
 
 ## F5 · Pausa e retomada (RNF-03, T-22)
 

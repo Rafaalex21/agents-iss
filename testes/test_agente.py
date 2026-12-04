@@ -1,4 +1,4 @@
-"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A28 de MODOS_DE_FALHA.md.
+"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A33 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest; cada teste dita o que ele responde.
 """
@@ -109,7 +109,7 @@ def encontrou(par, evidencia=EVIDENCIA, aliquota=5, trecho=None) -> str:
 
 
 def test_a03_evidencia_fora_do_trecho(par, llama):
-    achado = rodar_um(par, llama, encontrou(par, evidencia="A alíquota do imposto é de 5% para todos os serviços"))
+    achado = rodar_um(par, llama, encontrou(par, evidencia="O imposto incide à alíquota de 5% sobre todos os serviços"))
     assert achado["situacao"] == "sem evidência"
     assert achado["aliquota"] == 5
     assert achado["motivo"]
@@ -133,22 +133,20 @@ def test_a04_espacos_normalizados_e_evidencia_gravada_como_no_trecho(par, llama)
 @pytest.mark.parametrize(
     "evidencia",
     [
-        EVIDENCIA.replace("imposto", "imposta"),
-        EVIDENCIA.replace("alíquota", "aliquota"),
         EVIDENCIA.replace("1.05", "1.06"),
-        EVIDENCIA.upper(),
+        EVIDENCIA.replace("1.05", "1.5"),
+        EVIDENCIA.replace("imposto", "imposta").replace("1.05", "1.06"),
+        EVIDENCIA.upper().replace("1.05", "1.06"),
     ],
 )
-def test_a04_qualquer_outra_diferenca_recusa(par, llama, evidencia):
+def test_a04_diferenca_de_numero_recusa(par, llama, evidencia):
     assert rodar_um(par, llama, encontrou(par, evidencia=evidencia))["situacao"] == "sem evidência"
 
 
-@pytest.mark.parametrize("trecho", ["alheio", 999999, "art. 10"])
+@pytest.mark.parametrize("trecho", ["alheio", 999999, "Not Found"])
 def test_a05_trecho_fora_dos_candidatos(par, llama, trecho):
-    if trecho == "alheio":
-        item = encontrou(par, evidencia="A alíquota do subitem 1.05 é de 4% em Macapá", aliquota=4, trecho=par.alheio)
-    else:
-        item = encontrou(par, trecho=trecho)
+    citado = par.alheio if trecho == "alheio" else trecho
+    item = encontrou(par, evidencia="A alíquota do subitem 1.05 é de 4% em Macapá", aliquota=4, trecho=citado)
     achado = rodar_um(par, llama, item)
     assert achado["situacao"] == "sem evidência"
     assert achado["trecho_id"] is None
@@ -313,9 +311,10 @@ def test_a16_trecho_citado_como_no_pedido(par, llama, forma):
 
 
 @pytest.mark.parametrize("forma", ["[{}] e [{}]", "{}0", "art. 10 [{}]", "[{}] art. 11"])
-def test_a16_outro_texto_continua_recusado(par, llama, forma):
+def test_a16_outro_texto_nao_e_numero_de_trecho(par, llama, forma):
+    """O texto não vale como número, mas a evidência está num candidato enviado (A32)."""
     achado = rodar_um(par, llama, encontrou(par, trecho=forma.format(par.lei, par.outro)))
-    assert achado["situacao"] == "sem evidência"
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.lei)
 
 
 def test_a17_regra_geral_vale_como_evidencia(par, llama):
@@ -392,6 +391,8 @@ def test_a21_numero_de_subitem_ou_artigo_nao_e_aliquota(par, llama, texto, aliqu
         ("A alíquota mínima do Imposto sobre Serviços é de 2% (dois por cento).", "sem evidência"),
         ("A alíquota do imposto não poderá ser inferior a 2% (dois por cento).", "sem evidência"),
         ("O imposto não resultará em alíquota efetiva inferior a 2% (dois por cento).", "sem evidência"),
+        ("Fica instituída a alíquota de ISS mínima de dois por cento sobre a receita.", "sem evidência"),
+        ("A alíquota do imposto, no mínimo, é de 2% (dois por cento).", "sem evidência"),
         ("A alíquota do subitem 1.05 é de 2% (dois por cento).", "com evidência"),
     ],
 )
@@ -521,3 +522,113 @@ def test_a28_nivel_4_sem_refino_quando_ninguem_achou(par, llama):
     assert extrair(par.projeto, "--nivel", "4").returncode == 0
     assert len(pedidos_de_chat(llama)) == 3
     assert achados(par.projeto)[0]["situacao"] == "não encontrou"
+
+
+@pytest.mark.parametrize(
+    "forma",
+    [
+        "[{lei}] art. 10\n{ev}",
+        "[{lei}] art. 10: {ev}",
+        "Trecho [{lei}]: {ev}",
+        "art. 10 - {ev}",
+        "Lei 1.508/2003, art. 10: '{ev}'",
+        'Art. 10, Lei 1.508/2003: "{ev}"',
+    ],
+)
+def test_a29_cabecalho_ou_base_legal_na_frente(par, llama, forma):
+    evidencia = forma.format(lei=par.lei, ev=EVIDENCIA)
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia))
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.lei)
+    assert achado["evidencia"] == EVIDENCIA
+
+
+@pytest.mark.parametrize(
+    "evidencia",
+    [
+        EVIDENCIA.upper(),
+        EVIDENCIA.replace("alíquota", "aliquota").replace("é", "e"),
+        EVIDENCIA.replace("5%", "5%,").replace("A alíquota", "a alíquota"),
+        EVIDENCIA.replace("serviços", "servi-\nços"),
+    ],
+)
+def test_a30_acento_maiuscula_pontuacao_e_hifen(par, llama, evidencia):
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia))
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.lei)
+    assert achado["evidencia"] == EVIDENCIA
+    assert achado["motivo"]
+
+
+def test_a30_hifen_de_quebra_de_linha_na_lei(semente, llama):
+    lei = "Art. 4. A alíquota do imposto é de 3% para os servi-\nços de licenciamento do subitem 1.05."
+    (trecho,) = semente.documento(semente.fonte(RIO_BRANCO), ("art. 4", lei))
+    assert semente.projeto.rodar("indexar").returncode == 0
+    evidencia = "A alíquota do imposto é de 3% para os serviços de licenciamento do subitem 1.05"
+    llama.respostas.append(
+        resposta(encontrou=True, aliquota_percentual=3, evidencia=evidencia, trecho_id=str(trecho), confianca="alta")
+    )
+    assert extrair(semente.projeto).returncode == 0
+    (achado,) = achados(semente.projeto)
+    assert achado["situacao"] == "com evidência"
+    assert achado["evidencia"] in lei and "servi-\nços" in achado["evidencia"]
+
+
+@pytest.mark.parametrize(
+    "evidencia",
+    [
+        EVIDENCIA.replace("imposto", "imposta"),
+        EVIDENCIA.replace("serviços do", "serviços previstos do"),
+        EVIDENCIA.replace(" para", ""),
+    ],
+)
+def test_a31_copia_com_erros_pequenos(par, llama, evidencia):
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia))
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.lei)
+    assert achado["evidencia"] in LEI and "5%" in achado["evidencia"]
+    assert "%" in achado["motivo"]
+
+
+@pytest.mark.parametrize(
+    ("evidencia", "aliquota"),
+    [
+        ("O imposto tem alíquota de cinco por cento no subitem 1.05", 5),  # paráfrase
+        ("art. 10, Lei 1.508/2003", 5),  # referência à lei
+        ("Lei 1.508/2003, art. 10, LC 116/2003", 5),
+        ("A alíquota do impostu é de 5% pra", 5),  # curta: abaixo de 40 caracteres não há tolerância
+        ("A alíquota do imposto é de 5% sobre o preço do serviço", 5),  # colagem de dois trechos
+        ("A alíquota do imposto é de 2% para os serviços do subitem 1.05", 2),  # número trocado
+    ],
+)
+def test_a31_parafrase_referencia_e_colagem_continuam_recusadas(par, llama, evidencia, aliquota):
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=aliquota))
+    assert achado["situacao"] == "sem evidência"
+
+
+def test_a31_aliquota_procurada_no_trecho_da_lei(semente, llama):
+    """A cópia tolerada é trocada pelo pedaço da lei, e é nele que a alíquota precisa estar."""
+    lei = "Art. 7. Ficam sujeitos ao imposto os serviços de licenciamento de programas do subitem 1.05, na forma desta lei."
+    (trecho,) = semente.documento(semente.fonte(RIO_BRANCO), ("art. 7", lei))
+    assert semente.projeto.rodar("indexar").returncode == 0
+    evidencia = "Ficam sujeitos ao imposto de 5% os serviços de licenciamento de programas do subitem 1.05"
+    llama.respostas.append(
+        resposta(encontrou=True, aliquota_percentual=5, evidencia=evidencia, trecho_id=str(trecho), confianca="alta")
+    )
+    assert extrair(semente.projeto).returncode == 0
+    (achado,) = achados(semente.projeto)
+    assert achado["situacao"] == "sem evidência"
+
+
+@pytest.mark.parametrize("citado", ["Not Found", "No", "", "https://exemplo.test/lei", "999999"])
+def test_a32_numero_do_trecho_errado(par, llama, citado):
+    achado = rodar_um(par, llama, encontrou(par, trecho=citado))
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.lei)
+    llama.respostas.append(encontrou(par, evidencia="Os demais serviços pagam a alíquota de 2%", aliquota=2, trecho=citado))
+    assert extrair(par.projeto).returncode == 0
+    assert achados(par.projeto)[-1]["trecho_id"] == par.outro
+
+
+def test_a33_tecnicas_dizem_a_conferencia(par, llama):
+    rodar_um(par, llama, resposta())
+    with par.projeto.sql() as con:
+        (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
+    assert tecnicas.startswith("nível 2:")
+    assert tecnicas.endswith("conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto")

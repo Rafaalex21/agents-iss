@@ -26,6 +26,8 @@ A execução 10 começou como piloto e foi completada pela matriz. As execuçõe
 
 ## Métricas por célula
 
+As tabelas desta seção e da seguinte usam a conferência literal com que a matriz rodou. A conferência tolerante e os números dela estão em [Conferência tolerante](#conferência-tolerante-d-28).
+
 Acurácia e cobertura dividem pelos 254 pares do gabarito. Precisão e evidência válida dividem pelas alíquotas entregues (o n da coluna).
 
 | Modelo | Nível | Acurácia | Cobertura | Precisão | Evidência válida | n entregues |
@@ -70,10 +72,58 @@ Diferenças em pontos percentuais, com intervalo de 95%. Os extremos: 4B nível 
 ## Leitura
 
 1. **Sem conferência, o 4B parece melhor do que é.** Nos níveis 0 e 1 ele responde quase todos os pares e acerta uns 65%, mais que o 14B. Mas só 56% e 32% das evidências que ele cita aparecem no trecho. O 14B responde menos e cita certo em 80% das vezes. A acurácia alta do 4B sem harness vem de respostas que ninguém consegue auditar.
-2. **A conferência literal da evidência é o passo que mais pesa.** Do nível 1 para o 2, o 4B entrega 49 alíquotas em vez de 253 e o 14B 112 em vez de 191. A precisão sobe (64% → 82% no 4B), mas a acurácia cai muito mais do que a precisão sobe. Como os níveis 1 e 2 pedem a mesma coisa ao modelo (temperatura 0, mesma semente) e só muda o que é entregue, a queda vem quase toda de respostas certas cuja evidência não passou na conferência: o 4B acertava 162 pares no nível 1 e entrega 40 no nível 2. Falta separar quantas dessas evidências são inventadas e quantas são cópias imperfeitas do trecho (espaços, hifenização, números por extenso); se forem as segundas, afrouxar a conferência é a próxima coisa a fazer, antes de treinar.
-3. **Com harness, o tamanho do modelo importa.** Do nível 2 em diante, com a evidência conferida, o 14B acerta de 18 a 24 pontos a mais que o 4B, e nenhum intervalo cruza o zero. O harness não compensou o tamanho: o melhor 4B conferido (nível 4, 25,2%) fica abaixo do pior 14B conferido (nível 2, 36,6%).
+2. **A conferência literal da evidência é o passo que mais pesa.** Do nível 1 para o 2, o 4B entrega 49 alíquotas em vez de 253 e o 14B 112 em vez de 191. A precisão sobe (64% → 82% no 4B), mas a acurácia cai muito mais do que a precisão sobe. Como os níveis 1 e 2 pedem a mesma coisa ao modelo (temperatura 0, mesma semente) e só muda o que é entregue, a queda vem quase toda de respostas certas cuja evidência não passou na conferência: o 4B acertava 162 pares no nível 1 e entrega 40 no nível 2. A seção [Evidências recusadas](#evidências-recusadas-inventadas-ou-cópias-imperfeitas) separa essas evidências em inventadas e cópias imperfeitas; com a conferência tolerante que saiu dela, o 4B no nível 2 sobe de 15,7% para 29,1%.
+3. **Com harness, o tamanho do modelo importa.** Do nível 2 em diante, com a evidência conferida, o 14B acerta de 18 a 24 pontos a mais que o 4B, e nenhum intervalo cruza o zero. O harness não compensou o tamanho: o melhor 4B conferido (nível 4, 25,2%) fica abaixo do pior 14B conferido (nível 2, 36,6%). Com a conferência tolerante, a vantagem do 14B no nível 2 cai para 11,4 pontos, ainda com o intervalo longe do zero.
 4. **Autoconsistência e refinamento rendem pouco e custam caro.** No 14B, o nível 3 soma 6 pontos ao nível 2 e o nível 4 não soma nada ao 3. No 4B, os dois somam uns 9 pontos juntos. O 14B nos níveis 3 e 4 levou cerca de 1h50 por célula, contra uns 55 minutos nos níveis 0 e 1.
 5. **Precisão estável em ~83% no 14B conferido.** Quando o 14B entrega uma alíquota com evidência conferida, ela bate com o gabarito em cerca de 5 de cada 6 pares, em todos os níveis de 2 a 4. Para o uso pretendido (alíquotas com fonte, revisáveis), esse é o número que mais importa, junto com a cobertura.
+
+## Evidências recusadas: inventadas ou cópias imperfeitas
+
+Para saber o que a conferência literal está jogando fora, cada resposta do nível 1 que deu alíquota e foi recusada pela conferência foi comparada com os trechos dos documentos que o modelo recebeu (`scripts/recusadas.py`, sem modelo e sem alterar o banco). As classes vão da mais próxima do texto da lei à mais distante; a coluna "certas" conta as que batem com o gabarito.
+
+| Grupo | O que é | 4B (exec. 12) | certas | 14B (exec. 15) | certas |
+|---|---|---|---|---|---|
+| Cópia imperfeita | O texto da lei, com o cabeçalho do pedido (`[id] art. 71`) ou a base legal (`Art. 35, LC 116/2003: '...'`) na frente; diferença de acento, pontuação, maiúscula ou hífen; número do trecho errado com a evidência literal noutro candidato; ou letras e palavras trocadas em ≥ 90% do texto | 141 | 54 | 27 | 22 |
+| Colagem | Pedaços literais de lugares diferentes do trecho, ligados por reticências ou sem marca | 51 | 18 | 13 | 7 |
+| Literal, mas não sustenta a alíquota | A evidência está no trecho, mas não traz a alíquota: a descrição do subitem com a alíquota tirada de outro lugar, um recorte que para antes do número, ou uma lista que não cita o subitem | 48 | 16 | 72 | 28 |
+| Não é citação | Referência à lei no lugar do texto (`art. 256, da LC 116/2003`, quase sempre atribuída à lei nacional), paráfrase ou explicação escrita pelo modelo | 139 | 32 | 8 | 3 |
+| Resposta incompleta | Encontrou sem alíquota ou JSON quebrado | 1 | 0 | 3 | 0 |
+| **Total** | | **380** | **120** | **123** | **60** |
+
+A pergunta tem respostas diferentes para cada modelo:
+
+- **4B:** pouco é invenção pura (1 resposta sem apoio nenhum no texto), mas um terço das recusas (139) não é citação: o 4B escreve uma referência à lei, em geral errada, no lugar do trecho. Outro terço (141) é cópia imperfeita, e é aí que estão quase metade das alíquotas certas perdidas.
+- **14B:** quase não inventa nem parafraseia (8). A maior parte das recusas (72) é uma citação literal que não contém a alíquota: o 14B cita a descrição do subitem e tira a alíquota da regra geral ou de outra linha. A conferência tem razão em recusar essas, porque a evidência não prova o número.
+
+**Simulação de uma conferência mais tolerante,** aplicada às mesmas respostas do nível 1. "Segura" aceita também as cópias que só diferem por cabeçalho, base legal na frente, acento, pontuação, maiúscula, hífen ou número do trecho; "frouxa" aceita também as cópias com ≥ 90% do texto. As duas continuam exigindo que a evidência traga a alíquota e cite o subitem quando enumera subitens.
+
+| Execução | Conferência | Acurácia | Cobertura | Precisão |
+|---|---|---|---|---|
+| 4B nível 1 | atual (= nível 2) | 16,5% | 19,7% | 84,0% |
+| 4B nível 1 | segura | 28,0% | 33,1% | 84,5% |
+| 4B nível 1 | frouxa | 30,7% | 36,6% | 83,9% |
+| 14B nível 1 | atual (= nível 2) | 36,2% | 43,7% | 82,9% |
+| 14B nível 1 | segura | 37,4% | 44,9% | 83,3% |
+| 14B nível 1 | frouxa | 41,7% | 49,2% | 84,8% |
+
+A precisão não cai em nenhuma das duas: as cópias imperfeitas acertam tanto quanto as literais. A tolerância segura quase dobra a acurácia do 4B conferido (16,5% → 28,0%) e mexe pouco no 14B; a frouxa soma mais 5 pontos ao 14B. Mesmo assim o 4B fica abaixo do 14B. A conferência atual, aplicada de novo, dá 16,5% no 4B contra os 15,7% da execução 13, porque as duas rodadas não saíram idênticas; a simulação é uma estimativa.
+
+## Conferência tolerante (D-28)
+
+A partir desta análise, a conferência passou a aceitar as cópias imperfeitas (cabeçalho ou base legal na frente; acento, maiúscula, pontuação, hífen de quebra de linha; cópia com pelo menos 40 caracteres e 90% igual ao trecho), mas recusa sempre um número diferente. O achado grava o pedaço do trecho como está na lei, e não o texto do modelo; é nesse pedaço que a alíquota é procurada. O piso de 2% escrito com palavras no meio (`alíquota de ISS mínima de dois por cento`) também passou a ser recusado, porque uma amostra das novas aceitas mostrou um caso desses.
+
+`agents-iss reconferir` aplicou a nova conferência às respostas gravadas dos níveis 0 a 2, sem chamar o modelo, criando as execuções 19 a 24 (as originais ficaram intactas):
+
+| Modelo | Nível | Original | Reconferida | Diferença pareada |
+|---|---|---|---|---|
+| 4B | 2 | 15,7% (exec. 13) | 29,1% [23,6; 34,6] (exec. 22) | +13,4 pontos [+9,4; +17,7] |
+| 14B | 2 | 36,6% (exec. 8) | 40,6% [34,3; 46,5] (exec. 19) | +3,9 pontos [+1,6; +6,7] |
+
+A precisão ficou no mesmo lugar (81,3% no 4B, 84,4% no 14B). Nos níveis 0 e 1 a alíquota entregue não depende da conferência, então só a evidência válida muda: no 4B, de 56% para 75% (nível 0) e de 32% para 59% (nível 1); no 14B, de 80% para 85% e para 89%.
+
+Com a conferência tolerante, o 14B no nível 2 ainda acerta 11,4 pontos a mais que o 4B [+5,1; +17,3]. A diferença entre os modelos encolheu à metade, mas continua de pé.
+
+Os níveis 3 e 4 guardam só a amostra escolhida pela votação, e a votação depende das outras amostras; por isso não podem ser reconferidos e precisam rodar de novo com `agents-iss matriz` (T-43). Até lá, as linhas dos níveis 3 e 4 nas tabelas acima são da conferência literal.
 
 ## Limites
 
@@ -88,6 +138,11 @@ Diferenças em pontos percentuais, com intervalo de 95%. Os extremos: 4B nível 
 .venv\Scripts\agents-iss matriz
 .venv\Scripts\agents-iss avaliar
 .venv\Scripts\agents-iss avaliar --comparar 13 8
+.venv\Scripts\python scripts\recusadas.py 12,15
+.venv\Scripts\agents-iss reconferir
+.venv\Scripts\agents-iss avaliar --comparar 13 22
 ```
+
+Os números das execuções criadas por `reconferir` dependem da ordem em que foram rodadas; os daqui são os do banco deste relatório.
 
 `avaliar` sem `--execucao` pega a execução completa mais nova de cada configuração. `--comparar A B` dá B − A nos mesmos pares.

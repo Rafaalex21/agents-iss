@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.13.0
+versao: 0.14.0
 status: Rascunho
 atualizado: 2026-12-04
 ---
@@ -145,10 +145,10 @@ Banco único em SQLite, arquivo `dados/agents_iss.db`.
 | nfse_aliquota | codigo_ibge, codigo_nacional, aliquota, vigencia_inicio, vigencia_fim, extraido_em, origem | codigo_ibge, codigo_nacional, vigencia_inicio |
 | conciliacao | codigo_ibge, subitem_lc116, achado_id, aliquota_lei, aliquota_nfse, situacao, prioridade | codigo_ibge, subitem_lc116 |
 | validacao | id, codigo_ibge, subitem_lc116, decisao, aliquota_final, base_legal_final, nota, validado_em | id |
-| execucao | id, iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec | id |
+| execucao | id, iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec, origem_id | id |
 | exemplo_treino | id, codigo_ibge, subitem_lc116, origem, prompt, resposta, filtros, execucao_id | id |
 
-A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `prata` (rótulo automático que passou nos filtros de RF-20) ou `negativo` (par montado para ensinar a abstenção). O campo `adaptador_sha256` fica vazio nas execuções com o modelo base.
+A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `prata` (rótulo automático que passou nos filtros de RF-20) ou `negativo` (par montado para ensinar a abstenção). O campo `adaptador_sha256` fica vazio nas execuções com o modelo base. O campo `origem_id` aponta a execução de que uma reconferência copiou as respostas (`agents-iss reconferir`), e fica vazio nas demais.
 
 **Convenções do banco.** O comando de status conta a partir delas, então toda fase precisa segui-las:
 
@@ -160,7 +160,7 @@ A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `pra
 - `fonte.pendencia` guarda por que a fonte está inativa (o motivo escrito no Registro) ou a falha da última coleta. `documento.pendencia` guarda por que o documento não virou trechos, como a falta de camada de texto, ou o que ainda falta conferir à mão, como a página que o OCR leu mal.
 - `trecho.paginas_ocr` lista as páginas lidas por OCR de onde veio o texto, como `3,4`; fica vazio no texto que veio da camada de texto. `ocr_pagina.situacao` vale `lida` (virou trechos), `revisar` (ficou para conferir) ou `em branco`. `confianca` é a do RapidOCR no que leu, de 0 a 100; `cobertura` é a fração do texto lido pelo Tesseract que o RapidOCR também leu. Os limites ficam em `config/ocr.yaml`.
 - `trecho.rotulo` vale `art. N` (com letra, `art. N-A`), `item N`, `tabela N, linha M`, `preâmbulo`, `anexo` ou `após tabela N`, o texto solto depois de uma tabela. Texto com mais de 3.000 caracteres é dividido em trechos de mesmo rótulo.
-- Uma evidência só conta como válida se aparecer literalmente num dos trechos que o modelo recebeu e contiver a alíquota respondida, em algarismos ou por extenso. O número com `%` ou `por cento` sempre vale; o número solto (coluna de tabela) só vale se não for código com ponto, como `2.01`, não vier depois de item, subitem, artigo, lei, inciso, nº, `e` ou vírgula, e a evidência não falar em unidade fiscal, reais ou valor por ano ou mês (o ISS fixo do autônomo não é alíquota). Evidência que fixa o piso do imposto (`alíquota mínima`, `inferior a`) também não vale. Vale a alíquota sem condição: a que depende de requerimento, certificado, regularidade fiscal, região, contrato com o município ou programa de incentivo fica em `observacao`. O pedido diz o item do subitem (`subitem 14.01, do item 14`). O Agente aceita diferença só nos espaços e grava a evidência como está no trecho; evidência com menos de 20 caracteres não conta. Se o modelo cita um trecho e a evidência está em outro dos que recebeu (a parte vizinha do artigo), o achado aponta para o trecho onde ela está. O trecho citado vale com colchetes ou com o rótulo dele em seguida, como `[123] art. 16`.
+- Uma evidência só conta como válida se aparecer literalmente num dos trechos que o modelo recebeu e contiver a alíquota respondida, em algarismos ou por extenso. O número com `%` ou `por cento` sempre vale; o número solto (coluna de tabela) só vale se não for código com ponto, como `2.01`, não vier depois de item, subitem, artigo, lei, inciso, nº, `e` ou vírgula, e a evidência não falar em unidade fiscal, reais ou valor por ano ou mês (o ISS fixo do autônomo não é alíquota). Evidência que fixa o piso do imposto (`alíquota mínima`, `inferior a`) também não vale. Vale a alíquota sem condição: a que depende de requerimento, certificado, regularidade fiscal, região, contrato com o município ou programa de incentivo fica em `observacao`. O pedido diz o item do subitem (`subitem 14.01, do item 14`). Evidência com menos de 20 caracteres não conta. A conferência é tolerante a cópias imperfeitas (D-28): tira o cabeçalho do pedido (`[123] art. 16`) ou a base legal copiados na frente; ignora diferença de espaço, acento, maiúscula, pontuação e hífen de quebra de linha; e, com 40 caracteres ou mais, aceita a cópia 90% igual a um pedaço do trecho. Número diferente recusa sempre. Em todos os casos o achado grava o pedaço do trecho como está na lei, e é nele que se procura a alíquota; o motivo diz a tolerância usada. O número do trecho citado só diz onde procurar primeiro: a evidência vale em qualquer trecho que o modelo recebeu, e o achado aponta para o trecho onde ela está.
 - A alíquota pode vir do subitem citado, do item a que ele pertence (`subitens do item 1`) ou da regra geral (`demais serviços`), nessa ordem de preferência; nos dois últimos casos o modelo diz de onde veio em `observacao` e usa confiança média ou baixa. A evidência é a frase da lei que fixa a alíquota, mesmo sem o número do subitem. Quem confere a regra geral contra uma faixa especial que a busca não trouxe é o Conciliador (DIVERGE) e a tela.
 - `achado.situacao` vale `com evidência`, `sem evidência` (a resposta é contraditória, cita trecho que não estava entre os candidatos ou a evidência não confere), `não encontrou`, `sem trechos` (o município não tem trecho, e o modelo nem é chamado) ou `fora do esquema`. `motivo` diz por que a evidência não conferiu, `resposta` guarda a resposta do modelo como veio e `candidatos` lista os trechos que ele recebeu. Na conciliação, `sem evidência`, `não encontrou`, `sem trechos` e `fora do esquema` contam como SEM_EVIDENCIA.
 - O índice lexical `trecho_fts` (FTS5, sem acento) e `trecho_vetor` acompanham a tabela `trecho` por gatilhos: trecho trocado ou removido perde o vetor, e `agents-iss indexar` calcula os que faltam. Todos os vetores são do mesmo modelo, guardado em `modelo`.
@@ -228,7 +228,7 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RF-06 | Funcional | Importante | Página de PDF sem camada de texto é lida por OCR local, na CPU: o RapidOCR lê e o Tesseract confere. Página lida mal, ou OCR indisponível, vira pendência e não segue para a extração | Cada trecho lido por OCR registra as páginas de origem; cada página fica no banco com confiança e cobertura; a pendência aparece no relatório de cobertura com o motivo | Entregue |
 | RF-07 | Funcional | Essencial | O Índice devolve os trechos candidatos de um município para a consulta de um subitem | Nos pares do gabarito, o trecho correto está entre os 5 primeiros em 90% dos casos | Parcial |
 | RF-08 | Funcional | Essencial | O Agente responde somente no esquema JSON da seção 6, imposto por gramática | Nenhuma resposta fora do esquema em 600 pares | Entregue |
-| RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada existe literalmente no trecho indicado | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA | Entregue |
+| RF-09 | Funcional | Essencial | O Agente verifica que a evidência citada é cópia de um dos trechos enviados, com as tolerâncias da seção 6, e grava o pedaço do trecho como está na lei | Evidência que não confere rebaixa o achado para SEM_EVIDENCIA; a evidência gravada aparece literalmente no trecho | Entregue |
 | RF-10 | Funcional | Essencial | A Ingestão NFS-e baixa o extrato público, registra data e hash e perfila o leiaute antes de carregar | Relatório de perfil lista colunas, tipos e contagem por UF; carga falha se o leiaute mudar | Entregue |
 | RF-11 | Funcional | Desejável | Adaptador para a API de Parâmetros Municipais, ativado só quando houver certificado configurado | Sem certificado, o adaptador não é chamado e nada falha | Parcial |
 | RF-12 | Funcional | Essencial | O Conciliador classifica cada par em uma das cinco situações da seção 6 | Os 600 pares recebem situação; nenhum fica sem classificar | Entregue |
@@ -451,6 +451,7 @@ agents-iss/
 | D-25 | Índice em quatro vias (número do subitem no FTS5, palavras da descrição por BM25, vetor do Qwen3-Embedding e a regra geral, `demais serviços`), todas reordenadas pelo Qwen3-Reranker, com RRF k = 60 para desempate. Cada candidato leva as partes contíguas do mesmo artigo, e a regra geral com a melhor nota entra como candidato a mais | Segue o projeto de Graph RAG, que já mediu esses modelos nesta máquina. A via do número existe porque tabela de alíquotas costuma citar só `1.05`, que nenhuma das outras vias acha. No piloto de 02/12/2026 (São Paulo, Barueri, Manaus e Curitiba) a alíquota estava na segunda parte do artigo ou só na regra geral, e o par saía como não encontrado; os pares com evidência passaram de 23 para 42 de 80. Vetores em SQLite e busca exata por município: são poucos milhares de trechos por município | Tomada |
 | D-26 | Os modelos rodam no llama-swap do projeto de Graph RAG, com perfis próprios do Agents ISS | Um só servidor decide o que fica na memória, então os dois projetos não disputam a GPU; os embeddings e o reranker são os mesmos arquivos | Tomada |
 | D-27 | Gabarito prata: a alíquota do cadastro da NFS-e nos pares com lei coletada e uma só alíquota por subitem, e a conferência na lei pelo agente de desenvolvimento nos pares em DIVERGE. A tela de validação fica opcional | O dono do projeto não vai validar pares na tela. Na análise de 02/12/2026, as 33 divergências da execução 7 eram quase todas erro da extração (piso de 2%, alíquota condicionada, item errado), e o cadastro batia com a lei. O cadastro não depende do modelo, então a matriz 4B × 14B não favorece quem gerou o gabarito, o que aconteceria se o gabarito fossem os pares em CONFERE. O risco é o cadastro errado virar gabarito; a conferência dos DIVERGE reduz esse risco | Tomada |
+| D-28 | Conferência da evidência tolerante a cópias imperfeitas, gravando o texto da lei | Na matriz de 04/12/2026, a conferência literal recusou 380 respostas do 4B e 123 do 14B no nível 1; uma em três era cópia com o cabeçalho do pedido na frente ou com diferença de acento, pontuação ou letra, e acertava tanto quanto as literais. Reconferidas sem o modelo, o 4B no nível 2 foi de 15,7% para 29,1% de acurácia e o 14B de 36,6% para 40,6%, com a precisão no mesmo lugar. Gravar o pedaço da lei, e não o texto do modelo, mantém a garantia de que toda evidência aceita está na lei | Tomada |
 
 ## 14. Riscos
 
@@ -612,6 +613,8 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 - [x] **T-21** Implementar as métricas da seção 9 (`agents-iss avaliar`; na execução 8, 14B no nível 2: acurácia de 36,6% [30,3; 42,1], cobertura de 44,1% e precisão de 83,0%)
 - [x] **T-22** Rodar a matriz: 4B contra 14B, nos cinco níveis de harness (`agents-iss matriz`, com as células em `config/modelos.yaml`; pausável com `agents-iss pausar`. Rodada de 02 a 04/12/2026: execuções 8 e 10 a 18, 600 pares cada)
+- [x] **T-42** Tornar a conferência da evidência tolerante a cópias imperfeitas e reconferir as execuções sem chamar o modelo (D-28; `agents-iss reconferir`: níveis 0 a 2 reconferidos nas execuções 19 a 24)
+- [ ] **T-43** Rodar de novo as células dos níveis 3 e 4 com a conferência tolerante (elas guardam só a amostra escolhida e não podem ser reconferidas; `agents-iss matriz` roda só essas quatro)
 - [x] **T-23** Escrever o relatório de resultados (`RESULTADOS.md`: com evidência conferida, o 14B acerta de 18 a 24 pontos a mais que o 4B em todos os níveis; a conferência literal é o passo que mais derruba a cobertura; autoconsistência e refinamento rendem pouco)
 
 **Critério de saída**
@@ -679,7 +682,7 @@ O painel acompanha o processo por três leituras deste arquivo: as caixas marcad
 |-----------|-------|------|------|
 | Pares com alíquota nacional carregada ou ausência registrada | 600 | 600 | F1 |
 | Municípios com legislação coletada | 21 | 30 | F2 |
-| Pares com achado e evidência válida | 337 | 600 | F3 |
+| Pares com achado e evidência válida | 350 | 600 | F3 |
 | Pares com situação na conciliação | 600 | 600 | F4 |
 | Pares validados na tela | 0 | — | F4 |
 | Execuções da matriz de experimentos | 10 | 10 | F5 |

@@ -39,10 +39,13 @@ _CONDICOES = (
          ORDER BY v.id DESC LIMIT 1), '') NOT IN ('confirmar', 'corrigir', 'rejeitar')""",
 )
 
-# Configurações distintas que cobriram todos os pares, com ou sem adaptador.
+# Células distintas que cobriram todos os pares, com ou sem adaptador. A célula é modelo, quantização, nível e
+# adaptador (S14): a mesma célula reconferida ou rodada com outra conferência conta uma vez.
 _EXECUCOES = """
 SELECT COUNT(*) FROM (
-  SELECT DISTINCT e.modelo, e.quantizacao, e.tecnicas, COALESCE(e.adaptador_sha256, '') AS adaptador
+  SELECT DISTINCT e.modelo, e.quantizacao,
+         CASE WHEN instr(e.tecnicas, ':') > 0 THEN substr(e.tecnicas, 1, instr(e.tecnicas, ':')) ELSE e.tecnicas END,
+         COALESCE(e.adaptador_sha256, '') AS adaptador
   FROM execucao e
   WHERE (SELECT COUNT(*) FROM (
            SELECT DISTINCT codigo_ibge, subitem_lc116 FROM achado WHERE execucao_id = e.id))

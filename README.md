@@ -180,6 +180,12 @@ To get the machine back during a long `extrair` or `matriz`, ask it to pause fro
 .venv\Scripts\agents-iss pausar
 ```
 
+The evidence check tolerates imperfect copies (the request header or legal reference pasted in front, accents, case, punctuation, line-break hyphens, or a copy at least 90% equal to the passage) but never a different number, and it always stores the passage as written in the law. To apply the current check to runs already made, without calling the model, run the command below. It creates a new run for each level 0 to 2 run and leaves the original untouched; levels 3 and 4 keep only the chosen sample, so they must be run again with `matriz`.
+
+```powershell
+.venv\Scripts\agents-iss reconferir
+```
+
 The results of the first full matrix (December 2026), with every metric, the paired comparisons and their limits, are in [RESULTADOS.md](RESULTADOS.md) (Portuguese).
 
 Rewrite municipality status and indicators in `SPEC.md` from the database:

@@ -27,6 +27,7 @@ if sys.platform == "win32":
 else:
     import fcntl
 from ..indice import busca
+from .tolerancia import SUFIXO, Casamento, casar, localizar
 
 NIVEIS = {
     0: "nível 0: resposta livre, sem gramática",
@@ -185,7 +186,7 @@ _ANTES = re.compile(
 
 
 # A22: a evidência fixa o piso do imposto, não a alíquota do serviço
-_PISO = re.compile(r"al[ií]quota\s+m[ií]nima|inferior\s+a", re.I)
+_PISO = re.compile(r"al[ií]quota(?:\s+[^\s.;]+){0,3}?\s*,?\s+(?:no\s+)?m[ií]nim[ao]|inferior\s+a", re.I)
 
 
 def contem_aliquota(evidencia: str, aliquota: float) -> bool:
@@ -209,15 +210,6 @@ def contem_aliquota(evidencia: str, aliquota: float) -> bool:
         if abs(_EXTENSO[palavra] + (0.5 if meio else 0) - aliquota) <= 0.01:
             return True
     return False
-
-
-def localizar(evidencia: str, texto: str) -> str | None:
-    """A evidência como está no trecho, se aparece nele; só os espaços podem diferir."""
-    palavras = evidencia.split()
-    if not palavras:
-        return None
-    achado = re.search(r"\s+".join(map(re.escape, palavras)), texto)
-    return achado.group(0) if achado else None
 
 
 @dataclass
@@ -264,29 +256,41 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
     if aliquota is None or not evidencia or citado is None:
         return Conferencia("sem evidência", "encontrou sem alíquota, evidência ou trecho", evidencia=evidencia)
     por_id = {str(c.trecho_id): c for c in candidatos}
-    candidato = por_id.get(_numero_citado(citado, por_id) or citado.strip())
-    if candidato is None:
-        return Conferencia("sem evidência", f"trecho {citado} não estava entre os candidatos", evidencia=evidencia)
+    citado_c = por_id.get(_numero_citado(citado, por_id) or citado.strip())
     if len(" ".join(evidencia.split())) < EVIDENCIA_MINIMA:
         return Conferencia(
-            "sem evidência", f"evidência com menos de {EVIDENCIA_MINIMA} caracteres", candidato.trecho_id, evidencia
-        )
-    literal = localizar(evidencia, candidato.texto)
-    if literal is None:  # A18: a evidência pode estar em outra parte enviada, como a vizinha do artigo
-        outro = next((c for c in candidatos if localizar(evidencia, c.texto) is not None), None)
-        if outro is not None:
-            candidato, literal = outro, localizar(evidencia, outro.texto)
-    if literal is None:
-        return Conferencia(
-            "sem evidência", f"evidência não está no trecho {candidato.trecho_id}", candidato.trecho_id, evidencia
-        )
+            "sem evidência", f"evidência com menos de {EVIDENCIA_MINIMA} caracteres",
+            citado_c.trecho_id if citado_c else None, evidencia,
+        )  # fmt: skip
+    # A18, A32: o número citado só diz onde procurar primeiro; a evidência vale em qualquer candidato enviado,
+    # e a cópia literal em qualquer um ganha da tolerada (A29 a A31)
+    ordem = ([citado_c] if citado_c else []) + [c for c in candidatos if c is not citado_c]
+    rotulos = [c.rotulo for c in candidatos]
+    candidato, casamento = citado_c, None
+    for c in ordem:
+        if literal := localizar(evidencia, c.texto):
+            candidato, casamento = c, Casamento(literal, None)
+            break
+    else:
+        for c in ordem:
+            if tolerado := casar(evidencia, c.texto, rotulos):
+                candidato, casamento = c, tolerado
+                break
+    if casamento is None:
+        if citado_c is None:
+            return Conferencia(
+                "sem evidência", f"trecho {citado} não estava entre os candidatos e a evidência não está em nenhum",
+                evidencia=evidencia,
+            )  # fmt: skip
+        return Conferencia("sem evidência", f"evidência não está no trecho {citado_c.trecho_id}", citado_c.trecho_id, evidencia)
+    literal = casamento.texto
     if not contem_aliquota(literal, aliquota):
         return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
     if subitem and fora_da_lista(literal, subitem):
         return Conferencia(
             "sem evidência", f"a evidência enumera subitens e não cita o {subitem}", candidato.trecho_id, literal
         )
-    return Conferencia("com evidência", None, candidato.trecho_id, literal)
+    return Conferencia("com evidência", casamento.motivo, candidato.trecho_id, literal)
 
 
 def mensagens(
@@ -316,7 +320,7 @@ def tecnicas(config: llm.ArquivoModelos, nivel: int = 2) -> str:
     return (
         f"{NIVEIS[nivel]}; temperatura {g.temperatura:g}, semente {g.semente}{amostras}; {b.candidatos} candidatos do Índice "
         f"({config.embeddings.modelo_lote}, {config.reranker.modelo}) com as partes do artigo e a regra geral; "
-        "alíquota pelo subitem, pelo item ou pela regra geral"
+        f"alíquota pelo subitem, pelo item ou pela regra geral; {SUFIXO}"
     )
 
 
@@ -634,4 +638,106 @@ def matriz(
                 resumo.interrompida = parcial.interrompido
                 return resumo
     descarregar(llm.Cliente(config), resumo.avisos)
+    return resumo
+
+
+@dataclass
+class ResumoReconferencia:
+    feitas: list[tuple[int, int, int]] = field(default_factory=list)  # (original, nova, pares que mudaram)
+    puladas: list[str] = field(default_factory=list)
+
+
+def _nivel_de(tecnicas: str) -> int | None:
+    achado = re.match(r"nível (\d)", tecnicas or "")
+    return int(achado.group(1)) if achado else None
+
+
+def _candidatos_gravados(con: sqlite3.Connection, ids: str) -> list[busca.Candidato]:
+    candidatos = []
+    for texto in (ids or "").split(","):
+        if not texto.strip():
+            continue
+        linha = con.execute("SELECT rotulo, texto FROM trecho WHERE id = ?", (int(texto),)).fetchone()
+        if linha is None:
+            raise ErroAgente(f"o trecho {texto} de um achado não existe mais no banco; nada foi reconferido")
+        candidatos.append(busca.Candidato(int(texto), linha[0], linha[1], 0.0))
+    return candidatos
+
+
+def _reconferir_uma(caminho: Path, spec: Path, origem: int) -> tuple[int, int]:
+    """E01, E04, E05: copia a execução numa transação, passando de novo pela conferência as respostas lidas."""
+    with banco.conectar(caminho) as con:
+        modelo, quantizacao, velhas, adaptador = con.execute(
+            "SELECT modelo, quantizacao, tecnicas, adaptador_sha256 FROM execucao WHERE id = ?", (origem,)
+        ).fetchone()
+        nivel = _nivel_de(velhas)
+        nova = con.execute(
+            "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec, origem_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                datetime.now(UTC).isoformat(timespec="seconds"), modelo, quantizacao, f"{velhas}; {SUFIXO}",
+                adaptador, versao_do_spec(spec), origem,
+            ),
+        ).lastrowid  # fmt: skip
+        mudaram = 0
+        linhas = con.execute(
+            "SELECT codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, "
+            "situacao, motivo, resposta, candidatos FROM achado WHERE execucao_id = ? ORDER BY id",
+            (origem,),
+        ).fetchall()
+        for codigo, subitem, *resto in linhas:
+            situacao, bruta, ids = resto[6], resto[8], resto[9]
+            lido = ler_resposta(bruta, nivel == 0) if situacao in _CONFERIDAS and bruta else None
+            if lido is None or isinstance(lido, Conferencia):
+                con.execute(
+                    "INSERT INTO achado (codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, "
+                    "trecho_id, confianca, situacao, motivo, resposta, candidatos, execucao_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (codigo, subitem, *resto, nova),
+                )
+                continue
+            candidatos = _candidatos_gravados(con, ids)
+            conferencia = conferir(lido, candidatos, subitem)
+            mudaram += conferencia.situacao != situacao
+            _gravar(con, nova, codigo, subitem, lido, conferencia, bruta, candidatos)
+    return nova, mudaram
+
+
+_CONFERIDAS = ("com evidência", "sem evidência", "não encontrou")
+
+
+def reconferir(caminho: Path, spec: Path, pedidas: list[int] | None = None) -> ResumoReconferencia:
+    """Aplica a conferência atual às respostas gravadas, sem chamar o modelo (E01 a E06)."""
+    with banco.conectar(caminho) as con:
+        execucoes = {
+            i: (tecnicas, origem)
+            for i, tecnicas, origem in con.execute("SELECT id, tecnicas, origem_id FROM execucao ORDER BY id")
+        }
+    reconferidas = {origem: i for i, (_, origem) in execucoes.items() if origem is not None}
+    for i in pedidas or []:
+        if i not in execucoes:
+            raise ErroAgente(f"execução {i} não existe")
+        nivel = _nivel_de(execucoes[i][0])
+        if nivel is not None and nivel >= 3 and SUFIXO not in execucoes[i][0]:
+            raise ErroAgente(
+                f"a execução {i} é do nível {nivel}: ela guarda só a amostra escolhida, e a votação depende das "
+                "outras; para medir a conferência atual, rode a célula de novo com agents-iss matriz"
+            )
+    resumo = ResumoReconferencia()
+    for i in pedidas or [i for i, (tecnicas, _) in execucoes.items() if SUFIXO not in tecnicas]:
+        tecnicas, _ = execucoes[i]
+        nivel = _nivel_de(tecnicas)
+        if SUFIXO in tecnicas:
+            resumo.puladas.append(f"execução {i} já usa a conferência atual")
+        elif i in reconferidas:
+            resumo.puladas.append(f"execução {i} já reconferida (execução {reconferidas[i]})")
+        elif nivel is None:
+            resumo.puladas.append(f"execução {i} não diz o nível de harness")
+        elif nivel >= 3:
+            resumo.puladas.append(
+                f"execução {i} é do nível {nivel} e guarda só a amostra escolhida; rode de novo com agents-iss matriz"
+            )
+        else:
+            nova, mudaram = _reconferir_uma(caminho, spec, i)
+            resumo.feitas.append((i, nova, mudaram))
     return resumo

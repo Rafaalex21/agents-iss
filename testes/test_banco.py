@@ -14,7 +14,7 @@ ENTIDADES = {
     "nfse_aliquota": "codigo_ibge codigo_nacional aliquota vigencia_inicio vigencia_fim extraido_em origem",
     "conciliacao": "codigo_ibge subitem_lc116 achado_id aliquota_lei aliquota_nfse situacao prioridade",
     "validacao": "id codigo_ibge subitem_lc116 decisao aliquota_final base_legal_final nota validado_em",
-    "execucao": "id iniciado_em modelo quantizacao tecnicas adaptador_sha256 versao_spec",
+    "execucao": "id iniciado_em modelo quantizacao tecnicas adaptador_sha256 versao_spec origem_id",
     "gabarito": "codigo_ibge subitem_lc116 aliquota origem motivo",
 }
 CHAVES = {
@@ -89,3 +89,17 @@ def test_b05_municipio_retirado(com_banco):
     with com_banco.sql() as con:
         assert [x[0] for x in con.execute("SELECT codigo_ibge FROM municipio ORDER BY 1")] == [3505708, 3534401]
     assert "3505708" in r.stderr
+
+
+def test_b06_banco_sem_origem_da_execucao(com_banco):
+    with com_banco.sql() as con:
+        con.execute(
+            "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, versao_spec) "
+            "VALUES ('2026-01-01T00:00:00', 'm', 'Q4', 'nível 2: x', '0.1')"
+        )
+        con.execute("ALTER TABLE execucao DROP COLUMN origem_id")
+    r = com_banco.rodar("reconferir")
+    assert r.returncode == 1 and "banco criar" in r.stderr
+    assert com_banco.rodar("banco", "criar").returncode == 0
+    with com_banco.sql() as con:
+        assert con.execute("SELECT id, modelo, origem_id FROM execucao").fetchall() == [(1, "m", None)]

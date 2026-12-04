@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import banco, llm, status
-from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz, travar
+from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz, reconferir, travar
 from .avaliacao import gabarito, metricas
 from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
@@ -274,6 +274,23 @@ def _matriz(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reconferir(args: argparse.Namespace) -> int:
+    _banco_pronto(args.banco)
+    with travar(args.banco, "agents-iss reconferir"):
+        resumo = reconferir(args.banco, args.spec, args.execucao)
+    for original, nova, mudaram in resumo.feitas:
+        print(
+            f"Reconferida a execução {original} na execução {nova}: "
+            + (f"{mudaram} par mudou" if mudaram == 1 else f"{mudaram} pares mudaram")
+            + " de situação."
+        )
+    for texto in resumo.puladas:
+        print(f"Pulada: {texto}.")
+    if not resumo.feitas and not resumo.puladas:
+        print("Nenhuma execução para reconferir.")
+    return 0
+
+
 def _pausar(args: argparse.Namespace) -> int:
     pedido = arquivo_de_pausa(args.banco)
     pedido.parent.mkdir(parents=True, exist_ok=True)
@@ -456,6 +473,16 @@ def _analisador() -> argparse.ArgumentParser:
         comando.add_argument("--config", type=Path, default=Path("config"))
         comando.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
         comando.set_defaults(rodar=rodar)
+
+    reconferencia = comandos.add_parser(
+        "reconferir", help="aplica a conferência atual às respostas gravadas, sem chamar o modelo"
+    )
+    reconferencia.add_argument(
+        "--execucao", type=int, action="append", help="repetível; padrão: as dos níveis 0 a 2 com conferência antiga"
+    )
+    reconferencia.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    reconferencia.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    reconferencia.set_defaults(rodar=_reconferir)
 
     parar = comandos.add_parser("pausar", help="pede que extrair ou matriz parem depois do par em curso")
     parar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)

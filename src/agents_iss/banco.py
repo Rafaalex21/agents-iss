@@ -156,7 +156,8 @@ CREATE TABLE IF NOT EXISTS execucao (
   quantizacao      TEXT NOT NULL,
   tecnicas         TEXT NOT NULL,
   adaptador_sha256 TEXT,
-  versao_spec      TEXT NOT NULL
+  versao_spec      TEXT NOT NULL,
+  origem_id        INTEGER REFERENCES execucao(id)  -- a execução reconferida, sem o modelo (E01)
 );
 """
 
@@ -187,6 +188,7 @@ def esquema_atual(con: sqlite3.Connection) -> bool:
         and "situacao" in _colunas(con, "achado")
         and bool(_colunas(con, "trecho_vetor"))
         and bool(_colunas(con, "gabarito"))
+        and "origem_id" in _colunas(con, "execucao")
     )
 
 
@@ -204,6 +206,9 @@ def _atualizar_esquema(con: sqlite3.Connection) -> None:
     trecho = _colunas(con, "trecho")
     if trecho and "paginas_ocr" not in trecho:
         con.execute("ALTER TABLE trecho ADD COLUMN paginas_ocr TEXT")
+    execucao = _colunas(con, "execucao")
+    if execucao and "origem_id" not in execucao:
+        con.execute("ALTER TABLE execucao ADD COLUMN origem_id INTEGER REFERENCES execucao(id)")
     achado = _colunas(con, "achado")
     if achado and "situacao" not in achado:
         if con.execute("SELECT COUNT(*) FROM achado").fetchone()[0]:
