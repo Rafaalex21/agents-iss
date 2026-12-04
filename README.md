@@ -180,6 +180,8 @@ To get the machine back during a long `extrair` or `matriz`, ask it to pause fro
 .venv\Scripts\agents-iss pausar
 ```
 
+The results of the first full matrix (December 2026), with every metric, the paired comparisons and their limits, are in [RESULTADOS.md](RESULTADOS.md) (Portuguese).
+
 Rewrite municipality status and indicators in `SPEC.md` from the database:
 
 ```powershell

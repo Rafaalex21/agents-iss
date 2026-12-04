@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.12.1
+versao: 0.13.0
 status: Rascunho
-atualizado: 2026-12-02
+atualizado: 2026-12-04
 ---
 
 # Agents ISS
@@ -236,7 +236,7 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RF-14 | Funcional | Essencial | A Tela registra confirmar, corrigir, rejeitar ou adiar, com nota opcional e atalhos de teclado | Cada decisão grava uma linha em validacao com data e hora | Entregue |
 | RF-15 | Funcional | Importante | A fila da Tela segue a prioridade da conciliação e permite filtrar por município, serviço e situação | Filtros combinam entre si e a ordem respeita a prioridade | Entregue |
 | RF-16 | Funcional | Essencial | A Exportação gera CSV e Parquet apenas com pares validados, com base legal e fonte | Arquivo reabre sem perda e traz uma linha por par validado | Proposto |
-| RF-17 | Funcional | Essencial | A Avaliação mede o agente contra o gabarito por configuração de execução | Relatório traz acurácia exata, cobertura, evidência válida e abstenção correta, com intervalo de confiança | Proposto |
+| RF-17 | Funcional | Essencial | A Avaliação mede o agente contra o gabarito por configuração de execução | Relatório traz acurácia exata, cobertura, evidência válida e abstenção correta, com intervalo de confiança | Entregue |
 | RF-18 | Funcional | Importante | O comando de status regrava no SPEC.md a situação de cada município e a tabela de indicadores, e nada além disso | Rodar o comando duas vezes sem mudança no banco não altera o arquivo; o painel mostra os novos números | Entregue |
 | RF-19 | Funcional | Essencial | O conjunto de treino é montado só com municípios de fora dos 30 desta especificação, com origem e filtros de cada exemplo registrados | Teste automático confirma que nenhum codigo_ibge de exemplo_treino está na seção 10 | Proposto |
 | RF-20 | Funcional | Essencial | Um rótulo prata só entra no treino quando a evidência confere literalmente, as amostras da autoconsistência concordam e a alíquota bate com o extrato da NFS-e | Amostra de 50 exemplos prata conferida à mão tem ao menos 95% de rótulos corretos | Proposto |
@@ -383,6 +383,7 @@ agents-iss/
   SPEC.md                  esta especificação
   painel.html              painel que lê o SPEC.md
   README.md                instalação e uso, em inglês
+  RESULTADOS.md            relatório da matriz de experimentos (F5)
   LICENSE                  MIT
   SECURITY.md              como relatar uma vulnerabilidade em particular
   .github/                 testes no GitHub Actions e Dependabot
@@ -610,13 +611,13 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 **Tarefas**
 
 - [x] **T-21** Implementar as métricas da seção 9 (`agents-iss avaliar`; na execução 8, 14B no nível 2: acurácia de 36,6% [30,3; 42,1], cobertura de 44,1% e precisão de 83,0%)
-- [ ] **T-22** Rodar a matriz: 4B contra 14B, nos cinco níveis de harness (`agents-iss matriz`, com as células em `config/modelos.yaml`; pausável com `agents-iss pausar`)
-- [ ] **T-23** Escrever o relatório de resultados
+- [x] **T-22** Rodar a matriz: 4B contra 14B, nos cinco níveis de harness (`agents-iss matriz`, com as células em `config/modelos.yaml`; pausável com `agents-iss pausar`. Rodada de 02 a 04/12/2026: execuções 8 e 10 a 18, 600 pares cada)
+- [x] **T-23** Escrever o relatório de resultados (`RESULTADOS.md`: com evidência conferida, o 14B acerta de 18 a 24 pontos a mais que o 4B em todos os níveis; a conferência literal é o passo que mais derruba a cobertura; autoconsistência e refinamento rendem pouco)
 
 **Critério de saída**
 
-- [ ] As 10 execuções rodaram sobre as mesmas fotografias
-- [ ] O relatório traz as cinco métricas com intervalo de confiança
+- [x] As 10 execuções rodaram sobre as mesmas fotografias
+- [x] O relatório traz as cinco métricas com intervalo de confiança (a abstenção correta sai como não medida, com o motivo: o gabarito prata não diz quais pares não têm alíquota na lei)
 
 ### F6 · Treino
 
@@ -678,10 +679,10 @@ O painel acompanha o processo por três leituras deste arquivo: as caixas marcad
 |-----------|-------|------|------|
 | Pares com alíquota nacional carregada ou ausência registrada | 600 | 600 | F1 |
 | Municípios com legislação coletada | 21 | 30 | F2 |
-| Pares com achado e evidência válida | 271 | 600 | F3 |
+| Pares com achado e evidência válida | 337 | 600 | F3 |
 | Pares com situação na conciliação | 600 | 600 | F4 |
 | Pares validados na tela | 0 | — | F4 |
-| Execuções da matriz de experimentos | 1 | 10 | F5 |
+| Execuções da matriz de experimentos | 10 | 10 | F5 |
 | Exemplos de treino prata aprovados nos filtros | 0 | 1.000 | F6 |
 | Execuções do eixo de treino | 0 | 4 | F6 |
 
