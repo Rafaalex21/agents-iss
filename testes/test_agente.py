@@ -1,4 +1,4 @@
-"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A33 de MODOS_DE_FALHA.md.
+"""F3 · Agente extrator (RF-08, RF-09, RNF-04): modos A01 a A37 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest; cada teste dita o que ele responde.
 """
@@ -631,4 +631,71 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto")
+    assert tecnicas.endswith("; regra geral marcada no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota")
+
+
+def test_a34_regra_geral_marcada_no_pedido(par, llama):
+    rodar_um(par, llama, resposta())
+    (pedido,) = pedidos_de_chat(llama)
+    sistema, usuario = pedido["messages"][0]["content"], pedido["messages"][1]["content"]
+    assert f"[{par.outro}] art. 11 (regra geral)" in usuario
+    assert f"[{par.lei}] art. 10\n" in usuario
+    assert "(regra geral)" in sistema and "não responda que não encontrou" in sistema
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "15.09 - Arrendamento mercantil e demais serviços relacionados ao arrendamento mercantil.",
+        "Art. 11. Os demais serviços seguem o regulamento.",
+        "Art. 11. A alíquota é de 2% para os serviços de hospedagem.",
+    ],
+)
+def test_a35_so_e_regra_geral_com_demais_e_percentual(par, llama, texto):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.outro))
+    assert par.projeto.rodar("indexar").returncode == 0
+    rodar_um(par, llama, resposta())
+    (pedido,) = pedidos_de_chat(llama)
+    assert "(regra geral)" not in pedido["messages"][1]["content"]
+
+
+def test_a35_regra_geral_num_inciso(semente, llama):
+    lei = (
+        "Art. 74. O imposto é calculado à alíquota de: I – 2% para o subitem 7.02; "
+        "II - cinco por cento (5%) da base de cálculo para os demais serviços. (Redação da Lei 50/2003)"
+    )
+    (trecho,) = semente.documento(semente.fonte(RIO_BRANCO), ("art. 74", lei))
+    assert semente.projeto.rodar("indexar").returncode == 0
+    evidencia = "II - cinco por cento (5%) da base de cálculo para os demais serviços"
+    llama.respostas.append(
+        resposta(encontrou=True, aliquota_percentual=5, evidencia=evidencia, trecho_id=str(trecho), confianca="media")
+    )
+    assert extrair(semente.projeto).returncode == 0
+    (pedido,) = pedidos_de_chat(llama)
+    assert f"[{trecho}] art. 74 (regra geral)" in pedido["messages"][1]["content"]
+    assert achados(semente.projeto)[0]["situacao"] == "com evidência"
+
+
+SUBITEM_SEM_ALIQUOTA = "para os serviços do subitem 1.05, licenciamento de programas"
+
+
+def test_a36_subitem_na_evidencia_e_aliquota_na_regra_geral(par, llama):
+    achado = rodar_um(par, llama, encontrou(par, evidencia=SUBITEM_SEM_ALIQUOTA, aliquota=2))
+    assert (achado["situacao"], achado["trecho_id"], achado["aliquota"]) == ("com evidência", par.outro, 2)
+    assert achado["evidencia"] in OUTRO and "2%" in achado["evidencia"] and "demais serviços" in achado["evidencia"]
+    assert "regra geral" in achado["motivo"] and str(par.lei) in achado["motivo"]
+
+
+@pytest.mark.parametrize(
+    ("evidencia", "aliquota"),
+    [
+        (SUBITEM_SEM_ALIQUOTA, 3),  # a regra geral traz outra alíquota
+        (EVIDENCIA, 2),  # a evidência traz outro percentual
+        ("para os serviços de consultoria em programas de computador", 2),  # não é cópia
+        ("A alíquota do imposto é de 5% para os serviços do subitem 1.05, 1.06 e 1.07", 2),
+    ],
+)
+def test_a36_continua_recusado(par, llama, evidencia, aliquota):
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=aliquota))
+    assert achado["situacao"] == "sem evidência"

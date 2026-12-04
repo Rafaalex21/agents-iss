@@ -125,6 +125,38 @@ Com a conferência tolerante, o 14B no nível 2 ainda acerta 11,4 pontos a mais 
 
 Os níveis 3 e 4 guardam só a amostra escolhida pela votação, e a votação depende das outras amostras; por isso não podem ser reconferidos e precisam rodar de novo com `agents-iss matriz` (T-43). Até lá, as linhas dos níveis 3 e 4 nas tabelas acima são da conferência literal.
 
+## Onde o 14B ainda perde (nível 2, conferência tolerante)
+
+Na execução 19 (14B nível 2 reconferido), os 254 pares do gabarito ficam assim: 103 entregues certos, 19 entregues errados, 63 `não encontrou`, 49 com a alíquota certa recusados pela conferência e 20 errados recusados. A precisão de 84% mostra que, quando entrega, o 14B costuma acertar; o que falta é cobertura. As duas perdas grandes foram examinadas com `scripts/perdas.py`, com amostras lidas à mão.
+
+**Os 63 `não encontrou`.** Todos são pares em que o gabarito vem do cadastro.
+
+| O que o modelo recebeu | Pares |
+|---|---|
+| Um trecho que outra execução usou como evidência da alíquota certa | 14 |
+| A regra geral (`demais serviços`) com a alíquota certa | 12 |
+| Um trecho que cita o subitem ou o item com a alíquota certa | 1 |
+| A alíquota certa em algum trecho, sem citar o subitem nem a regra geral | 14 |
+| Nenhum trecho com a alíquota certa | 22 |
+
+- **27 pares (os três primeiros grupos):** o modelo tinha o que precisava. As observações mostram o padrão: o 14B vê a regra geral e escreve que ela "não é alíquota específica" do subitem, embora o pedido diga que a regra geral vale quando a lei não cita o subitem. Em Natal, por exemplo, o art. 74 (`cinco por cento (5%) [...] para os demais serviços`) estava entre os candidatos de 1.01, e o modelo respondeu que não encontrou.
+- **14 pares ambíguos:** o número aparece em índice de lei, em redução condicionada ou em outro contexto; não dá para dizer que o modelo deveria ter achado.
+- **22 pares sem a alíquota nos candidatos:** em Cuiabá (8) e Aracaju (10), a lei coletada remete a tabelas de alíquotas anexas que não estão na fotografia; o problema é da coleta, e a abstenção está certa diante do que foi coletado. Em Palmas (3) e Boa Vista (1), a regra geral existe na lei coletada, mas o Índice não a enviou. A recuperação de 100% nas tabelas acima não pegou isso porque só mede os pares em que alguma execução achou a evidência.
+- **Aplicar a regra geral automaticamente não resolve:** dos 31 `não encontrou` com uma regra geral numérica entre os candidatos, só 17 trazem a alíquota do gabarito. A correção precisa passar pelo modelo (pedido mais claro sobre a regra geral, ou uma segunda pergunta só sobre ela), não por uma regra fixa.
+
+**Evidência em duas partes.** Das recusas `evidência não contém a alíquota`, 23 do 14B e 24 do 4B tinham a alíquota certa: o modelo citou a descrição do subitem e tirou o número de outro trecho. Se a evidência pudesse ter duas partes (a que identifica o subitem e a que traz a alíquota):
+
+| Execução | Segunda parte aceita em | Certas recuperadas | Erradas que passariam |
+|---|---|---|---|
+| 14B nível 2 (19) | qualquer candidato | 19 | 11 |
+| 14B nível 2 (19) | só a regra geral | 12 | 4 |
+| 4B nível 2 (22) | qualquer candidato | 20 | 15 |
+| 4B nível 2 (22) | só a regra geral | 19 | 8 |
+
+Aceitar a segunda parte em qualquer candidato traz quase tantas erradas quanto certas. Restrita à regra geral, soma uns 5 pontos de acurácia ao 14B com a precisão perto dos 83% de hoje.
+
+**O que isso diz sobre o treino.** Das perdas do 14B, a maior parte vem de onde treino não ajuda (tabelas que faltam na coleta, regra geral fora dos candidatos) ou de onde o harness é mais barato (a regra geral recusada pelo modelo, a evidência em duas partes). Só depois de resolver essas vale medir de novo e decidir se há algo que o treino corrigiria, para o 4B ou para o 14B.
+
 ## Limites
 
 - **Gabarito prata.** Ele vem do cadastro nacional, não da leitura da lei. Os 19 pares em DIVERGE foram conferidos na lei a partir da execução 8 (14B nível 2), o que pode favorecer um pouco essa configuração nesses pares.
@@ -139,6 +171,7 @@ Os níveis 3 e 4 guardam só a amostra escolhida pela votação, e a votação d
 .venv\Scripts\agents-iss avaliar
 .venv\Scripts\agents-iss avaliar --comparar 13 8
 .venv\Scripts\python scripts\recusadas.py 12,15
+.venv\Scripts\python scripts\perdas.py 19 perdas19.json
 .venv\Scripts\agents-iss reconferir
 .venv\Scripts\agents-iss avaliar --comparar 13 22
 ```

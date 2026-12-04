@@ -1,4 +1,4 @@
-"""F5 · Reconferência (A29 a A33): modos E01 a E07 de MODOS_DE_FALHA.md.
+"""F5 · Reconferência (A29 a A37): modos E01 a E07 e A37 de MODOS_DE_FALHA.md.
 
 As execuções "antigas" são feitas com o código atual e depois rebaixadas no banco: as técnicas perdem a conferência
 tolerante e os achados que ela aceita voltam a `sem evidência`, como a conferência literal os gravou na matriz.
@@ -60,7 +60,7 @@ def test_e01_cria_execucao_nova_sem_chamar_o_modelo(par, llama):
     assert foto(par.projeto, 1) == antes
     (_, velha, _), (novo, tecnicas, origem) = execucoes(par.projeto)
     assert (novo, origem) == (2, 1)
-    assert tecnicas == velha + "; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto"
+    assert tecnicas == velha + "; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota"
     novos = [a for a in achados(par.projeto) if a["execucao_id"] == 2]
     assert [a["situacao"] for a in novos] == ["com evidência", "com evidência", "fora do esquema"]
     assert novos[0]["evidencia"] == EVIDENCIA and novos[0]["trecho_id"] == par.lei
@@ -164,3 +164,20 @@ def test_a33_matriz_roda_a_antiga_e_pula_a_reconferida(par, llama):
     assert r.returncode == 0, r.stderr
     assert len(llama.de("/v1/chat/completions")) == pedidos + 3
     assert len(execucoes(par.projeto)) == 3
+
+
+def test_a37_reconferida_com_conferencia_anterior(par, llama):
+    antiga(par, llama)
+    with par.projeto.sql() as con:
+        (velha,) = con.execute("SELECT tecnicas FROM execucao WHERE id = 1").fetchone()
+        con.execute(
+            "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, versao_spec, origem_id) "
+            "SELECT iniciado_em, modelo, quantizacao, tecnicas || '; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto', versao_spec, 1 FROM execucao WHERE id = 1"
+        )
+    r = par.projeto.rodar("reconferir")
+    assert r.returncode == 0, r.stderr
+    assert [(e[0], e[2]) for e in execucoes(par.projeto)] == [(1, None), (2, 1), (3, 1)]
+    assert execucoes(par.projeto)[2][1] == velha + "; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota"
+    r = par.projeto.rodar("reconferir", "--execucao", "2")
+    assert r.returncode == 0, r.stderr
+    assert execucoes(par.projeto)[3][1] == velha + "; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota"

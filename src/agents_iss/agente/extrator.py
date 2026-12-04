@@ -27,7 +27,10 @@ if sys.platform == "win32":
 else:
     import fcntl
 from ..indice import busca
-from .tolerancia import SUFIXO, Casamento, casar, localizar
+from .regra_geral import regras_gerais, tem_percentual
+from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, localizar
+
+PEDIDO = "regra geral marcada no pedido"  # A34
 
 NIVEIS = {
     0: "nível 0: resposta livre, sem gramática",
@@ -57,6 +60,10 @@ ESQUEMA = {
 SISTEMA = """Você lê legislação municipal brasileira e extrai a alíquota do ISS de um serviço da lista da LC 116/2003. Use somente os trechos fornecidos; cada um começa com o número entre colchetes.
 
 - A alíquota do subitem pode vir de três jeitos, nesta ordem de preferência: (1) o trecho cita o subitem pelo número ou pela descrição; (2) o trecho cita o item a que ele pertence (o subitem 1.05 é do item 1), sem excluí-lo; (3) só há a regra geral, como "demais serviços" ou "demais atividades", e nenhum trecho dá alíquota própria ao subitem ou ao item dele.
+- O trecho marcado "(regra geral)" fixa a alíquota dos serviços que a lei não cita. Se nenhum trecho dá alíquota \
+própria ao subitem ou ao item dele, a alíquota do subitem é a da regra geral: responda encontrou true com ela, copie \
+em evidencia a frase da regra geral que traz a alíquota e use o número desse trecho. Nesse caso, não responda que \
+não encontrou só porque a regra geral não cita o subitem.
 - Quando o trecho traz várias redações do mesmo dispositivo, vale a última.
 - A alíquota mínima do imposto (o piso de 2%, "não poderá ser inferior a") não é a alíquota do subitem.
 - Vale a alíquota sem condição. A que depende de condição do contribuinte (requerimento, certificado, \
@@ -225,7 +232,7 @@ def _numero_citado(citado: str, por_id: dict) -> str | None:
     achado = re.fullmatch(r"\s*(?:trecho\s*)?\[?\s*(\d+)\s*\]?\s*(.*?)\s*", citado, re.I | re.S)
     if achado is None or achado.group(1) not in por_id:
         return None
-    resto = achado.group(2)
+    resto = re.sub(r"\s*\(regra geral\)$", "", achado.group(2))  # A34: o cabeçalho marcado
     if resto and " ".join(resto.split()) != " ".join((por_id[achado.group(1)].rotulo or "").split()):
         return None
     return achado.group(1)
@@ -233,6 +240,12 @@ def _numero_citado(citado: str, por_id: dict) -> str | None:
 
 _CODIGO = re.compile(r"(?<![\d.])(\d{1,2})\.(\d{2})(?![\d.])")
 _ITENS = re.compile(r"\bitens?\s+((?:\d{1,2}(?![\d.])(?:\s*(?:,|\be\b)\s*)?)+)", re.I)
+
+
+def enumera(evidencia: str) -> bool:
+    """A evidência lista dois ou mais subitens, ou itens: costuma ser o caso de uma alíquota própria."""
+    lista = re.split(r"(?:exceto|salvo)", evidencia, maxsplit=1, flags=re.I)[0]
+    return len(set(_CODIGO.findall(lista))) >= 2 or bool(_ITENS.search(lista))
 
 
 def fora_da_lista(evidencia: str, subitem: str) -> bool:
@@ -285,6 +298,17 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         return Conferencia("sem evidência", f"evidência não está no trecho {citado_c.trecho_id}", citado_c.trecho_id, evidencia)
     literal = casamento.texto
     if not contem_aliquota(literal, aliquota):
+        # A36: a evidência identifica o subitem sem dar alíquota, e a alíquota está na regra geral enviada
+        if not tem_percentual(literal) and not enumera(literal):
+            for c in candidatos:
+                for clausula in regras_gerais(c.texto):
+                    if contem_aliquota(clausula, aliquota) and not (subitem and fora_da_lista(clausula, subitem)):
+                        return Conferencia(
+                            "com evidência",
+                            f"alíquota pela regra geral do trecho {c.trecho_id}; a evidência do modelo, no trecho "
+                            f"{candidato.trecho_id}, não traz alíquota: {literal[:200]}",
+                            c.trecho_id, clausula,
+                        )  # fmt: skip
         return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
     if subitem and fora_da_lista(literal, subitem):
         return Conferencia(
@@ -296,7 +320,10 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
 def mensagens(
     municipio: str, subitem: str, descricao: str, candidatos: list[busca.Candidato], livre: bool = False
 ) -> list[dict]:
-    trechos = "\n\n".join(f"[{c.trecho_id}] {c.rotulo or ''}\n{c.texto}" for c in candidatos)
+    trechos = "\n\n".join(
+        f"[{c.trecho_id}] {c.rotulo or ''}{' (regra geral)' if regras_gerais(c.texto) else ''}\n{c.texto}"
+        for c in candidatos
+    )
     item = int(subitem.split(".")[0])
     pedido = f"Município: {municipio}\nSubitem {subitem}, do item {item}: {descricao}\n\nTrechos:\n\n{trechos}"
     sistema = SISTEMA + CAMPOS_LIVRES if livre else SISTEMA
@@ -320,7 +347,7 @@ def tecnicas(config: llm.ArquivoModelos, nivel: int = 2) -> str:
     return (
         f"{NIVEIS[nivel]}; temperatura {g.temperatura:g}, semente {g.semente}{amostras}; {b.candidatos} candidatos do Índice "
         f"({config.embeddings.modelo_lote}, {config.reranker.modelo}) com as partes do artigo e a regra geral; "
-        f"alíquota pelo subitem, pelo item ou pela regra geral; {SUFIXO}"
+        f"alíquota pelo subitem, pelo item ou pela regra geral; {PEDIDO}; {CONFERENCIA}"
     )
 
 
@@ -675,7 +702,7 @@ def _reconferir_uma(caminho: Path, spec: Path, origem: int) -> tuple[int, int]:
             "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec, origem_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
-                datetime.now(UTC).isoformat(timespec="seconds"), modelo, quantizacao, f"{velhas}; {SUFIXO}",
+                datetime.now(UTC).isoformat(timespec="seconds"), modelo, quantizacao, _com_conferencia_atual(velhas),
                 adaptador, versao_do_spec(spec), origem,
             ),
         ).lastrowid  # fmt: skip
@@ -706,6 +733,18 @@ def _reconferir_uma(caminho: Path, spec: Path, origem: int) -> tuple[int, int]:
 _CONFERIDAS = ("com evidência", "sem evidência", "não encontrou")
 
 
+def _conferencia_atual(tecnicas: str) -> bool:
+    return tecnicas.endswith(f"; {CONFERENCIA}")
+
+
+def _com_conferencia_atual(tecnicas: str) -> str:
+    """A37: troca a conferência anterior, se houver, pela atual."""
+    for anterior in CONFERENCIAS_ANTERIORES:
+        if tecnicas.endswith(f"; {anterior}"):
+            tecnicas = tecnicas[: -len(f"; {anterior}")]
+    return f"{tecnicas}; {CONFERENCIA}"
+
+
 def reconferir(caminho: Path, spec: Path, pedidas: list[int] | None = None) -> ResumoReconferencia:
     """Aplica a conferência atual às respostas gravadas, sem chamar o modelo (E01 a E06)."""
     with banco.conectar(caminho) as con:
@@ -713,21 +752,24 @@ def reconferir(caminho: Path, spec: Path, pedidas: list[int] | None = None) -> R
             i: (tecnicas, origem)
             for i, tecnicas, origem in con.execute("SELECT id, tecnicas, origem_id FROM execucao ORDER BY id")
         }
-    reconferidas = {origem: i for i, (_, origem) in execucoes.items() if origem is not None}
+    reconferidas = {
+        origem: i for i, (tecnicas, origem) in execucoes.items() if origem is not None and _conferencia_atual(tecnicas)
+    }
     for i in pedidas or []:
         if i not in execucoes:
             raise ErroAgente(f"execução {i} não existe")
         nivel = _nivel_de(execucoes[i][0])
-        if nivel is not None and nivel >= 3 and SUFIXO not in execucoes[i][0]:
+        if nivel is not None and nivel >= 3 and not _conferencia_atual(execucoes[i][0]):
             raise ErroAgente(
                 f"a execução {i} é do nível {nivel}: ela guarda só a amostra escolhida, e a votação depende das "
                 "outras; para medir a conferência atual, rode a célula de novo com agents-iss matriz"
             )
     resumo = ResumoReconferencia()
-    for i in pedidas or [i for i, (tecnicas, _) in execucoes.items() if SUFIXO not in tecnicas]:
+    originais = [i for i, (tecnicas, origem) in execucoes.items() if origem is None and not _conferencia_atual(tecnicas)]
+    for i in pedidas or originais:
         tecnicas, _ = execucoes[i]
         nivel = _nivel_de(tecnicas)
-        if SUFIXO in tecnicas:
+        if _conferencia_atual(tecnicas):
             resumo.puladas.append(f"execução {i} já usa a conferência atual")
         elif i in reconferidas:
             resumo.puladas.append(f"execução {i} já reconferida (execução {reconferidas[i]})")
