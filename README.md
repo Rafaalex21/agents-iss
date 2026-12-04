@@ -166,6 +166,12 @@ Measure every complete run against the reference set: exact accuracy, coverage, 
 .venv\Scripts\agents-iss avaliar
 ```
 
+To see where each reference pair is lost (law not collected, law without the rate, rate not among the passages sent to the model, no answer, wrong rate, right rate rejected by the evidence check, delivered) and the recall per municipality, add `--funil`:
+
+```powershell
+.venv\Scripts\agents-iss avaliar --funil
+```
+
 Runs are made at one of five harness levels with `extrair --nivel N`: 0 free text, 1 grammar, 2 grammar and literal evidence check (the default), 3 adds self-consistency over 3 samples, 4 adds a refinement pass that shows the model why its answer was rejected.
 
 The full experiment matrix (both models at the five levels, listed under `matriz` in `config/modelos.yaml`) runs with one command. Cells that already have a complete run are skipped and an unfinished one is continued, so the same command also resumes:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import banco, llm, status
 from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz, reconferir, travar
-from .avaliacao import gabarito, metricas
+from .avaliacao import funil, gabarito, metricas
 from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
 from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
@@ -343,6 +343,25 @@ NOMES_METRICAS = {
 }
 
 
+def _funil(args: argparse.Namespace) -> int:
+    resultado = funil.funil(args.banco, args.execucao)
+    if args.json:
+        print(json.dumps(resultado, ensure_ascii=False, indent=1))
+        return 0
+    for r in resultado:
+        print(f"Execução {r['execucao']} · {r['modelo']} · nível {r['nivel']} · {r['pares']} pares do gabarito")
+        for etapa, n in r["etapas"].items():
+            print(f"  {etapa}: {n} ({_pct(n / r['pares'])}%)")
+        print(
+            f"  recall: {_pct(r['recall'])}%; municípios com recall de 50% ou mais: "
+            f"{r['municipios_com_recall_de_50']} de {len(r['municipios'])}"
+        )
+        for m in r["municipios"]:
+            perdas = ", ".join(f"{etapa} {n}" for etapa, n in m["etapas"].items() if n and etapa != funil.CERTA)
+            print(f"    {m['nome']}: {m['certos']}/{m['pares']} ({_pct(m['recall'])}%)" + (f"; {perdas}" if perdas else ""))
+    return 0
+
+
 def _avaliar(args: argparse.Namespace) -> int:
     if args.comparar:
         a, b = args.comparar
@@ -351,6 +370,8 @@ def _avaliar(args: argparse.Namespace) -> int:
             baixo, alto = d["ic"]
             print(f"  {nome}: {_pct(d['valor'], True)} pontos [{_pct(baixo, True)}; {_pct(alto, True)}]")
         return 0
+    if args.funil:
+        return _funil(args)
     resultado = metricas.avaliar(args.banco, args.execucao)
     if args.json:
         print(json.dumps(resultado, ensure_ascii=False, indent=1))
@@ -501,6 +522,7 @@ def _analisador() -> argparse.ArgumentParser:
     medir = comandos.add_parser("avaliar", help="mede as execuções completas contra o gabarito (C9)")
     medir.add_argument("--execucao", type=int, action="append", help="padrão: a mais nova de cada configuração")
     medir.add_argument("--comparar", type=int, nargs=2, metavar=("A", "B"), help="B − A, com bootstrap pareado")
+    medir.add_argument("--funil", action="store_true", help="em que etapa cada par do gabarito se perde, e o recall")
     medir.add_argument("--json", action="store_true")
     medir.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     medir.set_defaults(rodar=_avaliar)

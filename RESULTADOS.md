@@ -125,6 +125,43 @@ Com a conferência tolerante, o 14B no nível 2 ainda acerta 11,4 pontos a mais 
 
 Os níveis 3 e 4 guardam só a amostra escolhida pela votação, e a votação depende das outras amostras; por isso não podem ser reconferidos e precisam rodar de novo com `agents-iss matriz` (T-43). Até lá, as linhas dos níveis 3 e 4 nas tabelas acima são da conferência literal.
 
+## Funil do recall
+
+O recall é a fração dos pares do gabarito em que a alíquota certa foi entregue; é a acurácia das tabelas acima com outro nome. `agents-iss avaliar --funil` diz em que etapa cada par se perde. O par em que o modelo deu a alíquota certa fica em "entregue" ou "recusada na conferência"; cada um dos outros vai para a primeira etapa em que se perde. Para as etapas da lei e dos candidatos, o funil procura uma cláusula com a alíquota certa que cite o subitem, o item dele ou a regra geral: um 5% de retenção ou de multa não conta.
+
+Nível 2, regra geral marcada e evidência em duas partes, reconferidas sem o modelo (execuções 26 e 29):
+
+| Etapa em que o par se perde | 14B | 4B |
+|---|---|---|
+| Lei não coletada | 0 | 0 |
+| Lei coletada sem a alíquota certa para o subitem | 47 | 53 |
+| Alíquota na lei, mas fora dos candidatos | 22 | 20 |
+| Modelo sem alíquota | 15 | 0 |
+| Alíquota errada | 18 | 18 |
+| Alíquota certa recusada na conferência | 45 | 84 |
+| **Alíquota certa entregue (recall)** | **107 (42,1%)** | **79 (31,1%)** |
+| Municípios com recall de 50% ou mais | 8 de 13 | 5 de 13 |
+
+Por município, no 14B:
+
+| Município | Recall | Onde perde |
+|---|---|---|
+| Rio Branco | 18/19 | — |
+| Curitiba | 16/19 | modelo |
+| Porto Velho | 15/20 | conferência |
+| Macapá, Florianópolis | 12/20 | conferência; lei sem a alíquota |
+| Porto Alegre, Boa Vista, Palmas | 9 a 10 | conferência e candidatos |
+| Vitória | 3/20 | alíquota errada (15) |
+| Aracaju, Natal | 1 | lei sem a alíquota (Aracaju); modelo e candidatos (Natal) |
+| Cuiabá, Salvador | 0/20 | lei sem a alíquota (12 e 17) |
+
+O que a leitura manual confirmou nos casos de "lei sem a alíquota":
+- **Cuiabá e Aracaju:** a lei coletada remete a tabelas de alíquotas anexas que não estão na fotografia.
+- **Salvador:** a tabela de alíquotas usa códigos próprios do município (`Código 26-C`, `10.0`), não os subitens da LC 116; nem o modelo nem a procura no texto ligam um ao outro.
+- **Florianópolis:** a lei coletada não cita os subitens 1.0x nem os 2% do cadastro para informática; o mais provável é a redução estar numa lei posterior, não coletada.
+
+Essas quatro somam a maior parte das 47 perdas da primeira etapa, e todas são de coleta ou de normalização, não do modelo. A procura no texto é aproximada: uma tabela que separa o código e a alíquota em trechos diferentes pode cair nessa etapa sem que a lei esteja incompleta.
+
 ## Onde o 14B ainda perde (nível 2, conferência tolerante)
 
 Na execução 19 (14B nível 2 reconferido), os 254 pares do gabarito ficam assim: 103 entregues certos, 19 entregues errados, 63 `não encontrou`, 49 com a alíquota certa recusados pela conferência e 20 errados recusados. A precisão de 84% mostra que, quando entrega, o 14B costuma acertar; o que falta é cobertura. As duas perdas grandes foram examinadas com `scripts/perdas.py`, com amostras lidas à mão.

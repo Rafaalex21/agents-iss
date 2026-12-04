@@ -353,6 +353,10 @@ Mede cada execução completa contra o gabarito prata, com intervalo de confian�
 | M07 | Par fora do gabarito entra no denominador | Acurácia e cobertura dividem pelos pares do gabarito; precisão e evidência válida, pelas respostas entregues nesses pares; recuperação, pelos pares do gabarito em que alguma execução achou o trecho com a alíquota certa |
 | M08 | Diferença entre duas execuções sem intervalo, ou com reamostragem não pareada | `--comparar A B` dá B − A em acurácia e cobertura, com bootstrap pareado sobre os mesmos pares |
 | M09 | Abstenção correta sai como número sem base: o gabarito prata não diz quais pares não têm alíquota na lei | Sai como não medida, com o motivo |
+| M10 | Não se sabe em que etapa um par do gabarito se perde, ou o funil conta como perdido na lei um par que o modelo acertou | O par com a alíquota certa respondida fica em entregue ou recusada na conferência; `avaliar --funil` põe cada um dos outros na primeira etapa em que ele se perde: lei não coletada; lei coletada sem a alíquota certa; alíquota na lei, mas fora dos candidatos; modelo sem alíquota; alíquota errada; alíquota certa recusada na conferência; alíquota certa entregue. As etapas somam os pares do gabarito, e o recall é a última sobre o total |
+| M11 | A alíquota parece ter chegado ao modelo porque a recuperação só olha os pares em que alguma execução acertou, ou porque o número aparece em qualquer lugar (5% de retenção, de multa) | O funil procura, no texto dos candidatos de cada par e sem depender de outra execução, uma cláusula que traga a alíquota certa e cite o subitem, o item dele ou a regra geral; o piso (`alíquota mínima`) numa cláusula não esconde a alíquota de outra |
+| M12 | O recall agregado esconde município zerado | O funil sai também por município, com o recall de cada um, e conta quantos municípios chegam a 50% |
+| M13 | Nos níveis 0 e 1, a alíquota certa sem evidência conta como recusada | Nos níveis 0 e 1 não há etapa de conferência: a alíquota certa respondida conta como entregue (M03) |
 
 ## F5 · Reconferência (A29 a A33)
 

@@ -1,4 +1,4 @@
-"""F5 · Métricas (RF-17, T-21): modos M01 a M09 de MODOS_DE_FALHA.md.
+"""F5 · Métricas (RF-17, T-21): modos M01 a M13 de MODOS_DE_FALHA.md.
 
 Cenário: Rio Branco tem lei coletada e os 20 subitens no gabarito, todos com 3%. Cada execução tem achado nos
 600 pares; fora de Rio Branco, todos `não encontrou`. Cada teste dita os achados que importam.
@@ -25,14 +25,15 @@ class Cenario:
             )
 
     def execucao(self, nivel=2, modelo="Qwen3-14B-Q4_K_M.gguf", achados=(), completa=True, candidatos=None):
-        """achados: (subitem, situacao, aliquota, evidencia) em Rio Branco; o resto `não encontrou`."""
+        """achados: (subitem, situacao, aliquota, evidencia[, candidatos]) em Rio Branco; o resto `não encontrou`."""
         with self.projeto.sql() as con:
             e = con.execute(
                 "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, versao_spec) "
                 "VALUES ('2026-12-02T00:00:00', ?, 'Q4_K_M', ?, '0.12.0')",
                 (modelo, f"nível {nivel}: teste"),
             ).lastrowid
-            dados = {s: (sit, a, ev) for s, sit, a, ev in achados}
+            dados = {s: (sit, a, ev) for s, sit, a, ev, *_ in achados}
+            proprios = {x[0]: x[4] for x in achados if len(x) > 4}
             pares = con.execute("SELECT codigo_ibge, subitem_lc116 FROM municipio, servico").fetchall()
             if not completa:
                 pares = pares[:-1]
@@ -47,7 +48,8 @@ class Cenario:
                     "situacao, candidatos) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         codigo, subitem, aliquota, evidencia, self.trecho if evidencia else None, e, sit,
-                        str(self.trecho) if candidatos is None and codigo == RIO_BRANCO else candidatos,
+                        proprios.get(subitem) if codigo == RIO_BRANCO and subitem in proprios
+                        else str(self.trecho) if candidatos is None and codigo == RIO_BRANCO else candidatos,
                     ),
                 )  # fmt: skip
         return e
@@ -159,3 +161,108 @@ def test_m09_abstencao_nao_medida_e_recuperacao(cenario):
     assert valor(resultado[sem_trecho], "recuperacao") == 0.0
     texto = cenario.projeto.rodar("avaliar").stdout
     assert "não medida" in texto
+
+
+PORTO_VELHO = 1100205
+
+
+def funil(cenario, *args):
+    r = cenario.projeto.rodar("avaliar", "--funil", "--json", *args)
+    assert r.returncode == 0, r.stderr
+    return {x["execucao"]: x for x in json.loads(r.stdout)}
+
+
+def test_m10_m11_m12_funil_por_etapa_e_municipio(cenario):
+    alheio = cenario.semente.trecho(
+        cenario.semente.fonte(PORTO_VELHO), "Art. 2. O imposto retido das pessoas físicas é de 5% (cinco por cento)."
+    )  # a alíquota certa aparece, mas não para o subitem: conta como lei sem a alíquota
+    com_regra_geral(cenario)
+    with cenario.projeto.sql() as con:
+        con.executemany(
+            "INSERT INTO gabarito (codigo_ibge, subitem_lc116, aliquota, origem) VALUES (?, '1.01', 5.0, 'cadastro')",
+            [(MACAPA,), (PORTO_VELHO,)],
+        )
+    e = cenario.execucao(
+        achados=[
+            CERTA,
+            SEM_EVIDENCIA,
+            ("1.03", "com evidência", 5.0, "A alíquota dos serviços do item 1 é de 3%"),
+            ("1.04", "sem evidência", 5.0, "texto qualquer"),
+            ("1.05", "fora do esquema", None, None),
+            ("1.06", "não encontrou", None, None, str(alheio)),  # M11: nenhuma execução achou e nada chegou
+        ]
+    )
+    r = funil(cenario)[e]
+    assert r["pares"] == 22
+    assert r["etapas"] == {
+        "lei não coletada": 1,
+        "lei coletada sem a alíquota certa": 1,
+        "alíquota na lei, mas fora dos candidatos": 1,
+        "modelo sem alíquota": 15,
+        "alíquota errada": 2,
+        "alíquota certa recusada na conferência": 1,
+        "alíquota certa entregue": 1,
+    }
+    assert r["recall"] == pytest.approx(1 / 22, abs=1e-6)
+    municipios = {m["codigo_ibge"]: m for m in r["municipios"]}
+    assert (municipios[RIO_BRANCO]["pares"], municipios[RIO_BRANCO]["certos"]) == (20, 1)
+    assert municipios[MACAPA]["etapas"]["lei não coletada"] == 1
+    assert municipios[PORTO_VELHO]["etapas"]["lei coletada sem a alíquota certa"] == 1
+    assert r["municipios_com_recall_de_50"] == 0
+    texto = cenario.projeto.rodar("avaliar", "--funil", "--execucao", str(e))
+    assert texto.returncode == 0, texto.stderr
+    assert "recall" in texto.stdout and "Rio Branco" in texto.stdout and "lei não coletada" in texto.stdout
+
+
+def test_m11_piso_numa_clausula_nao_esconde_a_aliquota(semente):
+    cenario = Cenario.__new__(Cenario)
+    cenario.semente, cenario.projeto = semente, semente.projeto
+    cenario.trecho = semente.trecho(
+        semente.fonte(RIO_BRANCO),
+        "Art. 5. A alíquota mínima do imposto é de 2%. Os demais serviços pagam 3% (três por cento).",
+    )
+    with cenario.projeto.sql() as con:
+        con.execute(
+            "INSERT INTO gabarito (codigo_ibge, subitem_lc116, aliquota, origem) "
+            "SELECT ?, subitem_lc116, 3.0, 'cadastro' FROM servico",
+            (RIO_BRANCO,),
+        )
+    e = cenario.execucao()
+    assert funil(cenario)[e]["etapas"]["modelo sem alíquota"] == 20
+
+
+def test_m12_municipio_chega_a_50(cenario):
+    certas = [(f"{s}", "com evidência", 3.0, "A alíquota dos serviços do item 1 é de 3%") for s in _subitens(cenario)[:10]]
+    com_regra_geral(cenario)
+    e = cenario.execucao(achados=certas)
+    r = funil(cenario)[e]
+    assert r["municipios_com_recall_de_50"] == 1
+    assert r["recall"] == pytest.approx(0.5)
+
+
+def test_m13_niveis_0_e_1_sem_etapa_de_conferencia(cenario):
+    e = cenario.execucao(nivel=1, achados=[SEM_EVIDENCIA])
+    com_regra_geral(cenario)
+    etapas = funil(cenario)[e]["etapas"]
+    assert etapas["alíquota certa entregue"] == 1
+    assert etapas["alíquota certa recusada na conferência"] == 0
+
+
+def _subitens(cenario):
+    with cenario.projeto.sql() as con:
+        return [s for (s,) in con.execute("SELECT subitem_lc116 FROM servico")]
+
+
+def com_regra_geral(cenario):
+    """O texto do cenário cita só o item 1; com a regra geral, a alíquota de 3% vale para os 20 subitens."""
+    with cenario.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = texto || ' Os demais serviços pagam 3% (três por cento).' WHERE id = ?",
+                    (cenario.trecho,))
+
+
+def test_m11_aliquota_sem_subitem_item_nem_regra_geral(cenario):
+    """Sem a regra geral, o 3% do item 1 não sustenta o subitem 7.02."""
+    e = cenario.execucao()
+    etapas = {m["codigo_ibge"]: m for m in funil(cenario)[e]["municipios"]}[RIO_BRANCO]["etapas"]
+    assert etapas["lei coletada sem a alíquota certa"] == 11  # os subitens que não são do item 1
+    assert etapas["modelo sem alíquota"] == 9
