@@ -266,3 +266,25 @@ def test_m11_aliquota_sem_subitem_item_nem_regra_geral(cenario):
     etapas = {m["codigo_ibge"]: m for m in funil(cenario)[e]["municipios"]}[RIO_BRANCO]["etapas"]
     assert etapas["lei coletada sem a alíquota certa"] == 11  # os subitens que não são do item 1
     assert etapas["modelo sem alíquota"] == 9
+
+
+@pytest.mark.parametrize(
+    ("unidade", "etapa"),
+    [("% S / O PREÇO DO SERVIÇO", "modelo sem alíquota"), ("VALOR EM UFIR", "lei coletada sem a alíquota certa")],
+)
+def test_m11_regra_geral_em_linha_de_tabela(semente, unidade, etapa):
+    """A38: a alíquota sem `%` numa coluna cujo cabeçalho diz `%` conta como regra geral no funil."""
+    cenario = Cenario.__new__(Cenario)
+    cenario.semente, cenario.projeto = semente, semente.projeto
+    cenario.trecho = semente.trecho(
+        semente.fonte(RIO_BRANCO),
+        f"CÓDIGO | ESPECIFICAÇÕES | ALÍQUOTA\n |  | {unidade}\n28.0 | Demais serviços de qualquer natureza. | 5",
+    )
+    with cenario.projeto.sql() as con:
+        con.execute(
+            "INSERT INTO gabarito (codigo_ibge, subitem_lc116, aliquota, origem) "
+            "SELECT ?, subitem_lc116, 5.0, 'cadastro' FROM servico",
+            (RIO_BRANCO,),
+        )
+    e = cenario.execucao()
+    assert funil(cenario)[e]["etapas"][etapa] == 20

@@ -43,8 +43,8 @@ def _cita(clausula: str, subitem: str) -> bool:
 
 
 def traz(texto: str, aliquota: float, subitem: str) -> bool:
-    return any(
-        contem_aliquota(c, aliquota) and (_cita(c, subitem) or bool(regras_gerais(c))) for c in clausulas(texto)
+    return any(contem_aliquota(c, aliquota) and _cita(c, subitem) for c in clausulas(texto)) or any(
+        contem_aliquota(r, aliquota) for r in regras_gerais(texto)  # A38: a regra geral da tabela vem do trecho inteiro
     )
 
 

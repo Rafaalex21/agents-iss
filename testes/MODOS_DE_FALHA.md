@@ -198,6 +198,10 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | T30 | Documento que é só um anexo sai como `preâmbulo` | Primeira linha "ANEXO N" abre `anexo`; citar anexo na abertura não muda |
 | T31 | Lista de linhas curtas depois de um título é engolida pelo cabeçalho do trecho seguinte | No máximo 6 linhas de subtítulo; o resto vira trecho da seção |
 | T32 | Documento baixado com texto montado para isso (colchetes, `<>` ou barras repetidas) trava a conversão por retrocesso exponencial da expressão regular | A conversão termina em tempo proporcional ao texto |
+| T33 | Tabela de alíquotas com uma ou outra nota longa numa célula (Cuiabá, Salvador) é lida como texto corrido, e as linhas perdem o código e a alíquota ao lado | Continua tabela, com `tabela N, linha M`, enquanto as células longas forem menos da metade das linhas de dados; com metade ou mais, é diagramação e vira texto |
+| T34 | Tabela que o PDF parte na virada da página vira outra tabela, sem cabeçalho, e as linhas da continuação (a regra geral de Salvador) perdem a unidade das colunas | Tabela logo depois de outra, com o mesmo número de colunas e sem cabeçalho próprio, continua a anterior: mesma numeração e o mesmo cabeçalho. Com texto no meio, ou com outro número de colunas, é outra tabela |
+| T35 | Cabeçalho em duas linhas (a segunda diz `% sobre o preço do serviço`) vira linha de dados, e as linhas seguintes ficam sem a unidade | As linhas do começo da tabela em que nenhuma célula começa por número (um ano no meio do texto, como `BASE DE CÁLCULO 2026`, não conta), até três, formam o cabeçalho, com uma linha de dados ao menos |
+| T36 | Linha de tabela longa (com as notas ao lado) é dividida pelo limite de tamanho e os pedaços ficam sem o cabeçalho, ou o cabeçalho fica sozinho num pedaço | Cada pedaço da linha leva o cabeçalho e cabe no limite (T13) |
 
 ## F2 · OCR local (RF-06)
 
@@ -286,6 +290,7 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A35 | Item da lista com `demais serviços relacionados` na descrição, ou regra geral sem percentual, é tratado como regra geral | Regra geral é só a cláusula (separada por `;`, ponto final ou inciso) que fala em demais serviços, atividades, itens ou subitens e traz um percentual |
 | A36 | A evidência copiada identifica o subitem (a descrição dele na lista) mas não traz alíquota, que vem da regra geral, e o achado é recusado | Se a evidência é cópia de um trecho enviado, não traz percentual nenhum, e uma regra geral enviada traz exatamente a alíquota respondida, o achado vale: aponta para a regra geral, grava a cláusula dela como evidência e diz no motivo que a alíquota veio da regra geral e qual trecho o modelo citou. Regra geral com outra alíquota, evidência com outro percentual, que enumera subitens ou itens (sinal de alíquota própria) ou que não é cópia continuam recusadas |
 | A37 | Reconferir uma execução já reconferida com uma conferência anterior mistura as conferências nas técnicas | `tecnicas` termina com a conferência usada; a reconferência troca a conferência anterior pela atual e parte das respostas da execução original |
+| A38 | Regra geral em linha de tabela, com a alíquota sem `%` (`28.0 \| Demais serviços \| 5`) e o `%` só no cabeçalho da coluna, não é reconhecida: não vai marcada no pedido, não serve de fonte na evidência em duas partes, e o funil conta o par como lei sem a alíquota | Na linha de tabela, a célula que fala em demais serviços seguida de uma célula que começa por um número, numa coluna cujo cabeçalho tem `%`, é regra geral; a cláusula é o texto da linha da célula dos demais serviços até esse número. Número em coluna sem `%` no cabeçalho (UFIR, R$) não é |
 
 ## F4 · Conciliador (RF-12, RN-01, RN-02)
 

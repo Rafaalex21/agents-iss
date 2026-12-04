@@ -631,7 +631,7 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("; regra geral marcada no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota")
+    assert tecnicas.endswith("; regra geral marcada no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela")
 
 
 def test_a34_regra_geral_marcada_no_pedido(par, llama):
@@ -698,4 +698,36 @@ def test_a36_subitem_na_evidencia_e_aliquota_na_regra_geral(par, llama):
 )
 def test_a36_continua_recusado(par, llama, evidencia, aliquota):
     achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=aliquota))
+    assert achado["situacao"] == "sem evidência"
+
+
+TABELA_REGRA = (
+    "CÓDIGO | ESPECIFICAÇÕES | ALÍQUOTA\n |  | {unidade}\n"
+    "28.0 Nota 3. | Demais serviços de qualquer natureza, constante na lista de serviços. | 2 Nota 1."
+)
+
+
+def _regra_em_tabela(par, unidade):
+    with par.projeto.sql() as con:
+        con.execute(
+            "UPDATE trecho SET rotulo = 'tabela 1, linha 24', texto = ? WHERE id = ?",
+            (TABELA_REGRA.format(unidade=unidade), par.outro),
+        )
+    assert par.projeto.rodar("indexar").returncode == 0
+
+
+def test_a38_regra_geral_em_linha_de_tabela(par, llama):
+    _regra_em_tabela(par, "% S / O PREÇO DO SERVIÇO")
+    achado = rodar_um(par, llama, encontrou(par, evidencia=SUBITEM_SEM_ALIQUOTA, aliquota=2))
+    (pedido,) = pedidos_de_chat(llama)
+    assert f"[{par.outro}] tabela 1, linha 24 (regra geral)" in pedido["messages"][1]["content"]
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.outro)
+    assert achado["evidencia"] == "Demais serviços de qualquer natureza, constante na lista de serviços. | 2"
+
+
+def test_a38_numero_em_coluna_sem_percentual_nao_e_regra_geral(par, llama):
+    _regra_em_tabela(par, "VALOR EM UFIR")
+    achado = rodar_um(par, llama, encontrou(par, evidencia=SUBITEM_SEM_ALIQUOTA, aliquota=2))
+    (pedido,) = pedidos_de_chat(llama)
+    assert "(regra geral)" not in pedido["messages"][1]["content"]
     assert achado["situacao"] == "sem evidência"

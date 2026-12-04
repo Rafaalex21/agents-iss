@@ -189,6 +189,68 @@ def test_t04_tabela_de_documento_word(acervo):
     assert trechos[2][1] == "Item | Alíquota\n1.02 | 3%"
 
 
+NOTA_LONGA = "Nota: " + "Não se beneficiam da alíquota especial os prestadores inscritos fora do município. " * 9
+
+
+def test_t33_nota_longa_nao_desfaz_a_tabela(acervo):
+    linhas = [["Código", "Serviço", "Alíquota"], ["1.0", "Transporte coletivo", "2"], ["2.0", "Saúde, item 4", "3"],
+              ["3.0", "Cooperativas", "2"], ["28.0", "Demais serviços", "5"], ["", NOTA_LONGA, ""]]  # fmt: skip
+    html = "<table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in l) + "</tr>" for l in linhas) + "</table>"
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", html))
+    assert rotulos(trechos)[:5] == ["art. 1", *(f"tabela 1, linha {n}" for n in range(1, 5))]
+    assert texto_de(trechos, "tabela 1, linha 4") == "Código | Serviço | Alíquota\n28.0 | Demais serviços | 5"
+    trechos = acervo.lido(docx("Art. 1º Vale a tabela.", tabela=linhas), DOCX)
+    assert texto_de(trechos, "tabela 1, linha 2") == "Código | Serviço | Alíquota\n2.0 | Saúde, item 4 | 3"
+
+
+def test_t33_texto_longo_em_metade_das_linhas_e_diagramacao(acervo):
+    linhas = [["Primeiro", NOTA_LONGA], ["Segundo", "Curto."], ["Terceiro", NOTA_LONGA]]
+    html = "<table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in l) + "</tr>" for l in linhas) + "</table>"
+    assert not any(r.startswith("tabela") for r in rotulos(acervo.lido(pagina("Art. 1º Vale o anexo.", html))))
+
+
+def tabela_html(*linhas) -> str:
+    return "<table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in l) + "</tr>" for l in linhas) + "</table>"
+
+
+def test_t34_tabela_partida_na_pagina_continua_a_anterior(acervo):
+    primeira = tabela_html(["Código", "Serviço", "Alíquota"], ["1.0", "Transporte", "2"], ["2.0", "Saúde", "3"])
+    continuacao = tabela_html(["27.0", "Cooperativas", "2"], ["28.0", "Demais serviços", "5"])
+    outra = tabela_html(["Faixa", "Valor"], ["A", "5%"])
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", primeira, continuacao, outra, "Art. 2º Fim.", continuacao))
+    assert rotulos(trechos) == [
+        "art. 1",
+        *(f"tabela 1, linha {n}" for n in range(1, 5)),
+        "tabela 2, linha 1",
+        "art. 2",
+        "tabela 3, linha 1",
+        "tabela 3, linha 2",
+    ]
+    assert texto_de(trechos, "tabela 1, linha 4") == "Código | Serviço | Alíquota\n28.0 | Demais serviços | 5"
+    assert texto_de(trechos, "tabela 3, linha 2") == "28.0 | Demais serviços | 5"  # com texto no meio, é outra
+
+
+def test_t35_cabecalho_em_duas_linhas(acervo):
+    html = tabela_html(
+        ["Código", "Serviço", "Base 2026"], ["", "", "% sobre o preço"], ["1.0", "Transporte", "2"], ["2.0", "Saúde", "3"]
+    )
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", html))
+    assert rotulos(trechos) == ["art. 1", "tabela 1, linha 1", "tabela 1, linha 2"]
+    assert texto_de(trechos, "tabela 1, linha 2") == "Código | Serviço | Base 2026\n |  | % sobre o preço\n2.0 | Saúde | 3"
+
+
+def test_t36_linha_longa_de_tabela_leva_o_cabecalho_em_cada_pedaco(acervo):
+    notas = "Nota: os prestadores inscritos fora do município não se beneficiam da alíquota especial. " * 60
+    html = tabela_html(["Código", "Serviço", "Alíquota"], ["", "", "% sobre o preço"], ["1.0", "Transporte", "2"],
+                       ["28.0", "Demais serviços", f"5 {notas}"])  # fmt: skip
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", html))
+    pedacos = [t for r, t in trechos if r == "tabela 1, linha 2"]
+    assert len(pedacos) > 1 and all(len(t) <= 3000 for t in pedacos)
+    cabecalho = "Código | Serviço | Alíquota\n |  | % sobre o preço\n"
+    assert all(t.startswith(cabecalho) for t in pedacos)
+    assert pedacos[0].startswith(cabecalho + "28.0 | Demais serviços | 5 Nota")
+
+
 def test_t05_referencia_e_citacao_nao_abrem_artigo(acervo):
     trechos = acervo.lido(
         pagina(

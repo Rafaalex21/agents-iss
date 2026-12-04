@@ -14,9 +14,13 @@ from difflib import SequenceMatcher
 # A33, A37: a conferência usada fecha `execucao.tecnicas`; as anteriores são trocadas na reconferência
 CONFERENCIA = (
     "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
-    "da alíquota"
+    "da alíquota, também na linha de tabela"
 )
-CONFERENCIAS_ANTERIORES = ("conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto",)
+CONFERENCIAS_ANTERIORES = (
+    "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
+    "da alíquota",
+    "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto",
+)
 SEMELHANCA = 0.9
 MINIMO_APROXIMADO = 40  # abaixo disso, uma letra muda o sentido: só vale a cópia exata ou normalizada
 

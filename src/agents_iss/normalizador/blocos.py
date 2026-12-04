@@ -46,7 +46,9 @@ def _tabela_ou_texto(linhas: list[list[str]]) -> tuple[list[Linha], Tabela | Non
     linhas = [linha for linha in linhas if any(linha)]
     celulas = [c for linha in linhas for c in linha if c]
     dados = sum(sum(bool(c) for c in linha) >= 2 for linha in linhas)
-    if dados < 2 or any(len(c) > _CELULA_LONGA or _CELULA_DE_TEXTO.match(c) for c in celulas):
+    # T33: uma nota longa aqui e ali não desfaz a tabela de alíquotas; texto longo em metade das linhas é diagramação
+    longas = sum(len(c) > _CELULA_LONGA for c in celulas)
+    if dados < 2 or longas * 2 >= dados or any(_CELULA_DE_TEXTO.match(c) for c in celulas):
         return [Linha(c) for c in celulas], None
     antes = []
     while sum(bool(c) for c in linhas[0]) < 2:

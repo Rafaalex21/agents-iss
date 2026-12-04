@@ -120,23 +120,23 @@ def _partir(linha: Linha) -> list[Linha]:
     return [Linha(p, linha.titulo and n == 0, linha.italico, linha.pagina) for n, p in enumerate(partes) if p]
 
 
-def _dividir(texto: str) -> list[str]:
+def _dividir(texto: str, limite: int = TAMANHO_MAXIMO) -> list[str]:
     """Partes de até TAMANHO_MAXIMO, cortando de preferência entre linhas, depois entre frases."""
     pedacos: list[tuple[str, str]] = []  # (texto, separador que vem antes)
     for linha in texto.split("\n"):
         separador = "\n"
-        while len(linha) > TAMANHO_MAXIMO:
-            corte = max(linha.rfind(". ", 0, TAMANHO_MAXIMO), linha.rfind("; ", 0, TAMANHO_MAXIMO)) + 1
+        while len(linha) > limite:
+            corte = max(linha.rfind(". ", 0, limite), linha.rfind("; ", 0, limite)) + 1
             if corte <= 0:
-                corte = linha.rfind(" ", 0, TAMANHO_MAXIMO + 1)
+                corte = linha.rfind(" ", 0, limite + 1)
             if corte <= 0:
-                corte = TAMANHO_MAXIMO
+                corte = limite
             pedacos.append((linha[:corte].rstrip(), separador))
             linha, separador = linha[corte:].lstrip(), " "
         pedacos.append((linha, separador))
     partes: list[str] = []
     for pedaco, separador in pedacos:
-        if partes and len(partes[-1]) + 1 + len(pedaco) <= TAMANHO_MAXIMO:
+        if partes and len(partes[-1]) + 1 + len(pedaco) <= limite:
             partes[-1] += separador + pedaco
         else:
             partes.append(pedaco)
@@ -205,28 +205,58 @@ class _Montagem:
     def tabela(self, numero: int, tabela: Tabela) -> None:
         self.pagina = None
         linhas = [" | ".join(celulas).rstrip(" |") for celulas in tabela.linhas]
-        cabecalho = None
-        if not any(c.isdigit() for c in linhas[0]):
-            cabecalho, linhas = linhas[0], linhas[1:]
+        # T35: as linhas sem número no começo, até três, formam o cabeçalho (a segunda pode dizer a unidade)
+        topo = 0
+        while topo < min(3, len(linhas) - 1) and _cabecalho(tabela.linhas[topo]):
+            topo += 1
+        cabecalho = "\n".join(linhas[:topo]) or None
+        linhas = linhas[topo:]
         for n, texto in enumerate(linhas, 1):
             self.abrir(f"tabela {numero}, linha {n}", *([cabecalho] if cabecalho else []), texto)
+            self.aberto.append(len(self.aberto[1]) - 1)  # T36: quantas linhas vêm antes da linha de dados
         self.aberto, self.ultima_tabela = None, numero
 
     def terminar(self) -> list[tuple[str, str, str | None]]:
         if self.titulos:
             self.abrir(self.secao)
-        return [
-            (rotulo, parte, ",".join(map(str, sorted(paginas))) or None)
-            for rotulo, linhas, paginas in self.trechos
-            for parte in _dividir("\n".join(linhas))
-        ]
+        saida = []
+        for rotulo, linhas, paginas, *antes in self.trechos:
+            partes = _dividir("\n".join(linhas))
+            topo = "\n".join(linhas[: antes[0]]) if antes else ""
+            if len(partes) > 1 and topo and len(topo) <= TAMANHO_MAXIMO // 2:
+                # T36: cada pedaço da linha de tabela leva o cabeçalho
+                partes = [f"{topo}\n{p}" for p in _dividir(linhas[-1], TAMANHO_MAXIMO - len(topo) - 1)]
+            saida += [(rotulo, parte, ",".join(map(str, sorted(paginas))) or None) for parte in partes]
+        return saida
+
+
+def _cabecalho(celulas: list[str]) -> bool:
+    """T35: linha de cabeçalho é a que não tem célula começando por número (`BASE DE CÁLCULO 2026` é cabeçalho)."""
+    return not any(c.strip()[:1].isdigit() for c in celulas)
+
+
+def _continuacoes(blocos: list[Bloco]) -> list[Bloco]:
+    """T34: a tabela que o PDF partiu na virada da página volta a ser uma, com o cabeçalho da primeira parte."""
+    saida: list[Bloco] = []
+    for bloco in blocos:
+        anterior = saida[-1] if saida else None
+        if (
+            isinstance(bloco, Tabela)
+            and isinstance(anterior, Tabela)
+            and max(map(len, bloco.linhas)) == max(map(len, anterior.linhas))
+            and not _cabecalho(bloco.linhas[0])
+        ):
+            saida[-1] = Tabela(anterior.linhas + bloco.linhas)
+        else:
+            saida.append(bloco)
+    return saida
 
 
 def segmentar(blocos: list[Bloco]) -> list[tuple[str, str, str | None]]:
     """(rótulo, texto, páginas lidas por OCR) na ordem do documento. As páginas vêm como "3,4", ou None."""
     montagem = _Montagem()
     tabelas = 0
-    for bloco in _sem_repeticoes(blocos):
+    for bloco in _continuacoes(_sem_repeticoes(blocos)):
         if isinstance(bloco, Tabela):
             tabelas += 1
             montagem.tabela(tabelas, bloco)
