@@ -52,6 +52,8 @@ _DIVISAO = re.compile(
 _NUMERO_DE_PAGINA = re.compile(r"^(?:p[áa]gina\s*)?\d+\s*(?:/|de)\s*\d+$", re.I)
 _NAO_E_CABECALHO = re.compile(r"%|R\$|UPF|(?i:revogad|vetad)")
 _CODIGO_DE_TABELA = re.compile(r"\d{1,2}\.\d{1,2}(?![\d%])")
+_LINHA_DE_GRUPO = re.compile(r"(\d{1,2})\.(\d{1,2})(?![\d.,%])")
+GRUPO_MAXIMO = 600
 REPETICOES = 8
 SUBTITULOS = 6  # linhas curtas que ainda contam como parte de um título
 
@@ -213,8 +215,14 @@ class _Montagem:
         linhas = [" | ".join(linha).rstrip(" |") for linha in celulas]
         cabecalho = "\n".join(linhas[:topo]) or None
         linhas = linhas[topo:]
+        grupo = None  # T38: (N, a linha N.0 que abriu o grupo)
         for n, texto in enumerate(linhas, 1):
-            self.abrir(f"tabela {numero}, linha {n}", *([cabecalho] if cabecalho else []), texto)
+            codigo = _LINHA_DE_GRUPO.match(texto)
+            abre = codigo and int(codigo[2]) == 0
+            if not codigo or abre or not grupo or grupo[0] != codigo[1]:
+                grupo = (codigo[1], texto) if abre and len(texto) <= GRUPO_MAXIMO else None
+            do_grupo = [grupo[1]] if grupo and not abre else []
+            self.abrir(f"tabela {numero}, linha {n}", *([cabecalho] if cabecalho else []), *do_grupo, texto)
             self.aberto.append(len(self.aberto[1]) - 1)  # T36: quantas linhas vêm antes da linha de dados
         self.aberto, self.ultima_tabela = None, numero
 

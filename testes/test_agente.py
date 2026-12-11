@@ -630,7 +630,7 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("; regra geral marcada no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo e com pedaços omitidos")
+    assert tecnicas.endswith("; regra geral e alíquota com condição marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos e sem alíquota de programa de incentivo")
 
 
 def test_a34_regra_geral_marcada_no_pedido(par, llama):
@@ -791,4 +791,53 @@ def test_a41_subitens_da_excecao_nao_sao_lista(par, llama):
         con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (f"Art. 10. O imposto incide {evidencia}.", par.lei))
     assert par.projeto.rodar("indexar").returncode == 0
     achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=2))
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.outro)
+
+
+@pytest.mark.parametrize(
+    ("texto", "marca"),
+    [
+        ("21.0 | Informática, no âmbito do programa RENOVA CENTRO | 2\n21.01 | Programação | 2", True),
+        ("21.0 | Informática | 2\n21.01 | Programação | 2", False),
+        ("Art. 11. A isenção vale no âmbito do programa RENOVA CENTRO.", False),
+        ("28.0 | Demais serviços: 5% | Nota: 2% no âmbito do programa RENOVA CENTRO", False),
+    ],
+)
+def test_a42_aliquota_com_condicao_marcada_no_pedido(par, llama, texto, marca):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.outro))
+    assert par.projeto.rodar("indexar").returncode == 0
+    rodar_um(par, llama, resposta())
+    (pedido,) = pedidos_de_chat(llama)
+    usuario = pedido["messages"][1]["content"]
+    assert (f"[{par.outro}] art. 11 (alíquota com condição" in usuario) == marca
+    assert ("(regra geral)" in usuario) == ("Demais" in texto)
+
+
+PROGRAMA = "21.0 | Informática, no âmbito do programa RENOVA CENTRO | 2\n21.01 | Programação de computadores | 2"
+
+
+@pytest.mark.parametrize(
+    ("texto", "evidencia", "aliquota", "situacao"),
+    [
+        (PROGRAMA, "21.01 | Programação de computadores | 2", 2, "sem evidência"),
+        (PROGRAMA.replace(", no âmbito do programa RENOVA CENTRO", ""), "21.01 | Programação de computadores | 2", 2, "com evidência"),
+        ("28.0 | Demais serviços: 4% | Nota: 2% no âmbito do programa RENOVA CENTRO", "28.0 | Demais serviços: 4%", 4, "com evidência"),
+    ],
+)
+def test_a43_aliquota_de_programa_e_recusada(par, llama, texto, evidencia, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=aliquota))
+    assert (achado["situacao"], achado["trecho_id"]) == (situacao, par.lei)
+    if situacao == "sem evidência":
+        assert "programa de incentivo" in achado["motivo"]
+
+
+def test_a43_duas_partes_com_a_regra_geral_continua_valendo(par, llama):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (PROGRAMA, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia="21.01 | Programação de computadores", aliquota=2))
     assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.outro)

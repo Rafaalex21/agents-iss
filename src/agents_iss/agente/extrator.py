@@ -27,10 +27,10 @@ if sys.platform == "win32":
 else:
     import fcntl
 from ..indice import busca
-from .regra_geral import regras_gerais, tem_percentual
+from .regra_geral import com_condicao, regras_gerais, tem_percentual
 from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, casar_pedacos, localizar
 
-PEDIDO = "regra geral marcada no pedido"  # A34
+PEDIDO = "regra geral e alíquota com condição marcadas no pedido"  # A34, A42
 
 NIVEIS = {
     0: "nível 0: resposta livre, sem gramática",
@@ -322,17 +322,27 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         return Conferencia(
             "sem evidência", f"a evidência enumera subitens e não cita o {subitem}", candidato.trecho_id, literal
         )
+    if com_condicao(candidato.texto) and not regras_gerais(candidato.texto):  # A43
+        return Conferencia("sem evidência", "a alíquota só vale no programa de incentivo", candidato.trecho_id, literal)
     trazem = [p for p in pedacos if contem_aliquota(p, aliquota)]  # o que se grava é contínuo na lei
     if not trazem:
         return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
     return Conferencia("com evidência", casamento.motivo, candidato.trecho_id, trazem[0])
 
 
+def _marca(texto: str) -> str:
+    if regras_gerais(texto):
+        return " (regra geral)"
+    if com_condicao(texto):
+        return " (alíquota com condição: só vale no programa de incentivo, não é a do subitem)"
+    return ""
+
+
 def mensagens(
     municipio: str, subitem: str, descricao: str, candidatos: list[busca.Candidato], livre: bool = False
 ) -> list[dict]:
     trechos = "\n\n".join(
-        f"[{c.trecho_id}] {c.rotulo or ''}{' (regra geral)' if regras_gerais(c.texto) else ''}\n{c.texto}"
+        f"[{c.trecho_id}] {c.rotulo or ''}{_marca(c.texto)}\n{c.texto}"
         for c in candidatos
     )
     item = int(subitem.split(".")[0])

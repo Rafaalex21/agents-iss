@@ -277,6 +277,32 @@ def test_t37_sem_prova_o_cabecalho_fica_como_veio(acervo, cabecalho, linhas):
     assert texto_de(trechos, "tabela 1, linha 1").startswith(" | ".join(cabecalho[0]))
 
 
+def test_t38_linha_do_grupo_acompanha_as_do_grupo(acervo):
+    grupo = "21.0 | Serviços de informática, no âmbito do programa RENOVA CENTRO | 2"
+    tabela = tabela_html(
+        ["Código", "Serviço", "Alíquota"],
+        grupo.split(" | "),
+        ["21.01", "Programação", "2"],
+        ["21.02", "Jogos", "2"],
+        ["22.01", "Arquitetura", "3"],
+        ["21.03", "Páginas", "2"],
+    )
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", tabela, "Art. 2º Fim.", tabela_html(["Código", "Serviço"], ["21.01", "Outra"], ["21.02", "Mais"])))
+    cabecalho = "Código | Serviço | Alíquota\n"
+    assert texto_de(trechos, "tabela 1, linha 1") == cabecalho + grupo
+    assert texto_de(trechos, "tabela 1, linha 2") == f"{cabecalho}{grupo}\n21.01 | Programação | 2"
+    assert texto_de(trechos, "tabela 1, linha 3") == f"{cabecalho}{grupo}\n21.02 | Jogos | 2"
+    assert texto_de(trechos, "tabela 1, linha 4") == cabecalho + "22.01 | Arquitetura | 3"
+    assert texto_de(trechos, "tabela 1, linha 5") == cabecalho + "21.03 | Páginas | 2"  # o grupo já tinha acabado
+    assert texto_de(trechos, "tabela 2, linha 1") == "Código | Serviço\n21.01 | Outra"
+
+
+def test_t38_linha_do_grupo_longa_demais_nao_acompanha(acervo):
+    tabela = tabela_html(["Código", "Serviço"], ["21.0", "Informática " * 60], ["21.01", "Programação"], ["21.02", "Jogos"])
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", tabela))
+    assert texto_de(trechos, "tabela 1, linha 2") == "Código | Serviço\n21.01 | Programação"
+
+
 def test_t05_referencia_e_citacao_nao_abrem_artigo(acervo):
     trechos = acervo.lido(
         pagina(

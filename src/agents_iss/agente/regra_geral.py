@@ -3,6 +3,7 @@
 import re
 
 _DEMAIS = re.compile(r"\bdemais\s+(?:servi[çc]os|atividades|itens|subitens)\b", re.I)
+_PROGRAMA = re.compile(r"\bno\s+[âa]mbito\s+do\s+programa\b", re.I)
 _PERCENTUAL = re.compile(r"\d+(?:[.,]\d+)?\s*%|\bpor\s+cento\b", re.I)
 _COLUNA = " | "  # o separador das células na linha de tabela (trechos.py)
 _NUMERO_NA_CELULA = re.compile(r"\s*\d+(?:[.,]\d+)?(?![\d.,])")
@@ -45,6 +46,11 @@ def _em_tabela(texto: str) -> list[str]:
 def regras_gerais(texto: str) -> list[str]:
     """As cláusulas do trecho que fixam a alíquota dos demais serviços, como estão no texto."""
     return [c for c in clausulas(texto) if _DEMAIS.search(c) and _PERCENTUAL.search(c)] + _em_tabela(texto)
+
+
+def com_condicao(texto: str) -> bool:
+    """A42: a linha de tabela cuja alíquota só vale num programa de incentivo do município."""
+    return _COLUNA in texto and bool(_PROGRAMA.search(texto))
 
 
 def tem_percentual(texto: str) -> bool:
