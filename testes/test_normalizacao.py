@@ -251,6 +251,32 @@ def test_t36_linha_longa_de_tabela_leva_o_cabecalho_em_cada_pedaco(acervo):
     assert pedacos[0].startswith(cabecalho + "28.0 | Demais serviços | 5 Nota")
 
 
+TROCADO = ["ALÍQUOTA", "ESPECIFICAÇÕES", "CÓDIGO"]
+CODIGOS = [["1.0", "Transporte", "2"], ["2.0", "Saúde", "3"], ["21.01", "Programação", "2"], ["28.0", "Demais", "5"]]
+
+
+def test_t37_titulos_de_coluna_trocados(acervo):
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", tabela_html(TROCADO, ["", "", "% sobre o preço"], *CODIGOS)))
+    assert texto_de(trechos, "tabela 1, linha 4") == (
+        "CÓDIGO | ESPECIFICAÇÕES | ALÍQUOTA\n |  | % sobre o preço\n28.0 | Demais | 5"
+    )
+
+
+@pytest.mark.parametrize(
+    ("cabecalho", "linhas"),
+    [
+        ([TROCADO], CODIGOS),  # sem o %, não dá para saber
+        ([TROCADO, ["% sobre o preço", "", ""]], CODIGOS),  # o % está na alíquota
+        ([["CÓDIGO", "ESPECIFICAÇÕES", "ALÍQUOTA"], ["", "", "% sobre o preço"]], CODIGOS),  # já está certo
+        ([TROCADO, ["", "", "% do total"]], [[a, "Serviço", "10"] for a in ("2.0", "2.0", "5.0", "5.0", "2.0")]),
+        ([TROCADO, ["", "", "% do total"]], [[a, "Serviço", "10"] for a in ("2", "3", "4", "5")]),
+    ],
+)
+def test_t37_sem_prova_o_cabecalho_fica_como_veio(acervo, cabecalho, linhas):
+    trechos = acervo.lido(pagina("Art. 1º Vale o anexo.", tabela_html(*cabecalho, *linhas)))
+    assert texto_de(trechos, "tabela 1, linha 1").startswith(" | ".join(cabecalho[0]))
+
+
 def test_t05_referencia_e_citacao_nao_abrem_artigo(acervo):
     trechos = acervo.lido(
         pagina(

@@ -110,7 +110,7 @@ Invoke-WebRequest https://github.com/tesseract-ocr/tessdata_best/raw/9ddc24e750e
 
 ### Extraction (local models)
 
-Models run on this machine through [llama-swap](https://github.com/mostlygeek/llama-swap) and [llama.cpp](https://github.com/ggml-org/llama.cpp); no text leaves it. `config/modelos.yaml` lists the server address, the embedding and reranker models (Qwen3-Embedding-0.6B and Qwen3-Reranker-0.6B) and the extraction models (Qwen3 4B and 14B, GGUF Q4_K_M), each with its source commit and SHA-256. The model names in that file must match profiles in your llama-swap configuration.
+Models run on this machine through [llama-swap](https://github.com/mostlygeek/llama-swap) and [llama.cpp](https://github.com/ggml-org/llama.cpp); no text leaves it. `config/modelos.yaml` lists the server address, the embedding and reranker models (Qwen3-Embedding-0.6B and Qwen3-Reranker-0.6B) and the extraction models (Ternary Bonsai 2.5 27B, the main one; Qwen3 4B and 14B, used in the experiment matrix; and Qwen 4 35B-A3B), each with its source commit and SHA-256. The model names in that file must match profiles in your llama-swap configuration.
 
 Compute the vectors of the passages that do not have one yet. It resumes where it stopped; `--refazer` starts over, which is needed after changing the embedding model:
 
@@ -127,7 +127,7 @@ See the candidate passages for one municipality and service (IBGE code and LC 11
 Run the agent over the pairs and record one finding per pair, linked to a run in the `execucao` table (model, quantization, techniques and spec version). The answer is constrained by the JSON schema in section 6 of the spec, and the cited evidence must appear in the cited passage and contain the rate; otherwise the finding is marked `sem evidência`. Each pair is saved when it finishes, so an interrupted run continues with `--continuar <run id>`:
 
 ```powershell
-.venv\Scripts\agents-iss extrair --modelo qwen3-14b
+.venv\Scripts\agents-iss extrair --modelo bonsai-27b
 ```
 
 `--municipio` and `--subitem` (both repeatable) limit the run to some pairs.

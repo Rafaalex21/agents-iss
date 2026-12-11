@@ -41,6 +41,19 @@ modelos:
     quantizacao: Q4_K_M
     origem: Qwen/Qwen3-4B-GGUF@bc640142c66e1fdd12af0bd68f40445458f3869b
     sha256: 7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5
+  # Testes de dezembro de 2026, no llama.cpp b13171 (os outros seguem no b11932)
+  qwen4-35b:
+    nome_no_servidor: agents-iss-qwen4-35b
+    arquivo: Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf  # a segunda parte é a tabela de n-gramas
+    quantizacao: UD-Q4_K_M
+    origem: unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad
+    sha256: d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433
+  bonsai-27b:  # o modelo principal (D-29)
+    nome_no_servidor: agents-iss-bonsai-27b
+    arquivo: Ternary-Bonsai-2.5-27B-Q2_0.gguf
+    quantizacao: Q2_0
+    origem: prism-ml/Ternary-Bonsai-2.5-27B-GGUF@28a7093cc25bc151cc2b284c5570f12ce343fdcf
+    sha256: 84496171ca79d4d33fb45612a2afd8303ec494baf916281023b7dc9cb3b3b9fa
 
 # Matriz da F5 (T-22): células MODELO:NÍVEL que `agents-iss matriz` roda, uma por vez, na ordem. Interrompida
 # (`agents-iss pausar`, Ctrl+C ou PC desligado), basta rodar de novo: pula as completas e continua a incompleta.

@@ -157,7 +157,6 @@ def test_a05_trecho_fora_dos_candidatos(par, llama, trecho):
     [
         {"encontrou": True, "aliquota_percentual": None},
         {"encontrou": True, "evidencia": None},
-        {"encontrou": True, "trecho_id": None},
         {"encontrou": False},
     ],
 )
@@ -631,7 +630,7 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("; regra geral marcada no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela")
+    assert tecnicas.endswith("; regra geral marcada no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo e com pedaços omitidos")
 
 
 def test_a34_regra_geral_marcada_no_pedido(par, llama):
@@ -731,3 +730,65 @@ def test_a38_numero_em_coluna_sem_percentual_nao_e_regra_geral(par, llama):
     (pedido,) = pedidos_de_chat(llama)
     assert "(regra geral)" not in pedido["messages"][1]["content"]
     assert achado["situacao"] == "sem evidência"
+
+
+@pytest.mark.parametrize(
+    ("evidencia", "situacao"),
+    [(EVIDENCIA, "com evidência"), ("A alíquota do subitem 1.05 é de 5% conforme o decreto municipal", "sem evidência")],
+)
+def test_a39_numero_do_trecho_nulo(par, llama, evidencia, situacao):
+    base = json.loads(encontrou(par, evidencia=evidencia))
+    achado = rodar_um(par, llama, json.dumps({**base, "trecho_id": None}, ensure_ascii=False))
+    assert achado["situacao"] == situacao
+    assert achado["trecho_id"] == (par.lei if situacao == "com evidência" else None)
+
+
+CAPUT = "Art. 57. A alíquota do imposto a ser aplicada sobre a base de cálculo dos serviços constantes na lista é de:"
+INCISO = "III - 5% (cinco por cento), para as demais atividades."
+LEI_57 = CAPUT + "\nI - 2% (dois por cento), para o transporte coletivo;\nII - 3% (três por cento), para as obras;\n" + INCISO
+
+
+@pytest.mark.parametrize(
+    ("evidencia", "aliquota", "situacao"),
+    [
+        (f"{CAPUT} [...] {INCISO}", 5, "com evidência"),
+        (f"{CAPUT} […] {INCISO}", 5, "com evidência"),
+        (f"{CAPUT} (...) {INCISO}", 5, "com evidência"),
+        (f"{CAPUT} [...] {INCISO}", 3, "sem evidência"),  # 3% só está no texto omitido
+        (f"{INCISO} [...] {CAPUT}", 5, "sem evidência"),  # fora de ordem
+        (f"{CAPUT} [...] 5%", 5, "sem evidência"),  # pedaço curto
+        (f"{CAPUT} [...] III - 5% (cinco por cento), para os serviços de informática.", 5, "sem evidência"),
+        (f"{CAPUT} [...] Os demais serviços pagam a alíquota de 2%", 2, "sem evidência"),  # de outro trecho
+    ],
+)
+@pytest.mark.parametrize("nulo", [True, False])
+def test_a40_citacao_com_pedaco_omitido(par, llama, evidencia, aliquota, situacao, nulo):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (LEI_57, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    base = json.loads(encontrou(par, evidencia=evidencia, aliquota=aliquota))
+    if nulo:
+        base["trecho_id"] = None
+    achado = rodar_um(par, llama, json.dumps(base, ensure_ascii=False))
+    assert achado["situacao"] == situacao
+    if situacao == "com evidência":
+        assert (achado["trecho_id"], achado["evidencia"]) == (par.lei, INCISO)
+        assert "omite" in achado["motivo"]
+
+
+def test_a40_piso_no_pedaco_sem_aliquota(par, llama):
+    caput = "Art. 57. A alíquota mínima do imposto sobre serviços, em qualquer hipótese, é de:"
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (LEI_57.replace(CAPUT, caput), par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia=f"{caput} [...] {INCISO}"))
+    assert achado["situacao"] == "sem evidência"
+
+
+def test_a41_subitens_da_excecao_nao_sao_lista(par, llama):
+    evidencia = "para os serviços do subitem 1.05, exceto os dos subitens 1.06 e 1.07"
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (f"Art. 10. O imposto incide {evidencia}.", par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=2))
+    assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.outro)

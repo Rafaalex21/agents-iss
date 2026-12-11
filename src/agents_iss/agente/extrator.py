@@ -28,7 +28,7 @@ else:
     import fcntl
 from ..indice import busca
 from .regra_geral import regras_gerais, tem_percentual
-from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, localizar
+from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, casar_pedacos, localizar
 
 PEDIDO = "regra geral marcada no pedido"  # A34
 
@@ -244,7 +244,7 @@ _ITENS = re.compile(r"\bitens?\s+((?:\d{1,2}(?![\d.])(?:\s*(?:,|\be\b)\s*)?)+)",
 
 def enumera(evidencia: str) -> bool:
     """A evidência lista dois ou mais subitens, ou itens: costuma ser o caso de uma alíquota própria."""
-    lista = re.split(r"(?:exceto|salvo)", evidencia, maxsplit=1, flags=re.I)[0]
+    lista = re.split(r"\b(?:exceto|salvo)\b", evidencia, maxsplit=1, flags=re.I)[0]
     return len(set(_CODIGO.findall(lista))) >= 2 or bool(_ITENS.search(lista))
 
 
@@ -266,8 +266,9 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         if aliquota is not None:
             return Conferencia("sem evidência", "respondeu que não encontrou, mas deu alíquota")
         return Conferencia("não encontrou")
-    if aliquota is None or not evidencia or citado is None:
-        return Conferencia("sem evidência", "encontrou sem alíquota, evidência ou trecho", evidencia=evidencia)
+    if aliquota is None or not evidencia:
+        return Conferencia("sem evidência", "encontrou sem alíquota ou evidência", evidencia=evidencia)
+    citado = citado or ""  # A39: sem número, procura em todos os candidatos, como no número errado (A32)
     por_id = {str(c.trecho_id): c for c in candidatos}
     citado_c = por_id.get(_numero_citado(citado, por_id) or citado.strip())
     if len(" ".join(evidencia.split())) < EVIDENCIA_MINIMA:
@@ -288,6 +289,13 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         for c in ordem:
             if tolerado := casar(evidencia, c.texto, rotulos):
                 candidato, casamento = c, tolerado
+                break
+    pedacos = [] if casamento is None else [casamento.texto]
+    if casamento is None:  # A40: a cópia omite um pedaço do trecho com [...]
+        for c in ordem:
+            if pedacos := casar_pedacos(evidencia, c.texto, EVIDENCIA_MINIMA, rotulos):
+                candidato = c
+                casamento = Casamento("\n".join(pedacos), "evidência conferida por pedaços: a cópia omite texto do trecho")
                 break
     if casamento is None:
         if citado_c is None:
@@ -314,7 +322,10 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         return Conferencia(
             "sem evidência", f"a evidência enumera subitens e não cita o {subitem}", candidato.trecho_id, literal
         )
-    return Conferencia("com evidência", casamento.motivo, candidato.trecho_id, literal)
+    trazem = [p for p in pedacos if contem_aliquota(p, aliquota)]  # o que se grava é contínuo na lei
+    if not trazem:
+        return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
+    return Conferencia("com evidência", casamento.motivo, candidato.trecho_id, trazem[0])
 
 
 def mensagens(

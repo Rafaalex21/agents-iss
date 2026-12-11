@@ -1,4 +1,4 @@
-"""Conferência tolerante da evidência (A29 a A31).
+"""Conferência tolerante da evidência (A29 a A31, A40).
 
 A conferência literal recusava cópias que o modelo fez com pequenas diferenças do trecho: o cabeçalho do pedido
 ou a base legal na frente, acento, maiúscula, pontuação, hífen de quebra de linha, uma letra trocada. Aqui essas
@@ -14,9 +14,13 @@ from difflib import SequenceMatcher
 # A33, A37: a conferência usada fecha `execucao.tecnicas`; as anteriores são trocadas na reconferência
 CONFERENCIA = (
     "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
-    "da alíquota, também na linha de tabela"
+    "da alíquota, também na linha de tabela, com o número do trecho nulo e com pedaços omitidos"
 )
 CONFERENCIAS_ANTERIORES = (
+    "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
+    "da alíquota, também na linha de tabela e com o número do trecho nulo",
+    "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
+    "da alíquota, também na linha de tabela",
     "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
     "da alíquota",
     "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto",
@@ -27,6 +31,7 @@ MINIMO_APROXIMADO = 40  # abaixo disso, uma letra muda o sentido: só vale a có
 _CABECALHO = re.compile(r"^\s*(?:trecho\s*)?\[\s*\d+\s*\]\s*[:.\-–—]?\s*", re.I)
 _BASE_LEGAL = re.compile(r"^[^'\"“”‘’:\n]{0,120}?:\s*['\"“‘](.+?)['\"”’]?\s*$", re.S)
 _SEPARADOR = re.compile(r"^\s*[:.\-–—]?\s*")
+_OMISSAO = re.compile(r"\s*(?:\[\s*(?:\.{2,}|…)\s*\]|\(\s*(?:\.{2,}|…)\s*\)|\.{3,}|…)\s*")
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)*")
 
 
@@ -150,3 +155,17 @@ def casar(evidencia: str, texto: str, rotulos=()) -> Casamento | None:
         return None
     return Casamento(pedaco, f"evidência conferida com {int(semelhanca * 100)}% do texto igual ao trecho")
 
+
+def casar_pedacos(evidencia: str, texto: str, minimo: int, rotulos=()) -> list[str]:
+    """A40: os pedaços do trecho que a evidência copia quando omite texto com `[...]`, na ordem da lei; ou nada."""
+    pedacos = [p for p in _OMISSAO.split(evidencia) if p.strip()]
+    if len(pedacos) < 2 or any(len(" ".join(p.split())) < minimo for p in pedacos):
+        return []
+    casados, resto = [], texto
+    for pedaco in pedacos:
+        casamento = casar(pedaco, resto, rotulos)
+        if casamento is None:
+            return []
+        casados.append(casamento.texto)
+        resto = resto[resto.index(casamento.texto) + len(casamento.texto) :]
+    return casados

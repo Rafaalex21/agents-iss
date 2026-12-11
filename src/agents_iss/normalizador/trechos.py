@@ -51,6 +51,7 @@ _DIVISAO = re.compile(
 )
 _NUMERO_DE_PAGINA = re.compile(r"^(?:p[áa]gina\s*)?\d+\s*(?:/|de)\s*\d+$", re.I)
 _NAO_E_CABECALHO = re.compile(r"%|R\$|UPF|(?i:revogad|vetad)")
+_CODIGO_DE_TABELA = re.compile(r"\d{1,2}\.\d{1,2}(?![\d%])")
 REPETICOES = 8
 SUBTITULOS = 6  # linhas curtas que ainda contam como parte de um título
 
@@ -204,11 +205,12 @@ class _Montagem:
 
     def tabela(self, numero: int, tabela: Tabela) -> None:
         self.pagina = None
-        linhas = [" | ".join(celulas).rstrip(" |") for celulas in tabela.linhas]
         # T35: as linhas sem número no começo, até três, formam o cabeçalho (a segunda pode dizer a unidade)
         topo = 0
-        while topo < min(3, len(linhas) - 1) and _cabecalho(tabela.linhas[topo]):
+        while topo < min(3, len(tabela.linhas) - 1) and _cabecalho(tabela.linhas[topo]):
             topo += 1
+        celulas = [*_destrocar(tabela.linhas[:topo], tabela.linhas[topo:]), *tabela.linhas[topo:]]
+        linhas = [" | ".join(linha).rstrip(" |") for linha in celulas]
         cabecalho = "\n".join(linhas[:topo]) or None
         linhas = linhas[topo:]
         for n, texto in enumerate(linhas, 1):
@@ -233,6 +235,29 @@ class _Montagem:
 def _cabecalho(celulas: list[str]) -> bool:
     """T35: linha de cabeçalho é a que não tem célula começando por número (`BASE DE CÁLCULO 2026` é cabeçalho)."""
     return not any(c.strip()[:1].isdigit() for c in celulas)
+
+
+def _destrocar(cabecalho: list[list[str]], dados: list[list[str]]) -> list[list[str]]:
+    """T37: desfaz a troca dos títulos CÓDIGO e ALÍQUOTA que a conversão do PDF faz, se a tabela a comprova."""
+    if len(cabecalho) < 2:
+        return cabecalho
+    titulos = [c.strip().lower() for c in cabecalho[0]]
+    if titulos.count("alíquota") != 1 or titulos.count("código") != 1:
+        return cabecalho
+    aliquota, codigo = titulos.index("alíquota"), titulos.index("código")
+
+    def coluna(linhas: list[list[str]], n: int) -> list[str]:
+        return [linha[n] for linha in linhas if n < len(linha) and linha[n]]
+
+    if any("%" in c for c in coluna(cabecalho, aliquota)) or not any("%" in c for c in coluna(cabecalho, codigo)):
+        return cabecalho
+    valores = coluna(dados, aliquota)
+    codigos = [achado[0] for v in valores if (achado := _CODIGO_DE_TABELA.match(v))]
+    if len(codigos) < 3 or len(codigos) < 0.8 * len(valores) or len(set(codigos)) < 0.9 * len(codigos):
+        return cabecalho
+    primeira = list(cabecalho[0])
+    primeira[aliquota], primeira[codigo] = primeira[codigo], primeira[aliquota]
+    return [primeira, *cabecalho[1:]]
 
 
 def _continuacoes(blocos: list[Bloco]) -> list[Bloco]:

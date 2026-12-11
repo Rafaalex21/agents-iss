@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.15.0
+versao: 0.16.0
 status: Rascunho
-atualizado: 2026-12-04
+atualizado: 2026-12-11
 ---
 
 # Agents ISS
@@ -111,7 +111,7 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 | C2 | Coletor | Legislação municipal | 2 | C1 | fotografias datadas | Baixar com cache, respeitar robots.txt e limite por domínio, gravar cada documento com data e hash | httpx, protego, truststore |
 | C3 | Normalizador | Legislação municipal | 3 | C2 | trechos com origem | Converter HTML, PDF e Word em texto, ler por OCR local as páginas sem camada de texto, separar por artigo, item e linha de tabela, manter a ordem no documento | selectolax, anydoc, RapidOCR, Tesseract |
 | C4 | Índice de busca | Legislação municipal | 4 | C3 | trechos candidatos | Busca híbrida, lexical e vetorial, com reranker. Reaproveita o projeto de Graph RAG | FTS5 (BM25), Qwen3-Embedding-0.6B, Qwen3-Reranker-0.6B |
-| C5 | Agente extrator | Legislação municipal | 5 | C4 | achado com evidência | Para cada par, buscar trechos, extrair a alíquota em JSON restrito por esquema e conferir que a evidência citada existe no documento | Harness próprio, llama.cpp no llama-swap, Qwen3 4B e 14B |
+| C5 | Agente extrator | Legislação municipal | 5 | C4 | achado com evidência | Para cada par, buscar trechos, extrair a alíquota em JSON restrito por esquema e conferir que a evidência citada existe no documento | Harness próprio, llama.cpp no llama-swap, Bonsai 2.5 27B (D-29); Qwen3 4B e 14B na matriz |
 | C6 | Ingestão NFS-e | Base nacional NFS-e | 5 | | alíquota cadastrada | Baixar o extrato público, perfilar o leiaute, carregar por município e código de serviço. Adaptador opcional para a API com certificado | Python, SQLite |
 | C7 | Conciliador | Convergência | 6 | C5, C6 | situação do par | Juntar achado e cadastro pela chave município e serviço, aplicar as regras e montar a fila por prioridade | SQL |
 | C8 | **Tela de validação** | Convergência | 7 | C7 | decisão humana | Mostrar lei e cadastro lado a lado; registrar confirmar, corrigir, rejeitar ou adiar | Servidor HTTP da biblioteca padrão, HTML e JavaScript sem dependências |
@@ -453,6 +453,7 @@ agents-iss/
 | D-26 | Os modelos rodam no llama-swap do projeto de Graph RAG, com perfis próprios do Agents ISS | Um só servidor decide o que fica na memória, então os dois projetos não disputam a GPU; os embeddings e o reranker são os mesmos arquivos | Tomada |
 | D-27 | Gabarito prata: a alíquota do cadastro da NFS-e nos pares com lei coletada e uma só alíquota por subitem, e a conferência na lei pelo agente de desenvolvimento nos pares em DIVERGE. A tela de validação fica opcional | O dono do projeto não vai validar pares na tela. Na análise de 02/12/2026, as 33 divergências da execução 7 eram quase todas erro da extração (piso de 2%, alíquota condicionada, item errado), e o cadastro batia com a lei. O cadastro não depende do modelo, então a matriz 4B × 14B não favorece quem gerou o gabarito, o que aconteceria se o gabarito fossem os pares em CONFERE. O risco é o cadastro errado virar gabarito; a conferência dos DIVERGE reduz esse risco | Tomada |
 | D-28 | Conferência da evidência tolerante a cópias imperfeitas, gravando o texto da lei | Na matriz de 04/12/2026, a conferência literal recusou 380 respostas do 4B e 123 do 14B no nível 1; uma em três era cópia com o cabeçalho do pedido na frente ou com diferença de acento, pontuação ou letra, e acertava tanto quanto as literais. Reconferidas sem o modelo, o 4B no nível 2 foi de 15,7% para 29,1% de acurácia e o 14B de 36,6% para 40,6%, com a precisão no mesmo lugar. Gravar o pedaço da lei, e não o texto do modelo, mantém a garantia de que toda evidência aceita está na lei | Tomada |
+| D-29 | O modelo principal da extração é o Ternary Bonsai 2.5 27B (Q2_0), no nível 2. O Qwen3 4B e o 14B continuam na matriz e no eixo de treino | No teste de 11/12/2026, com os mesmos 600 pares, o recall foi de 61,4% no Bonsai, 68,9% no Qwen 4 35B-A3B e 57,9% no Qwen3 14B. Corrigido o cabeçalho da tabela de Salvador, e rodada de novo só essa cidade, a estimativa fica em 66,9%, 69,3% e 61,8%. O Bonsai fica 6 pares atrás do Qwen 4, mas leva 63 minutos em vez de 2h24 e não enche a RAM | Tomada |
 
 ## 14. Riscos
 
@@ -617,6 +618,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-42** Tornar a conferência da evidência tolerante a cópias imperfeitas e reconferir as execuções sem chamar o modelo (D-28; `agents-iss reconferir`: níveis 0 a 2 reconferidos nas execuções 19 a 24)
 - [x] **T-44** Marcar a regra geral no pedido e aceitar a evidência em duas partes, com a alíquota na regra geral (A34 a A37; reconferidas nas execuções 26 a 31: 14B no nível 2 de 40,6% para 42,1%)
 - [x] **T-45** Medir o recall por etapa e por município (`agents-iss avaliar --funil`; 14B no nível 2: 107 de 254, 8 de 13 municípios com 50% ou mais; 47 pares se perdem na lei coletada, quase todos em Cuiabá, Aracaju, Salvador e Florianópolis)
+- [x] **T-46** Testar o Bonsai 2.5 27B e o Qwen 4 35B-A3B no nível 2 e escolher o modelo principal (D-29; A39 a A41 e T37; rodado numa cópia do banco)
 - [ ] **T-43** Rodar de novo as células dos níveis 3 e 4 com a conferência tolerante (elas guardam só a amostra escolhida e não podem ser reconferidas; `agents-iss matriz` roda só essas quatro)
 - [x] **T-23** Escrever o relatório de resultados (`RESULTADOS.md`: com evidência conferida, o 14B acerta de 18 a 24 pontos a mais que o 4B em todos os níveis; a conferência literal é o passo que mais derruba a cobertura; autoconsistência e refinamento rendem pouco)
 
