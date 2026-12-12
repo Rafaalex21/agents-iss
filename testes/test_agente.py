@@ -785,8 +785,9 @@ def test_a40_piso_no_pedaco_sem_aliquota(par, llama):
     assert achado["situacao"] == "sem evidência"
 
 
-def test_a41_subitens_da_excecao_nao_sao_lista(par, llama):
-    evidencia = "para os serviços do subitem 1.05, exceto os dos subitens 1.06 e 1.07"
+@pytest.mark.parametrize("excecao", ["exceto os dos", "com exceção dos", "com a exceção dos"])  # A41, A44
+def test_a41_subitens_da_excecao_nao_sao_lista(par, llama, excecao):
+    evidencia = f"para os serviços do subitem 1.05, {excecao} subitens 1.06 e 1.07"
     with par.projeto.sql() as con:
         con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (f"Art. 10. O imposto incide {evidencia}.", par.lei))
     assert par.projeto.rodar("indexar").returncode == 0

@@ -298,6 +298,7 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A41 | Os subitens citados depois de `exceto` ou `salvo` contam como lista de subitens, e a evidência em duas partes (A36) é recusada | Só os citados antes de `exceto` ou `salvo` contam como lista |
 | A42 | A linha de tabela que só vale num programa de incentivo (`no âmbito do programa RENOVA CENTRO`) é tomada por alíquota do subitem, embora o pedido diga que vale a alíquota sem condição | O trecho vai marcado no pedido como alíquota com condição, que não é a do subitem; o que traz a regra geral não é marcado, mesmo que cite o programa numa nota; `tecnicas` diz que o pedido marca a condição |
 | A43 | O modelo entrega a alíquota do programa de incentivo mesmo com o trecho marcado (A42), com cópia literal, e ela passa na conferência | A evidência com alíquota que vem de um trecho marcado como alíquota com condição é recusada, e o motivo diz que ela só vale no programa. A da regra geral, mesmo citando o programa numa nota, continua valendo; e a evidência em duas partes (A36) também |
+| A44 | A exceção escrita como `com exceção de` (Salvador: `item 4 [...], com exceção dos subitens 4.22 e 4.23`) não é reconhecida, e os subitens excluídos contam como a lista do trecho, que recusa o subitem pedido | `com exceção de` vale como `exceto` e `salvo` (A41): só os citados antes dela contam como lista |
 
 ## F4 · Conciliador (RF-12, RN-01, RN-02)
 

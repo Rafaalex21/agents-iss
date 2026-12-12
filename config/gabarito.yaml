@@ -95,6 +95,12 @@ conferencias:
     aliquota: 5
     motivo: "Os 2% valem só para empresa do programa RENOVA CENTRO (nota 9); sem condição, 5%"
     base_legal: "Código Tributário de Salvador, tabela de receita do ISS"
+  # Salvador: o cadastro dá 5% a todos os 31 códigos, com a mesma data, o que parece preenchimento padrão.
+  - codigo_ibge: 2927408
+    subitem: "4.03"
+    aliquota: 3
+    motivo: "O código 2.0 da tabela de receita dá 3% ao item 4, com exceção de 4.22 e 4.23; os 2% do código 2.1 são só para o SUS"
+    base_legal: "Código Tributário de Salvador, tabela de receita do ISS, código 2.0"
   # Porto Alegre: a tabela coletada é o anexo da LC 966/2022, anterior às leis que baixaram estas alíquotas.
   - codigo_ibge: 4314902
     subitem: "7.02"
