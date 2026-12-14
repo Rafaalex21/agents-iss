@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.16.0
+versao: 0.17.0
 status: Rascunho
-atualizado: 2026-12-11
+atualizado: 2026-12-14
 ---
 
 # Agents ISS
@@ -20,7 +20,7 @@ O Agents ISS faz três coisas:
 2. Junta esse achado com a alíquota cadastrada na base nacional da NFS-e e classifica cada par município × serviço: confere, diverge ou falta.
 3. Monta o gabarito com o cadastro nacional, conferido contra a lei nos pares que divergem (D-27). Uma tela de validação local permite que uma pessoa confirme, corrija ou rejeite cada par, mas não é obrigatória.
 
-O gabarito fecha o ciclo: com ele se mede o agente e se responde à pergunta de engenharia do projeto, que é quanto o harness em volta de um modelo pequeno o aproxima de um modelo maior. Uma fase de treino acrescenta a segunda metade da pergunta: quanto um ajuste fino barato substitui o tamanho do modelo e o próprio harness.
+O gabarito fecha o ciclo: com ele se mede o agente e se responde à pergunta de engenharia do projeto, que é quanto o harness em volta de um modelo pequeno o aproxima de um modelo maior. Uma fase de treino acrescenta a segunda metade da pergunta: quanto um ajuste fino sem custo melhora o modelo principal, o Bonsai 27B, e quanto do harness ele dispensa (D-30).
 
 O resultado é apoio à conferência. A fonte normativa continua sendo a lei municipal.
 
@@ -33,7 +33,7 @@ O resultado é apoio à conferência. A fonte normativa continua sendo a lei mun
 - Conciliação com o extrato público de alíquotas da NFS-e.
 - Tela de validação local e exportação do conjunto validado.
 - Avaliação do agente contra o gabarito.
-- Ajuste fino do reranker e do modelo de 4B, com dados de municípios fora dos 30 e sem gasto, e comparação com o modelo de 14B.
+- Ajuste fino do reranker e do modelo principal, o Bonsai 27B (D-30), com dados de municípios fora dos 30 e sem gasto, e comparação com o mesmo modelo sem ajuste.
 
 **Fora do escopo**
 
@@ -41,7 +41,7 @@ O resultado é apoio à conferência. A fonte normativa continua sendo a lei mun
 - Alíquota efetiva de casos particulares: Simples Nacional, benefícios fiscais, sociedades uniprofissionais, retenções.
 - Regras de local de incidência do imposto.
 - Mais de 30 municípios na versão mantida pelo autor. Quem baixar o projeto amplia por configuração, sem mexer em código. Os municípios extras usados só como fonte de exemplos de treino não entram na pesquisa nem na tela.
-- Ajuste fino do modelo de 14B ou maiores, e modelo professor acessado por API.
+- Ajuste fino de outros modelos além do principal e do reranker, e modelo professor acessado por API.
 
 ## 3. Restrições
 
@@ -117,7 +117,7 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 | C8 | **Tela de validação** | Convergência | 7 | C7 | decisão humana | Mostrar lei e cadastro lado a lado; registrar confirmar, corrigir, rejeitar ou adiar | Servidor HTTP da biblioteca padrão, HTML e JavaScript sem dependências |
 | C9 | Avaliação | Convergência | 8 | C8 | métricas por configuração | Medir o agente contra o gabarito e comparar modelos e técnicas | Python, pytest |
 | C10 | Exportação | Convergência | 8 | C8 | conjunto validado | Gerar CSV e Parquet do que foi validado, com relatório de cobertura | Python |
-| C11 | Treino | Treino | 9 | C2, C5, C6, C9 | reranker ajustado e adaptador LoRA | Montar exemplos de treino com municípios fora dos 30, ajustar o reranker e o modelo de 4B, exportar o adaptador em GGUF e devolver os dois ao Índice e ao Agente | Unsloth, sentence-transformers, Kaggle |
+| C11 | Treino | Treino | 9 | C2, C5, C6, C9 | reranker ajustado e adaptador LoRA | Montar exemplos de treino com municípios fora dos 30, ajustar o reranker e o modelo principal, exportar o adaptador em GGUF e devolver os dois ao Índice e ao Agente | Unsloth, sentence-transformers, Kaggle |
 
 **Princípios**
 
@@ -241,7 +241,7 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RF-19 | Funcional | Essencial | O conjunto de treino é montado só com municípios de fora dos 30 desta especificação, com origem e filtros de cada exemplo registrados | Teste automático confirma que nenhum codigo_ibge de exemplo_treino está na seção 10 | Proposto |
 | RF-20 | Funcional | Essencial | Um rótulo prata só entra no treino quando a evidência confere literalmente, as amostras da autoconsistência concordam e a alíquota bate com o extrato da NFS-e | Amostra de 50 exemplos prata conferida à mão tem ao menos 95% de rótulos corretos | Proposto |
 | RF-21 | Funcional | Importante | O reranker ajustado é comparado ao original na recuperação nos 5 primeiros, medida no gabarito | O ganho sai com intervalo de confiança; sem ganho, o original continua em uso | Proposto |
-| RF-22 | Funcional | Essencial | O adaptador LoRA do modelo de 4B é exportado em GGUF e carregado pelo llama.cpp sobre o modelo base | A mesma execução roda com e sem adaptador mudando só a configuração | Proposto |
+| RF-22 | Funcional | Essencial | O adaptador LoRA do modelo principal é exportado em GGUF e carregado pelo llama.cpp sobre o mesmo arquivo da matriz | A mesma execução roda com e sem adaptador mudando só a configuração | Proposto |
 | RF-23 | Funcional | Desejável | O GRPO usa como recompensa as verificações de RF-08, RF-09 e RN-01, mais a abstenção correta, e exige que a alíquota apareça na evidência citada | Testes unitários cobrem a recompensa, inclusive evidência literal que não contém a alíquota | Proposto |
 | RN-01 | Regra | Essencial | A comparação de alíquotas usa tolerância de 0,01 ponto percentual | Teste unitário cobre os limites da tolerância | Entregue |
 | RN-02 | Regra | Importante | Alíquota fora de 2% a 5% gera alerta e nunca é descartada automaticamente | O par vai para a fila com a situação FORA_DA_FAIXA | Entregue |
@@ -294,7 +294,7 @@ Todos os níveis gravam a conferência da evidência no achado; o que muda entre
 
 Só se comparam configurações depois de montado o gabarito prata. As diferenças são relatadas com intervalo de confiança por bootstrap.
 
-**Eixo de treino.** Na fase F6, a matriz ganha até quatro execuções, todas sobre as mesmas fotografias: o 4B ajustado por LoRA e o 4B ajustado mais GRPO, cada um nos níveis 2 e 4. A comparação que interessa é o 4B ajustado no nível 2 contra o 14B no nível 4. O reranker ajustado entra como ablação separada, medido pela recuperação nos 5 primeiros.
+**Eixo de treino.** Na fase F6, a matriz ganha até quatro execuções, todas sobre as mesmas fotografias: o Bonsai ajustado por LoRA e o Bonsai ajustado mais GRPO, cada um nos níveis 2 e 4. As comparações que interessam são o Bonsai ajustado contra o Bonsai base no mesmo nível, e o ajustado no nível 2 contra o base no nível 4, que diz se o treino dispensa o custo da autoconsistência. O funil diz em que etapa aparece o ganho. O reranker ajustado entra como ablação separada, medido pela recuperação nos 5 primeiros.
 
 - O gabarito dos 30 municípios nunca é usado no treino; ele só mede.
 - Como os rótulos prata favorecem os casos em que lei e cadastro concordam, os resultados do eixo de treino saem separados por situação da conciliação.
@@ -434,9 +434,9 @@ agents-iss/
 | D-07 | URLs semente curadas à mão para os 30 municípios | Descoberta automática de fontes é problema à parte; fica para depois | Tomada |
 | D-08 | Apenas fontes oficiais na coleta | Agregadores privados de leis têm termos de uso próprios | Tomada |
 | D-09 | Treino só com municípios fora dos 30; o gabarito só mede | Evita que o modelo decore alíquotas e mantém a matriz da F5 comparável | Tomada |
-| D-10 | Rótulos prata gerados pelo 14B local no nível 4 e filtrados pela concordância com o extrato | Duas fontes independentes que concordam dão rótulo confiável sem custo e sem rotular à mão | Tomada |
+| D-10 | Rótulos prata gerados pelo 14B local no nível 4 e filtrados pela concordância com o extrato | Duas fontes independentes que concordam dão rótulo confiável sem custo e sem rotular à mão | Revista em D-30 |
 | D-11 | Kaggle como caminho padrão do treino, com Unsloth; GPU local como alternativa | O treino com ROCm no Windows ainda tem atrito; o Kaggle dá GPU NVIDIA em cota semanal gratuita | Tomada |
-| D-12 | Modelo base Qwen3 nos tamanhos 4B e 14B, em GGUF Q4_K_M, licença Apache 2.0 | Mesma família nos dois tamanhos, sem trocar de tokenizador para comparar; publica-se o adaptador. Os arquivos, o commit de origem e o SHA-256 ficam em config/modelos.yaml. Escolhido em 30/11/2026 | Tomada |
+| D-12 | Modelo base Qwen3 nos tamanhos 4B e 14B, em GGUF Q4_K_M, licença Apache 2.0 | Mesma família nos dois tamanhos, sem trocar de tokenizador para comparar; publica-se o adaptador. Os arquivos, o commit de origem e o SHA-256 ficam em config/modelos.yaml. Escolhido em 30/11/2026 | Revista em D-30 |
 | D-13 | Publicar o adaptador e os exemplos de treino sem nenhum campo vindo do extrato | Lei não tem proteção autoral (Lei 9.610/98, art. 8º, IV); o extrato tem licença sem derivações | Tomada |
 | D-14 | Código sob licença MIT | Curta e permissiva, para quem baixar o projeto reaproveitar | Tomada |
 | D-15 | Testes de ponta a ponta como mecanismo principal, com os modos de falha escritos antes do código | O teste exercita o que a pessoa usa: a linha de comando e o painel | Tomada |
@@ -454,6 +454,7 @@ agents-iss/
 | D-27 | Gabarito prata: a alíquota do cadastro da NFS-e nos pares com lei coletada e uma só alíquota por subitem, e a conferência na lei pelo agente de desenvolvimento nos pares em DIVERGE. A tela de validação fica opcional | O dono do projeto não vai validar pares na tela. Na análise de 02/12/2026, as 33 divergências da execução 7 eram quase todas erro da extração (piso de 2%, alíquota condicionada, item errado), e o cadastro batia com a lei. O cadastro não depende do modelo, então a matriz 4B × 14B não favorece quem gerou o gabarito, o que aconteceria se o gabarito fossem os pares em CONFERE. O risco é o cadastro errado virar gabarito; a conferência dos DIVERGE reduz esse risco | Tomada |
 | D-28 | Conferência da evidência tolerante a cópias imperfeitas, gravando o texto da lei | Na matriz de 04/12/2026, a conferência literal recusou 380 respostas do 4B e 123 do 14B no nível 1; uma em três era cópia com o cabeçalho do pedido na frente ou com diferença de acento, pontuação ou letra, e acertava tanto quanto as literais. Reconferidas sem o modelo, o 4B no nível 2 foi de 15,7% para 29,1% de acurácia e o 14B de 36,6% para 40,6%, com a precisão no mesmo lugar. Gravar o pedaço da lei, e não o texto do modelo, mantém a garantia de que toda evidência aceita está na lei | Tomada |
 | D-29 | O modelo principal da extração é o Ternary Bonsai 2.5 27B (Q2_0), no nível 2. O Qwen3 4B e o 14B continuam na matriz e no eixo de treino | No teste de 11/12/2026, com os mesmos 600 pares, o recall foi de 61,4% no Bonsai, 68,9% no Qwen 4 35B-A3B e 57,9% no Qwen3 14B. Corrigido o cabeçalho da tabela de Salvador, e rodada de novo só essa cidade, a estimativa fica em 66,9%, 69,3% e 61,8%. O Bonsai fica 6 pares atrás do Qwen 4, mas leva 63 minutos em vez de 2h24 e não enche a RAM | Tomada |
+| D-30 | O eixo de treino ajusta o modelo principal, o Ternary Bonsai 2.5 27B, e não mais o Qwen3 4B. Os rótulos prata vêm do próprio Bonsai no nível 4, filtrados por RF-20, e a comparação é com o Bonsai sem ajuste, nos níveis 2 e 4 | A pergunta passa a ser quanto o treino melhora o modelo que o projeto usa (D-29), e não quanto aproxima um modelo pequeno de um grande. No funil de 12/12/2026, o Bonsai perde no modelo de 8 a 18 dos 254 pares a partir do nível 1; o resto se perde na coleta e nos candidatos, onde o reranker ajustado pode render mais. O treino do Bonsai tem obstáculos que o do 4B não tinha: só os pesos ternários em GGUF são públicos (o repositório em BF16 respondeu 401 em 14/12/2026), os pesos ficam numa base com rotação de Hadamard, a atenção é híbrida (base Qwen3.8-27B) e um 27B em QLoRA pode não caber numa T4 de 15 GB. Por isso a F6 começa verificando se o treino é viável (T-47) | Tomada |
 
 ## 14. Riscos
 
@@ -469,8 +470,9 @@ agents-iss/
 | Rótulos prata enviesados para os casos fáceis | O modelo ajustado melhora onde já ia bem | Exemplos de abstenção e resultado separado por situação da conciliação |
 | Modelo burla a recompensa no GRPO | Cita trecho literal que não sustenta a alíquota | Recompensa exige a alíquota dentro da evidência (RF-23) |
 | Cota gratuita de nuvem muda ou some | O treino para no meio | Checkpoints (RNF-06) e GPU local como alternativa |
+| O Bonsai não tem pesos treináveis publicados, ou o 27B não cabe na cota gratuita | O treino do modelo principal não sai | Verificar antes de tudo (T-47); sem caminho viável, a F6 entrega o reranker ajustado e o relatório diz por quê |
 | ISS em extinção: transição de 2029 a 2032 e fim em 2033 | O domínio tem prazo de validade | A arquitetura não depende do tributo; serve a outras pesquisas normativas por jurisdição |
-| O robots.txt da API do Querido Diário declara `ai-train=no` e bloqueia robôs de IA | As leis obtidas por lá podem não servir de exemplo de treino (T-24) | Decidir antes da F6: usar outra origem oficial ou pedir autorização à Open Knowledge Brasil |
+| O robots.txt da API do Querido Diário declara `ai-train=no` e bloqueia robôs de IA | As leis obtidas por lá podem não servir de exemplo de treino (T-24) | Usar outra origem oficial, como o site da prefeitura ou da câmara, ou pedir autorização à Open Knowledge Brasil |
 | Tachado de PDF reconhecido só em parte (visto em Aracaju e Natal) | Redação antiga convive com a vigente | Na F3, preferir a última versão de um artigo repetido; a pessoa confere a evidência |
 | PDF em duas colunas, tabela não reconhecida (Salvador) e item de tabela de taxas rotulado como item de serviço | Trecho com frase embaralhada ou rótulo enganoso | Evidência literal, decisão humana e medida no gabarito |
 
@@ -630,27 +632,28 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 ### F6 · Treino
 
 - **Trilha:** Treino
-- **Objetivo:** Medir quanto um ajuste fino sem custo aproxima o 4B do 14B, ensinando a ler a lei e citar a evidência sem decorar alíquotas.
-- **Entradas:** Linha de base da matriz da fase F5; Leis de municípios fora dos 30, pelo Querido Diário; Extrato da NFS-e da fase F1; GPU local ou cota gratuita do Kaggle
-- **Entregáveis:** Exemplos de treino prata e negativos, com origem e filtros; Reranker ajustado e comparado ao original; Adaptador LoRA do 4B em GGUF; Execuções do eixo de treino na matriz; Seção de treino no relatório
+- **Objetivo:** Medir quanto um ajuste fino sem custo melhora o Bonsai 27B, o modelo principal, ensinando a ler a lei e citar a evidência sem decorar alíquotas.
+- **Entradas:** Matriz do Bonsai nos cinco níveis (RESULTADOS.md); Leis de municípios fora dos 30, de origem oficial que permita o uso em treino; Extrato da NFS-e da fase F1; GPU local ou cota gratuita do Kaggle
+- **Entregáveis:** Exemplos de treino prata e negativos, com origem e filtros; Reranker ajustado e comparado ao original; Adaptador LoRA do Bonsai em GGUF; Execuções do eixo de treino na matriz; Seção de treino no relatório
 - **Componentes:** C11, C4, C5
 - **Requisitos:** RF-19, RF-20, RF-21, RF-22, RF-23, RNF-06
 - **Depende de:** F5
 
 **Tarefas**
 
-- [ ] **T-24** Coletar pelo Querido Diário leis de ISS de municípios fora dos 30 e escolher o modelo base (D-12)
-- [ ] **T-25** Gerar os rótulos prata com o 14B no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
+- [ ] **T-47** Verificar se o Bonsai 27B é treinável sem custo: pesos em BF16 ou conversão dos ternários, atenção híbrida no Unsloth, memória do QLoRA na T4 do Kaggle e na RX 9070, e o LoRA carregado pelo llama.cpp sobre o Q2_0. Sem caminho viável, registrar o porquê e decidir com o autor
+- [ ] **T-24** Coletar leis de ISS de municípios fora dos 30, de origem oficial que permita o uso em treino
+- [ ] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
 - [ ] **T-26** Conferir à mão uma amostra de 50 exemplos prata
 - [ ] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
-- [ ] **T-28** Ajustar o 4B com LoRA no Kaggle e exportar o adaptador em GGUF
-- [ ] **T-29** Rodar GRPO sobre o 4B ajustado, ou registrar no relatório por que ficou de fora
+- [ ] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
+- [ ] **T-29** Rodar GRPO sobre o Bonsai ajustado, ou registrar no relatório por que ficou de fora
 - [ ] **T-30** Rodar as execuções do eixo de treino e escrever a seção de treino do relatório
 
 **Critério de saída**
 
 - [ ] Nenhum município dos 30 aparece nos exemplos de treino
-- [ ] O 4B ajustado tem resultado na matriz, com intervalo de confiança e separado por situação da conciliação
+- [ ] O Bonsai ajustado tem resultado na matriz, com intervalo de confiança, comparado ao Bonsai base e separado por situação da conciliação
 - [ ] Todo o treino rodou sem gasto e retoma de checkpoint
 
 ### F7 · Publicação
