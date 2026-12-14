@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.17.1
+versao: 0.18.0
 status: Rascunho
 atualizado: 2026-12-14
 ---
@@ -641,7 +641,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 **Tarefas**
 
-- [ ] **T-47** Verificar se o Bonsai 27B é treinável sem custo: pesos em BF16 ou conversão dos ternários, atenção híbrida no Unsloth, memória do QLoRA na T4 do Kaggle e na RX 9070, e o LoRA carregado pelo llama.cpp sobre o Q2_0. Sem caminho viável, registrar o porquê e decidir com o autor
+- [x] **T-47** Verificar se o Bonsai 27B é treinável sem custo: pesos em BF16 ou conversão dos ternários, atenção híbrida no Unsloth, memória do QLoRA na T4 do Kaggle e na RX 9070, e o LoRA carregado pelo llama.cpp sobre o Q2_0. Sem caminho viável, registrar o porquê e decidir com o autor
 - [ ] **T-24** Coletar leis de ISS de municípios fora dos 30, de origem oficial que permita o uso em treino
 - [ ] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
 - [ ] **T-26** Conferir à mão uma amostra de 50 exemplos prata
@@ -661,6 +661,18 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 | LoRA no llama.cpp | `convert_lora_to_gguf.py` reaproveita as classes de conversão, e o `--lora` do llama.cpp vale para qualquer quantização da base. Os adaptadores da comunidade rodam com `--lora-scaled` sobre o arquivo ternário | Provável, a testar com um adaptador de verdade |
 
 Conclusão provisória: o treino do Bonsai é possível, mas não está provado sem custo. A prova é um teste curto no Kaggle (2 T4): desempacotar, carregar em NF4 dividido entre as GPUs, rodar alguns passos com 4.096 tokens e carregar o adaptador no llama.cpp. Ele precisa da conta do autor no Kaggle e de baixar o GGUF (7,25 GB) lá dentro. Se não couber, as saídas são cortar os pedidos para 2.048 tokens, usar outra GPU gratuita de 24 GB ou mais, ou voltar o eixo de treino ao Qwen3 4B; a escolha é do autor.
+
+**Teste no Kaggle (T-47, 14/12/2026).** Notebook `notebooks/t47_bonsai_kaggle.ipynb`, gerado por `scripts/gerar_notebook_t47.py`, em 2 T4. O Q2_0 foi desempacotado tensor a tensor e os pesos lineares carregados em NF4, com um gancho que gira a entrada dos pesos dobrados, como faz o llama.cpp. Treino de 2 passos com fichas aleatórias, LoRA de posto 8 em todas as projeções (54,4 M parâmetros treináveis).
+
+| Pergunta | Resultado |
+|---|---|
+| Conversão | 851 de 851 tensores, nenhum fora; erro relativo do NF4 de 0,35%; perda de 1,98 num texto em português. Contra o llama.cpp local, a primeira ficha bate nos 3 pedidos de referência e as 5 primeiras coincidem, com diferença de poucos centésimos na log-probabilidade |
+| Memória | 2.048 fichas cabem, com pico de 11,1 e 10,0 GB nas duas T4. 4.096 e 8.192 estouram a memória |
+| Tempo | 36 s por passo com 2.048 fichas; 1.000 exemplos de 1.900 fichas dariam 9,2 h por época, dentro das 30 h semanais do Kaggle |
+| Kernels | Os kernels Triton da atenção linear (`flash-linear-attention`) pedem 68 KB de memória compartilhada no backward e a T4 tem 64 KB; o treino roda com a versão em PyTorch puro do transformers |
+| LoRA no llama.cpp | `convert_lora_to_gguf.py` gera o adaptador (109 MB, 800 tensores, mesmos nomes da base, com `attn_qkv` e `attn_gate` separados). O `llama-server` b13171 carrega com `--lora` sobre o Q2_0 e as log-probabilidades mudam pouco, como esperado depois de 2 passos |
+
+Conclusão: o treino do Bonsai é viável sem custo no Kaggle, limitado a 2.048 fichas por exemplo. Isso cobre a mediana dos pedidos (1.900), mas não o percentil 90 (5.400). Falta decidir com o autor como tratar os pedidos maiores: cortar o texto dos candidatos para caber em 2.048 fichas, ou buscar economia de memória (posto menor, LoRA só nas camadas de atenção, descarregar ativações para a CPU) e medir 3.072 fichas. A ordem dos cabeçotes V nos adaptadores da atenção linear só se confirma com um adaptador treinado de verdade (T-28).
 
 **Critério de saída**
 

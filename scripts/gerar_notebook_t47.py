@@ -35,20 +35,50 @@ REPO_BASE = "Qwen/Qwen3.8-27B"  # só config e tokenizador; os pesos vêm do GGU
 COMPRIMENTOS = [2048, 4096, 8192]
 PASSOS = 2
 RANK = 8
-USAR_FLA = True  # kernels de atenção linear; se a primeira passada der erro na T4, mude para False e rode de novo
+USAR_FLA = False  # kernels Triton da atenção linear (fla): o backward pede 68 KB de memória compartilhada e a T4 tem 64 KB; sem eles, o transformers usa a versão em PyTorch puro
 TOKENS_MEDIANA = 1900  # tamanho mediano do pedido do Agents ISS, para a projeção de tempo
 EXEMPLOS = 1000
 
 from pathlib import Path
 TRABALHO = Path("/tmp/t47"); TRABALHO.mkdir(parents=True, exist_ok=True)
 SAIDA = Path("/kaggle/working")
-RESULTADO = {"revisao_gguf": REVISAO_GGUF}"""),
+RESULTADO = {"revisao_gguf": REVISAO_GGUF}
+
+# Diário em /kaggle/working/t47_log.txt: sobrevive quando o kernel reinicia por falta de memória.
+# Depois de um reinício, rode numa célula nova:  !tail -20 /kaggle/working/t47_log.txt
+import psutil, datetime
+def ram():
+    return f"RAM livre {psutil.virtual_memory().available / 2**30:.1f} GB"
+def log(*partes):
+    linha = f"{datetime.datetime.now():%H:%M:%S} | {ram()} | " + " ".join(str(p) for p in partes)
+    print(linha)
+    with open(SAIDA / "t47_log.txt", "a") as f:
+        f.write(linha + chr(10))
+log("início da rodada")"""),
     ("code", """# Pacotes. transformers 5 tem o qwen3_5; o gguf-py do llama.cpp tem o Q2_0.
-!pip -q install -U "transformers>=5" peft accelerate bitsandbytes huggingface_hub safetensors
-!rm -rf /tmp/llama.cpp && git clone -q --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llama.cpp
-!pip -q install /tmp/llama.cpp/gguf-py
-if USAR_FLA:
-    !pip -q install flash-linear-attention
+# Na primeira vez, instala e reinicia o kernel (o pip troca o NumPy já carregado); depois, Run All de novo pula esta parte.
+import importlib.metadata as md, os
+def tem(pacote):
+    try:
+        return bool(md.version(pacote))
+    except md.PackageNotFoundError:
+        return False
+def pronto():
+    try:
+        base = int(md.version("transformers").split(".")[0]) >= 5 and tem("peft") and tem("gguf") and os.path.isdir("/tmp/llama.cpp")
+    except md.PackageNotFoundError:
+        return False
+    return base and tem("flash-linear-attention") == USAR_FLA
+if not pronto():
+    !pip -q install -U "transformers>=5" peft accelerate bitsandbytes huggingface_hub safetensors
+    !rm -rf /tmp/llama.cpp && git clone -q --depth 1 https://github.com/ggml-org/llama.cpp /tmp/llama.cpp
+    !pip -q install /tmp/llama.cpp/gguf-py
+    if USAR_FLA:
+        !pip -q install flash-linear-attention
+    else:
+        !pip -q uninstall -y flash-linear-attention fla-core
+    print("Pacotes instalados. O kernel vai reiniciar agora: espere ele voltar e clique em Run All de novo.")
+    os._exit(0)
 !cd /tmp/llama.cpp && git rev-parse HEAD > /tmp/t47/llama_commit.txt
 !nvidia-smi --query-gpu=name,memory.total --format=csv"""),
     ("code", "%%writefile bonsai.py\n" + MODULO),
@@ -76,7 +106,9 @@ from huggingface_hub import HfApi
 RESULTADO["revisao_base"] = HfApi().model_info(REPO_BASE).sha
 print("GGUF conferido:", caminho)"""),
     ("code", """# Metadados do GGUF e giro de Hadamard
+log("lendo o GGUF")
 leitor = gguf.GGUFReader(caminho)
+log("ok")
 kv = {}
 for campo in leitor.fields.values():
     if campo.name.startswith(("prism.", "qwen35.")):
@@ -92,8 +124,11 @@ from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 cfg = AutoConfig.from_pretrained(base)
 tc = getattr(cfg, "text_config", cfg)
 hp = tc.to_dict()
-with torch.device("meta"):
+from accelerate import init_empty_weights
+log("ok")
+with init_empty_weights(include_buffers=True):
     modelo = AutoModelForCausalLM.from_config(tc, dtype=torch.float16)
+log("ok")
 print(type(modelo).__name__)
 chaves = set(modelo.state_dict().keys())
 prefixo = next(k for k in chaves if k.endswith("layers.0.mlp.gate_proj.weight")).split("layers.0.")[0]
@@ -123,14 +158,29 @@ def gancho(d, largura):
     s, h = S[(d, largura)], H[d]
     return lambda modulo, args: (bonsai.girar(args[0], s, h),) + tuple(args[1:])
 
+LINHAS = 4096
+NAO_QUANTIZADOS = (gguf.GGMLQuantizationType.F32, gguf.GGMLQuantizationType.F16)
+def ler(t):
+    # Dequantiza em fatias de linhas (o desempacotamento cria temporários bem maiores que o tensor) e devolve
+    # fp16 para os tensores grandes; os pequenos ficam em fp32 para as contas de para_hf.
+    dados = t.data
+    if t.tensor_type in NAO_QUANTIZADOS or dados.ndim == 1:
+        a = dequantize(dados, t.tensor_type).astype(np.float32)
+        return giro.desgirar_linhas(a, t.name) if t.name in inversos else a
+    partes = []
+    for j in range(0, dados.shape[0], LINHAS):
+        a = dequantize(np.asarray(dados[j:j + LINHAS]), t.tensor_type).astype(np.float32)
+        if t.name in inversos:
+            a = giro.desgirar_linhas(a, t.name)
+        partes.append(a.astype(np.float16))
+    return np.concatenate(partes)
+
 erro_nf4 = None
 inicio = time.time()
 for i, t in enumerate(leitor.tensors):
     if t.name not in destinos:
         continue
-    a = dequantize(t.data, t.tensor_type).astype(np.float32)
-    if t.name in inversos:
-        a = np.concatenate([giro.desgirar_linhas(a[j:j + 16384], t.name) for j in range(0, a.shape[0], 16384)])
+    a = ler(t)
     nome, a = bonsai.para_hf(t.name, a, hp, norma_mais_um=norma_mais_um, v_agrupado_na_saida=v_agrupado, prefixo=prefixo)
     d = gpu(nome)
     caminho_mod = nome.rsplit(".", 1)[0]
@@ -155,14 +205,14 @@ for i, t in enumerate(leitor.tensors):
         set_module_tensor_to_device(modelo, nome, f"cuda:{d}", value=torch.from_numpy(np.ascontiguousarray(a)).to(dtipo))
     del a
     if i % 100 == 0:
-        gc.collect(); print(i, t.name, f"{time.time() - inicio:.0f}s", [f"{torch.cuda.memory_allocated(g) / 2**30:.1f} GB" for g in (0, 1)])
+        gc.collect(); log(i, t.name, f"{time.time() - inicio:.0f}s", [f"{torch.cuda.memory_allocated(g) / 2**30:.1f} GB" for g in (0, 1)])
 
 restos = [n for n, b in list(modelo.named_parameters()) + list(modelo.named_buffers()) if b.is_meta]
 for n in {r.rsplit(".", 1)[0] for r in restos}:
     m = modelo.get_submodule(n)
     if "rotary" in type(m).__name__.lower():
         pai, filho = n.rsplit(".", 1) if "." in n else ("", n)
-        setattr(modelo.get_submodule(pai) if pai else modelo, filho, type(m)(config=tc, device="cuda:0"))
+        setattr(modelo.get_submodule(pai) if pai else modelo, filho, type(m)(config=tc).to("cuda:0"))
 restos = [n for n, b in list(modelo.named_parameters()) + list(modelo.named_buffers()) if b.is_meta]
 assert not restos, f"ainda em meta: {restos[:10]}"
 RESULTADO["carga"] = {"segundos": round(time.time() - inicio), "erro_nf4_relativo": erro_nf4,
@@ -276,7 +326,7 @@ cfg_texto = tc.to_dict(); cfg_texto["architectures"] = ["Qwen3_5ForCausalLM"]
 json.dump(cfg_texto, open(dir_cfg / "config.json", "w"), indent=1)
 import shutil
 for f in Path(base).glob("*"):
-    if f.name != "config.json" and f.is_file():
+    if f.name not in ("config.json", "model.safetensors.index.json") and f.is_file():  # sem o índice: o conversor tentaria ler os pesos base
         shutil.copy(f, dir_cfg / f.name)
 !pip -q install -r /tmp/llama.cpp/requirements/requirements-convert_lora_to_gguf.txt 2>/dev/null || true
 !python /tmp/llama.cpp/convert_lora_to_gguf.py {dir_adaptador} --base {dir_cfg} --outtype f16 --outfile {SAIDA}/t47_lora.gguf
@@ -286,7 +336,10 @@ print(json.dumps(RESULTADO, ensure_ascii=False, indent=1))"""),
 ]
 
 
-def celula(tipo, fonte):
+def celula(tipo, fonte, n=None):
+    if tipo == "code" and n and n > 1 and not fonte.startswith("%%"):
+        titulo = fonte.splitlines()[0].lstrip("# ").replace('"', "'")
+        fonte = f'log("célula {n}: {titulo}")\n' + fonte
     linhas = fonte.splitlines(keepends=True)
     if tipo == "markdown":
         return {"cell_type": "markdown", "metadata": {}, "source": linhas}
@@ -294,7 +347,7 @@ def celula(tipo, fonte):
 
 
 notebook = {
-    "cells": [celula(t, f) for t, f in CELULAS],
+    "cells": [celula(t, f, n) for n, (t, f) in enumerate(CELULAS)],
     "metadata": {
         "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
         "language_info": {"name": "python"},
