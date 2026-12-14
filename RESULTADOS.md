@@ -194,6 +194,36 @@ Aceitar a segunda parte em qualquer candidato traz quase tantas erradas quanto c
 
 **O que isso diz sobre o treino.** Das perdas do 14B, a maior parte vem de onde treino não ajuda (tabelas que faltam na coleta, regra geral fora dos candidatos) ou de onde o harness é mais barato (a regra geral recusada pelo modelo, a evidência em duas partes). Só depois de resolver essas vale medir de novo e decidir se há algo que o treino corrigiria, para o 4B ou para o 14B.
 
+## Matriz do Bonsai 27B (D-29)
+
+Depois da troca de modelo principal (D-29), o Ternary-Bonsai 2.5 27B (Q2_0) rodou os cinco níveis em 12/12/2026, com as mesmas fotografias e os mesmos 600 pares por execução. Rodou num banco à parte (`dados/bonsai/agents_iss.db`): uma cópia do banco principal sem execuções, com os documentos renormalizados pelo código atual (T37, T38) e com a conferência tolerante e as recusas A39 a A44.
+
+| Nível | Acurácia | Cobertura | Precisão | Evidência válida | n entregues | Duração |
+|---|---|---|---|---|---|---|
+| 0 | 54,3% [48,0; 60,6] | 56,7% [50,4; 62,6] | 95,8% [92,0; 98,7] | 97,2% [94,1; 99,4] | 144 | 58 min |
+| 1 | 70,1% [64,2; 75,6] | 76,4% [70,5; 81,9] | 91,8% [87,2; 95,4] | 97,9% [95,6; 99,5] | 194 | 58 min |
+| 2 | 67,7% [61,8; 73,6] | 71,7% [65,7; 77,2] | 94,5% [90,7; 97,6] | 100,0% | 182 | 58 min |
+| 3 | 71,3% [65,7; 76,8] | 75,2% [69,7; 80,7] | 94,8% [91,2; 97,8] | 100,0% | 191 | 2 h |
+| 4 | 71,7% [65,7; 77,2] | 75,6% [70,1; 80,7] | 94,8% [91,2; 97,8] | 100,0% | 192 | 2 h 04 |
+
+Funil do recall por nível:
+
+| Etapa em que o par se perde | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| Lei coletada sem a alíquota certa | 47 | 40 | 40 | 38 | 40 |
+| Alíquota na lei, mas fora dos candidatos | 25 | 24 | 24 | 22 | 24 |
+| Modelo sem alíquota | 43 | 6 | 6 | 1 | 3 |
+| Alíquota errada | 1 | 6 | 6 | 6 | 5 |
+| Alíquota certa recusada na conferência | 0 | 0 | 6 | 6 | 0 |
+| **Alíquota certa entregue (recall)** | **138** | **178** | **172** | **181** | **182** |
+| Municípios com recall de 50% ou mais | 9 de 13 | 11 de 13 | 11 de 13 | 11 de 13 | 11 de 13 |
+
+- **Comparação com o Qwen3.** No nível 4, o Bonsai acerta 71,7% e o 14B acertou 43,3%; a precisão sobe de 83% para 95%. A diferença não é só do modelo: a matriz do Qwen3 rodou com a conferência literal e a normalização antiga. Nos mesmos 600 pares do nível 2 e com a mesma conferência (A40), antes do conserto do cabeçalho de Salvador, a diferença medida foi menor: Bonsai 61,4%, Qwen3-14B 57,9%, Qwen 4 68,9%.
+- **O modelo quase não perde mais.** A partir do nível 1, modelo sem alíquota, alíquota errada e recusa somam de 8 a 18 pares. As perdas que sobram (cerca de 64 pares, um quarto do gabarito) são de coleta e de recuperação: lei sem a alíquota certa (Cuiabá 18, Aracaju 10, Florianópolis 8) e alíquota fora dos candidatos (Aracaju 9, Natal 7, Palmas 4).
+- **Nível 0.** Sem gramática, o Bonsai se abstém muito (43 pares, 19 deles em Vitória), mas o que entrega quase sempre está certo.
+- **Custo dos níveis 3 e 4.** Somam 4 pontos ao nível 2 pelo dobro do tempo. O nível 1 chega perto deles em metade do tempo, mas sem evidência literal garantida (97,9%).
+- **Próximo ganho.** Está na coleta e no índice, não no modelo: as tabelas anexas de Cuiabá e Aracaju, a lei consolidada de Florianópolis e os candidatos de Natal e Palmas.
+
 ## Limites
 
 - **Gabarito prata.** Ele vem do cadastro nacional, não da leitura da lei. Os 19 pares em DIVERGE foram conferidos na lei a partir da execução 8 (14B nível 2), o que pode favorecer um pouco essa configuração nesses pares.
