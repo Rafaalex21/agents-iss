@@ -397,3 +397,20 @@ As etapas longas (a extração e a matriz de experimentos, que levam horas) prec
 | P04 | Um pedido de pausa antigo faz a próxima rodada parar logo no começo | `extrair` e `matriz` apagam o pedido de pausa ao começar |
 | P05 | Interrupção brusca (processo morto, PC desligado) deixa par gravado pela metade ou duplicado na retomada | Cada par é gravado numa transação ao terminar; a retomada refaz só o par que estava em curso |
 | P06 | A matriz começa com célula inválida (modelo desconhecido, nível fora de 0 a 4) ou sem células e só falha horas depois | Erro antes de criar qualquer execução |
+
+## F6 · Pesos do Bonsai para o treino (T-47)
+
+O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é `W_f = W·D·H`, com os sinais `D` e a Hadamard normalizada `H` em blocos de 1.024, e o llama.cpp calcula `W·x = W_f·(H·(D·x))`. O delta do LoRA lê a entrada sem giro. A conversão para o formato do Hugging Face mantém os pesos ternários como estão e gira só a entrada do peso base, para o adaptador valer no llama.cpp do mesmo jeito.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| B01 | Giro da entrada na ordem errada (Hadamard antes dos sinais) ou sem normalizar | `W_f` girado com a entrada dá o mesmo que `W·x`, com tolerância de ponto flutuante |
+| B02 | Largura de entrada sem vetor de sinais, ou que não é múltipla do bloco | Erro com a largura e o nome do tensor |
+| B03 | Embedding desgirado na ordem do giro direto | A linha guardada volta à original pela regra do llama.cpp, `h = s·(H·z)` |
+| B04 | Cabeças V da atenção linear deixadas na ordem do llama.cpp (lado a lado) em vez da ordem do Hugging Face (agrupada por cabeça K) | Desfazer a reordenação devolve o tensor original; a volta não é a identidade quando há mais cabeças V que K |
+| B05 | `ssm_a` convertido sem desfazer `-exp(A_log)`, ou com valor que não é negativo | `A_log = log(-ssm_a)`; valor zero ou positivo é erro com o nome do tensor |
+| B06 | O `+1` das normas desfeito também na norma da atenção linear, ou não desfeito nas outras | Só `linear_attn.norm` fica como está; as outras perdem o `+1` quando a norma do modelo é centrada em zero |
+| B07 | `conv1d` com a forma errada ou com os canais Q e K reordenados | Forma `[canais, 1, núcleo]`; só a parte V é reordenada |
+| B08 | Tensor do GGUF sem destino no modelo, ou parâmetro do modelo sem origem | Erro com as duas listas antes de carregar qualquer peso |
+| B09 | Peso de visão ou de MTP entra no modelo de texto | Fica de fora e é contado no relatório da conversão |
+| B10 | O LoRA lê a entrada girada, e o adaptador não vale no llama.cpp | O giro fica num gancho do peso base; base mais LoRA dá `(W + B·A)·x` |

@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.17.0
+versao: 0.17.1
 status: Rascunho
 atualizado: 2026-12-14
 ---
@@ -649,6 +649,18 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [ ] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
 - [ ] **T-29** Rodar GRPO sobre o Bonsai ajustado, ou registrar no relatório por que ficou de fora
 - [ ] **T-30** Rodar as execuções do eixo de treino e escrever a seção de treino do relatório
+
+**Viabilidade do treino do Bonsai (T-47, levantamento de 14/12/2026).** Feito só com leitura de documentação e de cartões de modelo; nada foi baixado nem treinado.
+
+| Ponto | O que se achou | Situação |
+|---|---|---|
+| Pesos treináveis | Só o GGUF é público; o repositório em BF16 da PrismML responde 401. Um LoRA da comunidade para o Bonsai 2.5 (`gragonses/Ternary-Bonsai-2.5-27B-OpenCode-LoRA-v4b7`) treinou sobre os pesos ternários desempacotados do GGUF e carregados em NF4, e avisa que adaptador treinado no Qwen3.8 em BF16 desvia quando aplicado aos pesos ternários. O `gguf-py` do llama.cpp tem `dequantize` para Q2_0 | Caminho existe: desempacotar o Q2_0 tensor a tensor e treinar sobre ele, nunca sobre o Qwen3.8 original |
+| Rotação de Hadamard | O llama.cpp oficial (b13171) roda o Q2_0 sem operação extra, então a rotação já está embutida nos pesos | Sem obstáculo |
+| Atenção híbrida | O Unsloth suporta o Qwen3.8-27B (`qwen3_5`, kernels de Gated DeltaNet) em SFT e RL | Sem obstáculo, mas o Unsloth não fala de pesos ternários e o mapeamento de nomes do GGUF para o formato Hugging Face precisa ser escrito |
+| Memória | Unsloth: QLoRA do 27B pede 24 GB com 2.048 tokens. O LoRA da comunidade usou 21,5 a 22,7 GB com 4.096 tokens numa RTX 3090; 8.192 não coube. Nossos pedidos têm por volta de 1.900 tokens na mediana, 5.400 no percentil 90 e 10.800 no 99 (estimado pelo texto dos candidatos) | **Obstáculo.** A RX 9070 tem 16 GB e o bitsandbytes não roda em ROCm no Windows. O Kaggle dá 2 T4 de 15 GB: o modelo só cabe dividido entre as duas, sem bf16, e não se sabe se os kernels de atenção linear rodam na T4 |
+| LoRA no llama.cpp | `convert_lora_to_gguf.py` reaproveita as classes de conversão, e o `--lora` do llama.cpp vale para qualquer quantização da base. Os adaptadores da comunidade rodam com `--lora-scaled` sobre o arquivo ternário | Provável, a testar com um adaptador de verdade |
+
+Conclusão provisória: o treino do Bonsai é possível, mas não está provado sem custo. A prova é um teste curto no Kaggle (2 T4): desempacotar, carregar em NF4 dividido entre as GPUs, rodar alguns passos com 4.096 tokens e carregar o adaptador no llama.cpp. Ele precisa da conta do autor no Kaggle e de baixar o GGUF (7,25 GB) lá dentro. Se não couber, as saídas são cortar os pedidos para 2.048 tokens, usar outra GPU gratuita de 24 GB ou mais, ou voltar o eixo de treino ao Qwen3 4B; a escolha é do autor.
 
 **Critério de saída**
 
