@@ -32,7 +32,7 @@ REVISAO_GGUF = "28a7093cc25bc151cc2b284c5570f12ce343fdcf"
 ARQUIVO_GGUF = "Ternary-Bonsai-2.5-27B-Q2_0.gguf"
 SHA256_GGUF = "84496171ca79d4d33fb45612a2afd8303ec494baf916281023b7dc9cb3b3b9fa"
 REPO_BASE = "Qwen/Qwen3.8-27B"  # só config e tokenizador; os pesos vêm do GGUF
-COMPRIMENTOS = [2048, 4096, 8192]
+COMPRIMENTOS = [2048, 3072, 4096]  # 2.048 coube e 4.096 não na rodada de 14/12; 3.072 é o meio
 PASSOS = 2
 RANK = 8
 USAR_FLA = False  # kernels Triton da atenção linear (fla): o backward pede 68 KB de memória compartilhada e a T4 tem 64 KB; sem eles, o transformers usa a versão em PyTorch puro
@@ -82,7 +82,9 @@ if not pronto():
 !cd /tmp/llama.cpp && git rev-parse HEAD > /tmp/t47/llama_commit.txt
 !nvidia-smi --query-gpu=name,memory.total --format=csv"""),
     ("code", "%%writefile bonsai.py\n" + MODULO),
-    ("code", """import hashlib, json, time, gc
+    ("code", """import hashlib, json, time, gc, os
+# Segmentos expansíveis: na rodada de 14/12, 1,4 GB ficaram reservados e sem uso quando faltou 1,5 GB
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 import numpy as np, torch
 from huggingface_hub import hf_hub_download, snapshot_download
 import transformers, peft, bitsandbytes as bnb, gguf
@@ -285,29 +287,44 @@ def perda_em_pedacos(h, ids, pedaco=256):
                                    h[:, i:i + pedaco], alvo[:, i:i + pedaco], use_reentrant=False)
     return total / alvo.numel()
 
-medidas = []
-for L in COMPRIMENTOS:
+import contextlib
+def medir(L, na_cpu):
     for g in (0, 1):
         torch.cuda.reset_peak_memory_stats(g)
-    torch.cuda.empty_cache()
+    gc.collect(); torch.cuda.empty_cache()
+    # na_cpu: as ativações guardadas pelo checkpoint de cada camada vão para a RAM e voltam no backward
+    guarda = torch.autograd.graph.save_on_cpu(pin_memory=True) if na_cpu else contextlib.nullcontext()
+    h = perda = None
     try:
         tempos, perdas = [], []
         for passo in range(PASSOS):
             ids = torch.randint(0, 150000, (1, L), device="cuda:0")
             torch.cuda.synchronize(); t0 = time.time()
-            with torch.autocast("cuda", dtype=torch.float16):
+            with guarda, torch.autocast("cuda", dtype=torch.float16):
                 h = espinha(input_ids=ids).last_hidden_state
                 perda = perda_em_pedacos(h, ids)
             escala.scale(perda).backward()
             escala.step(otimizador); escala.update(); otimizador.zero_grad(set_to_none=True)
             torch.cuda.synchronize(); tempos.append(time.time() - t0); perdas.append(float(perda))
-        m = {"tokens": L, "coube": True, "segundos_por_passo": round(min(tempos), 1), "perdas": perdas,
-             "pico_gb": [round(torch.cuda.max_memory_allocated(g) / 2**30, 2) for g in (0, 1)],
-             "perda_finita": all(np.isfinite(perdas))}
+            h = perda = None
+        return {"tokens": L, "ativacoes_na_cpu": na_cpu, "coube": True, "segundos_por_passo": round(min(tempos), 1),
+                "perdas": perdas, "pico_gb": [round(torch.cuda.max_memory_allocated(g) / 2**30, 2) for g in (0, 1)],
+                "perda_finita": all(np.isfinite(perdas))}
     except torch.OutOfMemoryError as e:
-        m = {"tokens": L, "coube": False, "erro": str(e)[:300]}
+        h = perda = None
         otimizador.zero_grad(set_to_none=True)
-    medidas.append(m); print(m)
+        return {"tokens": L, "ativacoes_na_cpu": na_cpu, "coube": False, "erro": str(e)[:300]}
+    finally:
+        gc.collect(); torch.cuda.empty_cache()
+
+medidas = []
+for L in COMPRIMENTOS:
+    # Primeiro como está; se não couber, de novo com as ativações na RAM
+    for na_cpu in (False, True):
+        m = medir(L, na_cpu)
+        medidas.append(m); print(m); log(L, "fichas", "na CPU" if na_cpu else "na GPU", "coube" if m["coube"] else "não coube")
+        if m["coube"]:
+            break
     gc.collect(); torch.cuda.empty_cache()
 RESULTADO["treino"] = medidas"""),
     ("code", """# Projeção: horas para EXEMPLOS pedidos de TOKENS_MEDIANA fichas, 1 época

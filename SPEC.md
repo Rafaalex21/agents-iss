@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.18.0
+versao: 0.18.1
 status: Rascunho
-atualizado: 2026-12-14
+atualizado: 2026-12-15
 ---
 
 # Agents ISS
@@ -672,7 +672,18 @@ Conclusão provisória: o treino do Bonsai é possível, mas não está provado 
 | Kernels | Os kernels Triton da atenção linear (`flash-linear-attention`) pedem 68 KB de memória compartilhada no backward e a T4 tem 64 KB; o treino roda com a versão em PyTorch puro do transformers |
 | LoRA no llama.cpp | `convert_lora_to_gguf.py` gera o adaptador (109 MB, 800 tensores, mesmos nomes da base, com `attn_qkv` e `attn_gate` separados). O `llama-server` b13171 carrega com `--lora` sobre o Q2_0 e as log-probabilidades mudam pouco, como esperado depois de 2 passos |
 
-Conclusão: o treino do Bonsai é viável sem custo no Kaggle, limitado a 2.048 fichas por exemplo. Isso cobre a mediana dos pedidos (1.900), mas não o percentil 90 (5.400). Falta decidir com o autor como tratar os pedidos maiores: cortar o texto dos candidatos para caber em 2.048 fichas, ou buscar economia de memória (posto menor, LoRA só nas camadas de atenção, descarregar ativações para a CPU) e medir 3.072 fichas. A ordem dos cabeçotes V nos adaptadores da atenção linear só se confirma com um adaptador treinado de verdade (T-28).
+Conclusão: o treino do Bonsai é viável sem custo no Kaggle, limitado a 2.048 fichas por exemplo. Isso cobre a mediana dos pedidos (1.900), mas não o percentil 90 (5.400). Falta decidir com o autor como tratar os pedidos maiores. A ordem dos cabeçotes V nos adaptadores da atenção linear só se confirma com um adaptador treinado de verdade (T-28).
+
+**Segunda rodada (15/12/2026), a pedido do autor: 3.072 fichas.** Mesmo notebook, com os segmentos expansíveis do alocador da GPU ligados e, para o comprimento que não coubesse, uma segunda tentativa com as ativações do checkpoint guardadas na RAM.
+
+| Fichas | Ativações | Coube | Segundos por passo | Pico por GPU (GB) |
+|---|---|---|---|---|
+| 2.048 | GPU | Sim | 38,3 | 11,0 e 10,0 |
+| 3.072 | GPU | Sim | 65,9 | 13,4 e 11,7 |
+| 4.096 | GPU | Não, faltaram uns 0,8 GB na GPU 1 | | |
+| 4.096 | RAM | Não, faltaram uns 0,3 GB na GPU 0 | | |
+
+Com 3.072 fichas o treino cabe com folga de pouco mais de 1 GB na GPU mais cheia. Uma época de 1.000 exemplos fica entre 11 h (se o tamanho seguir a mediana de 1.900 fichas) e 18 h (se todos chegarem ao teto), dentro das 30 h semanais. Guardar as ativações na RAM não salvou o 4.096: o que enche a GPU não é o que o checkpoint guarda, e sim o pico do backward de cada camada. O teto prático na T4 é, portanto, 3.072 fichas; pedidos maiores precisam ser cortados para caber.
 
 **Critério de saída**
 
