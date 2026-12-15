@@ -18,6 +18,7 @@ from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
 from .normalizador import ErroNormalizacao, normalizar, ocr
 from .registro import carga, ibge
+from .treino import leis
 
 
 def _contagem(n: int, singular: str, plural: str) -> str:
@@ -135,6 +136,57 @@ def _api(args: argparse.Namespace) -> int:
         print(f"Erro: {falha}", file=sys.stderr)
     print(f"{guardadas} respostas guardadas em {pasta.as_posix()}; nfse_aliquota não foi alterada.")
     return 1 if falhas else 0
+
+
+def _descobrir(args: argparse.Namespace) -> int:
+    """Sorteia municípios fora dos 30 e acha as leis no SAPL da câmara (T-24)."""
+    registro = carga.carregar(args.config)
+    config = coleta_config.carregar(args.config)
+    excluir = {m.codigo_ibge for m in registro.municipios}
+    subitens = {s.subitem_lc116 for s in registro.servicos}
+    if not args.banco.is_file():
+        raise leis.ErroDescoberta(f"o banco {args.banco.as_posix()} não existe; rode: agents-iss nfse carregar")
+    with banco.conectar(args.banco) as con:
+        excluir |= {c for (c,) in con.execute("SELECT codigo_ibge FROM municipio")}
+        servico_de = {c: s for c, s in con.execute("SELECT codigo, subitem_lc116 FROM codigo_nacional") if s in subitens}
+    if not servico_de:
+        raise leis.ErroDescoberta("o banco não tem a lista de serviços; rode: agents-iss nfse carregar")
+    arquivo, _ = download.escolher(args.pasta, "extrato", args.extrato)
+    candidatos = leis.escolher(leis.vigentes_no_extrato(arquivo, servico_de), excluir)
+    print(f"{len(candidatos)} candidatos fora do Registro principal no extrato {arquivo.name}.", flush=True)
+
+    resolve, origem_de = leis.tem_dns, lambda host: f"https://{host}"
+    if args.mapa_sapl:  # testes: endereço do SAPL falso de cada município, sem DNS
+        mapa = json.loads(args.mapa_sapl.read_text(encoding="utf-8"))
+        resolve, origem_de = (lambda host: host in mapa), (lambda host: mapa[host])
+
+    def avisar(r: dict) -> None:
+        detalhe = f"{len(r['fontes'])} fontes" if r["fontes"] else r["motivo"]
+        print(f"{r['nome']}/{r['uf']}: {r['situacao']} ({detalhe})", flush=True)
+
+    resultados = leis.descobrir(
+        config,
+        candidatos,
+        nomes=lambda codigos: ibge.consultar(codigos, args.ibge_url),
+        estado=args.estado,
+        alvo=args.alvo,
+        trabalhadores=args.trabalhadores,
+        resolve=resolve,
+        origem_de=origem_de,
+        avisar=avisar,
+    )
+    gravados = leis.gravar_config(resultados, args.alvo, args.config, args.destino, excluir)
+    situacoes: dict[str, int] = {}
+    for r in resultados:
+        situacoes[r["situacao"]] = situacoes.get(r["situacao"], 0) + 1
+    print(
+        f"{len(resultados)} municípios abertos: "
+        + ", ".join(f"{n} {s}" for s, n in sorted(situacoes.items(), key=lambda x: -x[1]))
+        + f". {gravados} gravados em {(args.destino / 'municipios.yaml').as_posix()}."
+    )
+    if gravados < args.alvo:
+        print(f"Aviso: o alvo era {args.alvo}; os candidatos acabaram antes.", file=sys.stderr)
+    return 0
 
 
 def _coletar(args: argparse.Namespace) -> int:
@@ -533,6 +585,23 @@ def _analisador() -> argparse.ArgumentParser:
     validar_tela.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     validar_tela.set_defaults(rodar=_tela)
 
+    treino = comandos.add_parser("treino", help="eixo de treino (F6)")
+    sub = treino.add_subparsers(required=True, metavar="ação")
+    descobrir = sub.add_parser(
+        "descobrir", help="sorteia municípios fora dos 30 e acha as leis tributárias no SAPL da câmara (T-24)"
+    )
+    descobrir.add_argument("--config", type=Path, default=Path("config"), help="Registro principal")
+    descobrir.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO, help="banco com a lista de serviços")
+    descobrir.add_argument("--destino", type=Path, default=Path("config") / "treino", help="Registro de treino")
+    descobrir.add_argument("--estado", type=Path, default=Path("dados") / "treino" / "descoberta.json")
+    descobrir.add_argument("--alvo", type=int, default=150, help="municípios com fonte a achar")
+    descobrir.add_argument("--trabalhadores", type=int, default=8, help="SAPLs consultados ao mesmo tempo")
+    descobrir.add_argument("--extrato", type=Path, help="padrão: o extrato baixado por último")
+    descobrir.add_argument("--pasta", type=Path, default=download.PASTA_PADRAO)
+    descobrir.add_argument("--ibge-url", default=ibge.URL_PADRAO, help="endereço base da API do IBGE")
+    descobrir.add_argument("--mapa-sapl", type=Path, help=argparse.SUPPRESS)
+    descobrir.set_defaults(rodar=_descobrir)
+
     atualizar = comandos.add_parser("status", help="grava no SPEC.md a situação dos municípios e os indicadores")
     atualizar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     atualizar.add_argument("--spec", type=Path, default=Path("SPEC.md"))
@@ -551,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     except (
         ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
         ErroConciliacao, gabarito.ErroGabarito, metricas.ErroAvaliacao,
-        llm.ErroServidor,
+        llm.ErroServidor, leis.ErroDescoberta,
     ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)
     return 1

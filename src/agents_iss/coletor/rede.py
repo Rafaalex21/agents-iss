@@ -4,6 +4,7 @@ O certificado é conferido pelo sistema operacional (truststore), que completa a
 não envia o certificado intermediário. A verificação nunca é desligada.
 """
 
+import re
 import ssl
 import time
 from collections.abc import Iterator
@@ -20,6 +21,8 @@ from .config import ArquivoColeta
 
 LIMITE_DE_REDIRECIONAMENTOS = 5
 _LIMITE_DO_ROBOTS = 500_000  # bytes; o RFC 9309 pede que ao menos 500 KiB sejam lidos
+# Content-Signal (contentsignals.org) e variantes: o site recusa o uso do conteúdo em treino de IA
+_SEM_TREINO = re.compile(r"ai[-_]?train\s*=\s*no", re.IGNORECASE)
 
 
 class Pendencia(Exception):
@@ -31,6 +34,7 @@ class _Regras:
     robos: Protego | None = None  # sem arquivo de regras, tudo é permitido
     bloqueio: str | None = None  # robots.txt indisponível: nada é pedido
     atraso: float = 0
+    sem_treino: bool = False  # o robots.txt declara ai-train=no
 
 
 def _motivo(e: Exception) -> str:
@@ -101,20 +105,35 @@ class ClienteEducado:
                 if texto.lstrip("﻿ \t\r\n").startswith("<"):
                     return _Regras()  # uma página no lugar do arquivo: não há regras
                 robos = Protego.parse(texto)
-                return _Regras(robos, atraso=float(robos.crawl_delay(AGENTE) or 0))
+                return _Regras(
+                    robos, atraso=float(robos.crawl_delay(AGENTE) or 0), sem_treino=bool(_SEM_TREINO.search(texto))
+                )
         except Pendencia as e:
             return _Regras(bloqueio=f"robots.txt indisponível: {e}")
         return _Regras()  # redirecionamentos demais contam como arquivo ausente (RFC 9309)
 
-    def _autorizar(self, url: str) -> float:
-        """Confere o robots.txt da origem. Devolve o intervalo que ela pede."""
+    def _regras_de(self, url: str) -> _Regras:
         partes = urlsplit(url)
         if partes.scheme not in ("http", "https") or not partes.netloc:
             raise Pendencia(f"redirecionamento para um endereço que não é da web: {url}")
         origem = f"{partes.scheme}://{partes.netloc}".lower()
         if origem not in self._regras:
             self._regras[origem] = self._ler_regras(origem)
-        regras = self._regras[origem]
+        return self._regras[origem]
+
+    def treino_proibido(self, url: str) -> str | None:
+        """Por que o conteúdo da URL não pode virar exemplo de treino; None se pode (RF-19, L05)."""
+        try:
+            self._autorizar(url)
+        except Pendencia as e:
+            return str(e)
+        if self._regras_de(url).sem_treino:
+            return "o robots.txt do site declara ai-train=no"
+        return None
+
+    def _autorizar(self, url: str) -> float:
+        """Confere o robots.txt da origem. Devolve o intervalo que ela pede."""
+        regras = self._regras_de(url)
         if regras.bloqueio:
             raise Pendencia(regras.bloqueio)
         if regras.robos and not regras.robos.can_fetch(url, AGENTE):

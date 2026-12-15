@@ -1,0 +1,70 @@
+# Modelos locais da fase F3 (C4 e C5). Tudo roda no llama-swap desta máquina, o mesmo do projeto de
+# Graph RAG; os perfis do Agents ISS ficam no llama-swap.yaml de lá. Nenhum texto sai da máquina.
+servidor: http://127.0.0.1:8080
+tempo_limite: 600  # segundos por pedido
+
+embeddings:
+  modelo: qwen3-embed-0.6b         # consultas, na CPU
+  modelo_lote: qwen3-embed-0.6b-lote  # trechos, na GPU; mesmos pesos
+  dimensoes: 1024
+  lote: 16
+  # o Qwen3-Embedding recomenda a instrução da consulta em inglês
+  instrucao: "Given a Brazilian municipal tax law and a service from the LC 116/2003 list, retrieve the passage that sets the ISS tax rate for that service"
+
+reranker:
+  modelo: qwen3-rerank-0.6b
+
+busca:
+  por_via: 30   # candidatos de cada via (número do subitem, palavras, vetor) que vão ao reranker
+  rrf_k: 60
+  candidatos: 5  # trechos que o Agente recebe
+
+geracao:
+  temperatura: 0
+  semente: 42
+  max_tokens: 1024
+  # níveis 3 e 4 (autoconsistência): quantas respostas por par e a temperatura delas
+  amostras: 3
+  temperatura_amostras: 0.7
+
+# Arquivos em C:/modelos, baixados do Hugging Face no commit indicado e conferidos pelo SHA-256.
+modelos:
+  qwen3-14b:
+    nome_no_servidor: agents-iss-qwen3-14b
+    arquivo: Qwen3-14B-Q4_K_M.gguf
+    quantizacao: Q4_K_M
+    origem: Qwen/Qwen3-14B-GGUF@530227a7d994db8eca5ab5ced2fb692b614357fd
+    sha256: 500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0
+  qwen3-4b:
+    nome_no_servidor: agents-iss-qwen3-4b
+    arquivo: Qwen3-4B-Q4_K_M.gguf
+    quantizacao: Q4_K_M
+    origem: Qwen/Qwen3-4B-GGUF@bc640142c66e1fdd12af0bd68f40445458f3869b
+    sha256: 7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5
+  # Testes de dezembro de 2026, no llama.cpp b13171 (os outros seguem no b11932)
+  qwen4-35b:
+    nome_no_servidor: agents-iss-qwen4-35b
+    arquivo: Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf  # a segunda parte é a tabela de n-gramas
+    quantizacao: UD-Q4_K_M
+    origem: unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad
+    sha256: d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433
+  bonsai-27b:  # o modelo principal (D-29)
+    nome_no_servidor: agents-iss-bonsai-27b
+    arquivo: Ternary-Bonsai-2.5-27B-Q2_0.gguf
+    quantizacao: Q2_0
+    origem: prism-ml/Ternary-Bonsai-2.5-27B-GGUF@28a7093cc25bc151cc2b284c5570f12ce343fdcf
+    sha256: 84496171ca79d4d33fb45612a2afd8303ec494baf916281023b7dc9cb3b3b9fa
+
+# Matriz da F5 (T-22): células MODELO:NÍVEL que `agents-iss matriz` roda, uma por vez, na ordem. Interrompida
+# (`agents-iss pausar`, Ctrl+C ou PC desligado), basta rodar de novo: pula as completas e continua a incompleta.
+matriz:
+  - qwen3-4b:0
+  - qwen3-4b:1
+  - qwen3-4b:2
+  - qwen3-14b:0
+  - qwen3-14b:1
+  - qwen3-14b:2
+  - qwen3-4b:3
+  - qwen3-4b:4
+  - qwen3-14b:3
+  - qwen3-14b:4

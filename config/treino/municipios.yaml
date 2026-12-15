@@ -1,0 +1,2048 @@
+# Registro de treino (T-24): gerado por `agents-iss treino descobrir`; não edite à mão.
+# Municípios fora dos 30, sorteados entre os que têm alíquota vigente no extrato, com as leis
+# achadas na API do SAPL da câmara. O detalhe de cada busca fica em dados/treino/descoberta.json.
+municipios:
+- codigo_ibge: 3513603
+  nome: Cunha
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.cunha.sp.leg.br/media/sapl/public/normajuridica/2017/31/lei_1582_2017_codigo_tributario_planta_de_valores_genericos_revoga_leis_1082_e_1548.pdf
+  - tipo: lei_iss
+    url: https://sapl.cunha.sp.leg.br/media/sapl/public/normajuridica/2015/29/lei_1408_2015_regime_especial_recolhimento_issqn_exercicio_2015_taxi_veiculos_transporte_altera_lei_1082_codigo_tributario_municipal.pdf
+  - tipo: lei_iss
+    url: https://sapl.cunha.sp.leg.br/media/sapl/public/normajuridica/2011/794/lei_1303_2011_issqn_imposto_taxi_carros_aluguel_tributario.pdf
+  - tipo: lei_iss
+    url: https://sapl.cunha.sp.leg.br/media/sapl/public/normajuridica/1994/28/lei_722_1994.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cunha.sp.leg.br/media/sapl/public/normajuridica/2017/30/lei_1548_2017_altera_lei_1082_codigo_tributario_revogada_pela_lei_1582.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cunha.sp.leg.br/media/sapl/public/normajuridica/2013/838/lei_1346_2013_vetada_pelo_executivo_e_veto_mantido_pelo_legislativo.pdf
+- codigo_ibge: 2205706
+  nome: Luís Correia
+  uf: PI
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.luiscorreia.pi.leg.br/media/sapl/public/normajuridica/2014/92/lei_804.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.luiscorreia.pi.leg.br/media/sapl/public/normajuridica/2019/279/lei_958_complementar.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.luiscorreia.pi.leg.br/media/sapl/public/normajuridica/2018/113/lei_941.pdf
+- codigo_ibge: 2914703
+  nome: Itaberaba
+  uf: BA
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.itaberaba.ba.leg.br/media/sapl/public/normajuridica/2012/222/222_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.itaberaba.ba.leg.br/media/sapl/public/normajuridica/2025/1714/lei-no_1843-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.itaberaba.ba.leg.br/media/sapl/public/normajuridica/2022/1524/lei-no_1700-2022_1864.pdf
+  - tipo: lei_iss
+    url: https://sapl.itaberaba.ba.leg.br/media/sapl/public/normajuridica/1985/781/781_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaberaba.ba.leg.br/media/sapl/public/normajuridica/2020/1559/lei_comple-no_36-202020220927_2219.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaberaba.ba.leg.br/media/sapl/public/normajuridica/2017/1307/1307_texto_integral.pdf
+- codigo_ibge: 1502954
+  nome: Eldorado do Carajás
+  uf: PA
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.eldoradodocarajas.pa.leg.br/media/sapl/public/normajuridica/2005/143/lei_n_178_-_codigo_tributario_de_eldorado_do_carajas.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.eldoradodocarajas.pa.leg.br/media/sapl/public/normajuridica/2022/495/lei_complementar_n_005_-_2022.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.eldoradodocarajas.pa.leg.br/media/sapl/public/normajuridica/2022/431/lei_complementar_n_003_de_06_de_maio_de_2022.pdf
+- codigo_ibge: 3503802
+  nome: Artur Nogueira
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.arturnogueira.sp.leg.br/media/sapl/public/normajuridica/2026/5045/lei_complementar_777.pdf
+  - tipo: lei_iss
+    url: https://sapl.arturnogueira.sp.leg.br/media/sapl/public/normajuridica/2003/913/lei_compl._no_343.pdf
+  - tipo: lei_iss
+    url: https://sapl.arturnogueira.sp.leg.br/media/sapl/public/normajuridica/2002/889/lei_compl._no_275.pdf
+  - tipo: lei_iss
+    url: https://sapl.arturnogueira.sp.leg.br/media/sapl/public/normajuridica/1995/608/lei_compl._no_033.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.arturnogueira.sp.leg.br/media/sapl/public/normajuridica/2025/4974/lc_765.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.arturnogueira.sp.leg.br/media/sapl/public/normajuridica/2025/4963/lc_762.pdf
+- codigo_ibge: 5106000
+  nome: Nortelândia
+  uf: MT
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.nortelandia.mt.leg.br/media/sapl/public/normajuridica/2010/276/187_2010.pdf
+  - tipo: lei_iss
+    url: https://sapl.nortelandia.mt.leg.br/media/sapl/public/normajuridica/2012/335/lei_249_2012.pdf
+  - tipo: lei_iss
+    url: https://sapl.nortelandia.mt.leg.br/media/sapl/public/normajuridica/2005/122/025-2005.pdf
+  - tipo: lei_iss
+    url: https://sapl.nortelandia.mt.leg.br/media/sapl/public/normajuridica/2005/125/028-2005.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.nortelandia.mt.leg.br/media/sapl/public/normajuridica/2017/503/lei_n__420_1.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.nortelandia.mt.leg.br/media/sapl/public/normajuridica/2010/245/156_2010.pdf
+- codigo_ibge: 3115300
+  nome: Cataguases
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.cataguases.mg.leg.br/media/sapl/public/normajuridica/2022/124/4.888.22_codigo_tributario_correto.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cataguases.mg.leg.br/media/sapl/public/normajuridica/2025/105/lc-5163-2025-cataguases-mg.docx
+- codigo_ibge: 2306207
+  nome: Itaiçaba
+  uf: CE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.itaicaba.ce.leg.br/media/sapl/public/normajuridica/2003/105/001.2003.pdf
+  - tipo: lei_iss
+    url: https://sapl.itaicaba.ce.leg.br/media/sapl/public/normajuridica/1987/252/080.1987.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaicaba.ce.leg.br/media/sapl/public/normajuridica/2017/452/511.2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaicaba.ce.leg.br/media/sapl/public/normajuridica/2015/399/452.2015.pdf
+- codigo_ibge: 5108006
+  nome: Tapurah
+  uf: MT
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.tapurah.mt.leg.br/media/sapl/public/normajuridica/2026/3589/decreto_no_086-2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.tapurah.mt.leg.br/media/sapl/public/normajuridica/2026/3408/decreto_no_006-2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.tapurah.mt.leg.br/media/sapl/public/normajuridica/2025/2968/decreto_no_2-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.tapurah.mt.leg.br/media/sapl/public/normajuridica/2023/2533/decreto_no_209-2023.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.tapurah.mt.leg.br/media/sapl/public/normajuridica/2026/3957/lei_complementar_no_290-2026.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.tapurah.mt.leg.br/media/sapl/public/normajuridica/2026/3760/lei_complementar_no_282-2026.pdf
+- codigo_ibge: 2702355
+  nome: Craíbas
+  uf: AL
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.craibas.al.leg.br/media/sapl/public/normajuridica/2017/447/lei_no_429_de_2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.craibas.al.leg.br/media/sapl/public/normajuridica/2020/484/lei_no_469_de_2020.pdf
+  - tipo: lei_iss
+    url: https://sapl.craibas.al.leg.br/media/sapl/public/normajuridica/2019/481/lei_no_466_de_2019.pdf
+  - tipo: lei_iss
+    url: https://sapl.craibas.al.leg.br/media/sapl/public/normajuridica/2013/383/lei_no_361_de_2013.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.craibas.al.leg.br/media/sapl/public/normajuridica/2022/545/lei_no_528_de_2022.pdf
+- codigo_ibge: 3104502
+  nome: Arinos
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.arinos.mg.leg.br/media/sapl/public/normajuridica/2021/4462/lei_1635.pdf
+  - tipo: lei_iss
+    url: https://sapl.arinos.mg.leg.br/media/sapl/public/normajuridica/2018/3987/3987_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.arinos.mg.leg.br/media/sapl/public/normajuridica/2009/1412/1412_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.arinos.mg.leg.br/media/sapl/public/normajuridica/2025/5199/lei_1814.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.arinos.mg.leg.br/media/sapl/public/normajuridica/2025/5190/lei_1.810.pdf
+- codigo_ibge: 2408953
+  nome: Rio do Fogo
+  uf: RN
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.riodofogo.rn.leg.br/media/sapl/public/normajuridica/2025/111/lei_complementar_218-2025.pdf
+- codigo_ibge: 3305109
+  nome: São João de Meriti
+  uf: RJ
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saojoaodemeriti.rj.leg.br/media/sapl/public/normajuridica/2024/4345/lei_no_2.526_de_03_de_dezembro_de_2024.pdf
+  - tipo: lei_iss
+    url: https://sapl.saojoaodemeriti.rj.leg.br/media/sapl/public/normajuridica/2026/5782/lei_complementar__no_239__de_24_de_setembro_de_2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.saojoaodemeriti.rj.leg.br/media/sapl/public/normajuridica/2026/5764/lei_complementar_no_236_de_25_de_agosto_de_2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.saojoaodemeriti.rj.leg.br/media/sapl/public/normajuridica/2016/974/lei_complementar_no_181_de_17_outubro_de_2016..pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saojoaodemeriti.rj.leg.br/media/sapl/public/normajuridica/2024/4349/lei_complementar_no_217_de_03_de_dezembro_de_2024..pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saojoaodemeriti.rj.leg.br/media/sapl/public/normajuridica/2020/288/lei_complementar_198_-_altera_o_cod._tributario.pdf
+- codigo_ibge: 1302504
+  nome: Manacapuru
+  uf: AM
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.manacapuru.am.leg.br/media/sapl/public/normajuridica/2025/6408/lei_complementar_-_002_de_10_de_dezembro_de_2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.manacapuru.am.leg.br/media/sapl/public/normajuridica/1997/4261/lei_municipal_no_037_1997_dispoe_sobre_imposto_sobre_servicos_d.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.manacapuru.am.leg.br/media/sapl/public/normajuridica/2017/5094/lei_complementar_no_410_de_22_de_dezembro_de_2017..pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.manacapuru.am.leg.br/media/sapl/public/normajuridica/2017/4871/lei_municipal_complementar_no_410_2017.pdf
+- codigo_ibge: 2205151
+  nome: Jacobina do Piauí
+  uf: PI
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.jacobinadopiaui.pi.leg.br/media/sapl/public/normajuridica/2021/63/lei_056-21_codigo_tributario_pag_344-390.pdf
+  - tipo: lei_iss
+    url: https://sapl.jacobinadopiaui.pi.leg.br/media/sapl/public/normajuridica/2023/2/lei_075-2023.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jacobinadopiaui.pi.leg.br/media/sapl/public/normajuridica/2017/19/lei_013-17_pag_60-64.pdf
+- codigo_ibge: 4302808
+  nome: Caçapava do Sul
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.cacapavadosul.rs.leg.br/media/sapl/public/normajuridica/2025/4263/lei_4833.pdf
+  - tipo: lei_iss
+    url: https://sapl.cacapavadosul.rs.leg.br/media/sapl/public/normajuridica/2017/3073/3073_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.cacapavadosul.rs.leg.br/media/sapl/public/normajuridica/2015/2790/2790_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.cacapavadosul.rs.leg.br/media/sapl/public/normajuridica/2013/299/299_texto_integral.pdf
+- codigo_ibge: 5100250
+  nome: Alta Floresta
+  uf: MT
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.altafloresta.mt.leg.br/media/sapl/public/normajuridica/2006/280/lei_1527-2006_ocred.pdf
+  - tipo: lei_iss
+    url: https://sapl.altafloresta.mt.leg.br/media/sapl/public/normajuridica/2001/1883/lei_no_1006.01.pdf
+  - tipo: lei_iss
+    url: https://sapl.altafloresta.mt.leg.br/media/sapl/public/normajuridica/1996/1272/lei_661-96_ocred.pdf
+  - tipo: lei_iss
+    url: https://sapl.altafloresta.mt.leg.br/media/sapl/public/normajuridica/1991/996/lei_388-91_ocred.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.altafloresta.mt.leg.br/media/sapl/public/normajuridica/2022/320/lei_municipal_2.768-2022_-_acrescenta_dispositivo_a_lei_municipal_1527-2006_ocred.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.altafloresta.mt.leg.br/media/sapl/public/normajuridica/2022/279/lei_municipal_2.747-2022_-_altera_dispositivos_do_ctm_ocred.pdf
+- codigo_ibge: 1709500
+  nome: Gurupi
+  uf: TO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.gurupi.to.leg.br/media/sapl/public/normajuridica/2020/1157/2495_alt_957_taxa_impr_oficial.pdf
+  - tipo: lei_iss
+    url: https://sapl.gurupi.to.leg.br/media/sapl/public/normajuridica/2020/1158/lc_31_alt_957_cod._trib.pdf
+  - tipo: lei_iss
+    url: https://sapl.gurupi.to.leg.br/media/sapl/public/normajuridica/2017/923/923_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.gurupi.to.leg.br/media/sapl/public/normajuridica/2013/633/lei_ordinaria_n2.150_consolidada.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.gurupi.to.leg.br/media/sapl/public/normajuridica/2022/1300/lei_complementar_no_38-2022.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.gurupi.to.leg.br/media/sapl/public/normajuridica/2017/963/963_texto_integral.pdf
+- codigo_ibge: 3143203
+  nome: Monte Santo de Minas
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.montesantodeminas.mg.leg.br/media/sapl/public/normajuridica/1997/420/420_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.montesantodeminas.mg.leg.br/media/sapl/public/normajuridica/2020/2489/lei_no_2308-2020.pdf
+  - tipo: lei_iss
+    url: https://sapl.montesantodeminas.mg.leg.br/media/sapl/public/normajuridica/2014/839/839_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.montesantodeminas.mg.leg.br/media/sapl/public/normajuridica/2003/418/418_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.montesantodeminas.mg.leg.br/media/sapl/public/normajuridica/2019/2392/lei_complementar_no_2237-2019.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.montesantodeminas.mg.leg.br/media/sapl/public/normajuridica/2018/2071/lei_no_2145-2018.pdf
+- codigo_ibge: 1100189
+  nome: Pimenta Bueno
+  uf: RO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.pimentabueno.ro.leg.br/media/sapl/public/normajuridica/2018/11/lei_complementar_011-2018.pdf
+  - tipo: lei_iss
+    url: https://sapl.pimentabueno.ro.leg.br/media/sapl/public/normajuridica/2017/2521/lei_2329-2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.pimentabueno.ro.leg.br/media/sapl/public/normajuridica/2009/1538/lei_1571-2009.pdf
+  - tipo: lei_iss
+    url: https://sapl.pimentabueno.ro.leg.br/media/sapl/public/normajuridica/2003/1026/lei_1053-2003.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pimentabueno.ro.leg.br/media/sapl/public/normajuridica/2021/2604/lei_complementar_027-2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pimentabueno.ro.leg.br/media/sapl/public/normajuridica/2021/2580/lei_complementar_026-2021.pdf
+- codigo_ibge: 4312906
+  nome: Nova Bassano
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.novabassano.rs.leg.br/media/sapl/public/normajuridica/2023/3341/3419_2023_0001.pdf
+  - tipo: lei_iss
+    url: https://sapl.novabassano.rs.leg.br/media/sapl/public/normajuridica/2017/2897/lei_2.959-2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.novabassano.rs.leg.br/media/sapl/public/normajuridica/1991/459/lei_696-91.pdf
+  - tipo: lei_iss
+    url: https://sapl.novabassano.rs.leg.br/media/sapl/public/normajuridica/1991/458/lei_695-91.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.novabassano.rs.leg.br/media/sapl/public/normajuridica/2026/3554/lei_3.615-2026___0001_0001_0001_0001.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.novabassano.rs.leg.br/media/sapl/public/normajuridica/2025/3451/lei_3513-25.pdf
+- codigo_ibge: 4113403
+  nome: Leópolis
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.leopolis.pr.leg.br/media/sapl/public/normajuridica/1994/2311/norma_2311.pdf
+  - tipo: lei_iss
+    url: https://sapl.leopolis.pr.leg.br/media/sapl/public/normajuridica/2017/2260/texto-original-2260.pdf
+  - tipo: lei_iss
+    url: https://sapl.leopolis.pr.leg.br/media/sapl/public/normajuridica/2003/1259/norma_1259.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.leopolis.pr.leg.br/media/sapl/public/normajuridica/2002/2106/norma_2106.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.leopolis.pr.leg.br/media/sapl/public/normajuridica/1976/1373/norma_1373.pdf
+- codigo_ibge: 3520103
+  nome: Igarapava
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.igarapava.sp.leg.br/media/sapl/public/normajuridica/2006/55/lei_complementar_294.2006_-_codigo_tribtario_do_municipio_1.pdf
+  - tipo: lei_iss
+    url: https://sapl.igarapava.sp.leg.br/media/sapl/public/normajuridica/2021/37/lei_953.2021.pdf
+  - tipo: lei_iss
+    url: https://sapl.igarapava.sp.leg.br/media/sapl/public/normajuridica/2021/28/lei_937.2021.pdf
+  - tipo: lei_iss
+    url: https://sapl.igarapava.sp.leg.br/media/sapl/public/normajuridica/2019/158/lei_856.2019.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.igarapava.sp.leg.br/media/sapl/public/normajuridica/2025/1774/lei_complementar_no_108_de_31.10.25_-_altera_codigo_tributario.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.igarapava.sp.leg.br/media/sapl/public/normajuridica/2025/1773/lei_complementar_no_105_de_10.10.25_-_codigo_tributario.pdf
+- codigo_ibge: 2411205
+  nome: Santa Cruz
+  uf: RN
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.santacruz.rn.leg.br/media/sapl/public/normajuridica/2021/5/leimun2.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santacruz.rn.leg.br/media/sapl/public/normajuridica/2025/254/lei_complementar_n_004-2025.pdf
+- codigo_ibge: 3508702
+  nome: Caconde
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.caconde.sp.leg.br/media/sapl/public/normajuridica/1988/1259/1532.pdf
+  - tipo: lei_iss
+    url: https://sapl.caconde.sp.leg.br/media/sapl/public/normajuridica/1998/202/lei2066.pdf
+  - tipo: lei_iss
+    url: https://sapl.caconde.sp.leg.br/media/sapl/public/normajuridica/1985/1348/1397.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.caconde.sp.leg.br/media/sapl/public/normajuridica/2017/791/lei2668.doc
+  - tipo: alteracao_codigo
+    url: https://sapl.caconde.sp.leg.br/media/sapl/public/normajuridica/2012/654/lei2531.doc
+- codigo_ibge: 2513703
+  nome: Santa Rita
+  uf: PB
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.santarita.pb.leg.br/media/sapl/public/normajuridica/2026/397/diario-oficial-n.-2734-27-de-agosto-de-2026.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santarita.pb.leg.br/media/sapl/public/normajuridica/2023/57/diario-oficial-n.-2111-29-de-dezembro-de-2023_1.pdf
+- codigo_ibge: 4111902
+  nome: Jaguapitã
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.jaguapita.pr.leg.br/media/sapl/public/normajuridica/2023/1821/lei_complementar_n_006_-_sistema_tributario_municipal.pdf
+  - tipo: lei_iss
+    url: https://sapl.jaguapita.pr.leg.br/media/sapl/public/normajuridica/2012/19/19_texto_integral.doc
+  - tipo: lei_iss
+    url: https://sapl.jaguapita.pr.leg.br/media/sapl/public/normajuridica/2003/546/lei_n32_d0_ano_de_2003.pdf
+  - tipo: lei_iss
+    url: https://sapl.jaguapita.pr.leg.br/media/sapl/public/normajuridica/2002/581/lei_n35_do_ano_de_2002.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jaguapita.pr.leg.br/media/sapl/public/normajuridica/2019/70/lei_018_-_altera_o_codigo_tributario.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jaguapita.pr.leg.br/media/sapl/public/normajuridica/2017/194/lei_complementar_no_001_-_altera_o_codigo_tributario.pdf
+- codigo_ibge: 3518859
+  nome: Guatapará
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.guatapara.sp.leg.br/media/sapl/public/normajuridica/2013/68/68_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.guatapara.sp.leg.br/media/sapl/public/normajuridica/2004/46/46_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.guatapara.sp.leg.br/media/sapl/public/normajuridica/2002/45/45_texto_integral.pdf
+- codigo_ibge: 2301000
+  nome: Aquiraz
+  uf: CE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.aquiraz.ce.leg.br/media/sapl/public/normajuridica/2013/1307/codigo_tributario_005_2013_0000001.pdf
+  - tipo: lei_iss
+    url: https://sapl.aquiraz.ce.leg.br/media/sapl/public/normajuridica/2022/1292/lei_complementar_n.016_-_2022.pdf
+  - tipo: lei_iss
+    url: https://sapl.aquiraz.ce.leg.br/media/sapl/public/normajuridica/1999/1722/leis_municipais_283_1999_0000001.pdf
+  - tipo: lei_iss
+    url: https://sapl.aquiraz.ce.leg.br/media/sapl/public/normajuridica/1996/1559/lei_municipal_101_1996_0000001.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.aquiraz.ce.leg.br/media/sapl/public/normajuridica/2026/1799/lc__lei_complementar_032_2026_0000001.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.aquiraz.ce.leg.br/media/sapl/public/normajuridica/2025/1795/lc__lei_complementar_028_2025_0000001.pdf
+- codigo_ibge: 1400472
+  nome: Rorainópolis
+  uf: RR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.rorainopolis.rr.leg.br/media/sapl/public/normajuridica/2013/335/lei_n_251.2013__sobre_o_codigo_tributario_e_as_normas_gerais_de_direito_tributario_aplicaveis_ao_municipio_de_rorainopolis_..pdf
+  - tipo: lei_iss
+    url: https://sapl.rorainopolis.rr.leg.br/media/sapl/public/normajuridica/2014/284/lei_n_258.2014_-_sobre_a_isencao_do_issqn.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.rorainopolis.rr.leg.br/media/sapl/public/normajuridica/2025/30/lei_no_543.2025_-_altera_e_acrescenta_dispositivos_da_lei_no_518.2024_de_18_de_dezembro_de_2024_que_alterou_a_lei_complementar_no_251_de__27_de_dezembro_de_2013_que_dispoe_sobre_o_.....pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.rorainopolis.rr.leg.br/media/sapl/public/normajuridica/2024/64/le86411.pdf
+- codigo_ibge: 2305233
+  nome: Horizonte
+  uf: CE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.horizonte.ce.leg.br/media/sapl/public/normajuridica/2026/1951/plc_no_34_2026_-_dispoe_sobre_transacao_resolutiva_de_litigio.pdf
+  - tipo: lei_iss
+    url: https://sapl.horizonte.ce.leg.br/media/sapl/public/normajuridica/1993/124/124_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.horizonte.ce.leg.br/media/sapl/public/normajuridica/2025/1813/lei_complementar_no_022_2025_-_altera_a_lei_no_007_de_2_de_out._de_2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.horizonte.ce.leg.br/media/sapl/public/normajuridica/2024/1718/lei_complementar_no_19_2024_-_que_altera_a_lei_compl._007_de_2_de_outubro_de_2017_que_institui_o_codigo_trubutario_do_municipio._1.pdf
+- codigo_ibge: 3505203
+  nome: Bariri
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.bariri.sp.leg.br/media/sapl/public/normajuridica/2021/1251/bariri_-_lei_complementar_no_133_de_2021.pdf
+  - tipo: lei_iss
+    url: https://sapl.bariri.sp.leg.br/media/sapl/public/normajuridica/2021/1257/bariri_-_lei_complementar_no_139_de_2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.bariri.sp.leg.br/media/sapl/public/normajuridica/2021/1256/bariri_-_lei_complementar_no_138_de_2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.bariri.sp.leg.br/media/sapl/public/normajuridica/2021/1255/bariri_-_lei_complementar_no_137_de_2021.pdf
+- codigo_ibge: 4323309
+  nome: Vila Flores
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.vilaflores.rs.leg.br/media/sapl/public/normajuridica/2012/1675/1675_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.vilaflores.rs.leg.br/media/sapl/public/normajuridica/2005/1242/1242_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.vilaflores.rs.leg.br/media/sapl/public/normajuridica/2004/1103/1103_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.vilaflores.rs.leg.br/media/sapl/public/normajuridica/2003/1061/1061_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.vilaflores.rs.leg.br/media/sapl/public/normajuridica/1995/472/472_texto_integral.pdf
+- codigo_ibge: 4107702
+  nome: Fênix
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.fenix.pr.leg.br/media/sapl/public/normajuridica/1974/259/1974-03-16_lei_n_04-1974.pdf
+  - tipo: lei_iss
+    url: https://sapl.fenix.pr.leg.br/media/sapl/public/normajuridica/2020/1411/2020-12-16_lei_n22-2020.pdf
+  - tipo: lei_iss
+    url: https://sapl.fenix.pr.leg.br/media/sapl/public/normajuridica/2018/1333/2018-06-19_lei_n25-2018.pdf
+  - tipo: lei_iss
+    url: https://sapl.fenix.pr.leg.br/media/sapl/public/normajuridica/2011/1076/2011-03-23_lei_n10-2011.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.fenix.pr.leg.br/media/sapl/public/normajuridica/2025/1519/2025-10-07_lei_municipal_n20-2025.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.fenix.pr.leg.br/media/sapl/public/normajuridica/2018/1348/2018-10-30_lei_n39-2018.pdf
+- codigo_ibge: 5006903
+  nome: Porto Murtinho
+  uf: MS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.portomurtinho.ms.leg.br/media/sapl/public/normajuridica/2002/330/330_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.portomurtinho.ms.leg.br/media/sapl/public/normajuridica/2017/1666/1666_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.portomurtinho.ms.leg.br/media/sapl/public/normajuridica/2005/498/498_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.portomurtinho.ms.leg.br/media/sapl/public/normajuridica/1991/701/701_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.portomurtinho.ms.leg.br/media/sapl/public/normajuridica/2020/2083/lei_complementar_municipal_n._064-2020.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.portomurtinho.ms.leg.br/media/sapl/public/normajuridica/2020/2082/lei_complementar_municipal_n._063-2020.pdf
+- codigo_ibge: 3138609
+  nome: Lima Duarte
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.limaduarte.mg.leg.br/media/sapl/public/normajuridica/2008/394/394_texto_integral.doc
+  - tipo: lei_iss
+    url: https://sapl.limaduarte.mg.leg.br/media/sapl/public/normajuridica/2023/1349/lei_complementar_no_70_de_2023_-_issqn.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.limaduarte.mg.leg.br/media/sapl/public/normajuridica/2020/833/lei_complementar_n_54_de_2020.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.limaduarte.mg.leg.br/media/sapl/public/normajuridica/2017/654/654_texto_integral.docx
+- codigo_ibge: 4103503
+  nome: Califórnia
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.california.pr.leg.br/media/sapl/public/normajuridica/2001/702/lei_ordinaria_n_830_de_2001.pdf
+  - tipo: lei_iss
+    url: https://sapl.california.pr.leg.br/media/sapl/public/normajuridica/2017/271/271_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.california.pr.leg.br/media/sapl/public/normajuridica/2015/20/20_texto_integral.pdf
+- codigo_ibge: 2703601
+  nome: Japaratinga
+  uf: AL
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.japaratinga.al.leg.br/media/sapl/public/normajuridica/2017/199/558.pdf
+  - tipo: lei_iss
+    url: https://sapl.japaratinga.al.leg.br/media/sapl/public/normajuridica/2021/102/611.pdf
+- codigo_ibge: 3300308
+  nome: Barra do Piraí
+  uf: RJ
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.barradopirai.rj.leg.br/media/sapl/public/normajuridica/2012/2172/le04fb1.pdf
+  - tipo: lei_iss
+    url: https://sapl.barradopirai.rj.leg.br/media/sapl/public/normajuridica/2007/2861/lei_municipal_no_1213_de_31_de_janeiro_de_2007_-_autoriza_o_poder_executivo_a_isentar_os_idosos_do_issqn_-_e_do_alvara_para_localizacao..pdf
+  - tipo: lei_iss
+    url: https://sapl.barradopirai.rj.leg.br/media/sapl/public/normajuridica/2003/3082/lei_municipal_no_746_de_07_de_julho__de_2003_-_acrescenta_o__4o_ao_art._35_do_codigo_tributario_-_lm_no_379-21997_iss_5.pdf
+  - tipo: lei_iss
+    url: https://sapl.barradopirai.rj.leg.br/media/sapl/public/normajuridica/1985/4045/lei_municipal_no_88_de_05_de_junho_de_1985.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.barradopirai.rj.leg.br/media/sapl/public/normajuridica/2026/4875/226_-_plc_no6_-_2026.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.barradopirai.rj.leg.br/media/sapl/public/normajuridica/2025/4400/doe_226_-_data_09-12_-_plc_n3-2025_-_errata.pdf
+- codigo_ibge: 4122305
+  nome: Rio Negro
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.rionegro.pr.leg.br/media/sapl/public/normajuridica/2025/307/lei_complementar_n.o_065.2025.pdf
+- codigo_ibge: 4114609
+  nome: Marechal Cândido Rondon
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.marechalcandidorondon.pr.leg.br/media/sapl/public/normajuridica/1993/13115/lc_02-1993.pdf
+  - tipo: lei_iss
+    url: https://sapl.marechalcandidorondon.pr.leg.br/media/sapl/public/normajuridica/2026/11646/5670.2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.marechalcandidorondon.pr.leg.br/media/sapl/public/normajuridica/2017/9191/9191_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.marechalcandidorondon.pr.leg.br/media/sapl/public/normajuridica/2017/9163/9163_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.marechalcandidorondon.pr.leg.br/media/sapl/public/normajuridica/2023/10865/l.c._149.2023_-_alteracoes_codigo_tributario.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.marechalcandidorondon.pr.leg.br/media/sapl/public/normajuridica/2022/10790/lc_148.2022.pdf
+- codigo_ibge: 4313037
+  nome: Nova Esperança do Sul
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.novaesperancadosul.rs.leg.br/media/sapl/public/normajuridica/2003/85/ord-811-2003-nova_esperanca_do_sul-rs_2.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.novaesperancadosul.rs.leg.br/media/sapl/public/normajuridica/2022/239/lei_1963_2022_sancionada.pdf
+- codigo_ibge: 3170404
+  nome: Unaí
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.unai.mg.leg.br/media/sapl/public/normajuridica/1990/3751/3751_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.unai.mg.leg.br/media/sapl/public/normajuridica/2021/9352/lei3.382.pdf
+  - tipo: lei_iss
+    url: https://sapl.unai.mg.leg.br/media/sapl/public/normajuridica/2005/147/147_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.unai.mg.leg.br/media/sapl/public/normajuridica/2004/141/141_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.unai.mg.leg.br/media/sapl/public/normajuridica/1989/3650/3650_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.unai.mg.leg.br/media/sapl/public/normajuridica/1988/2653/2653_texto_integral.pdf
+- codigo_ibge: 4320404
+  nome: Serafina Corrêa
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.serafinacorrea.rs.leg.br/media/sapl/public/normajuridica/2013/938/938_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.serafinacorrea.rs.leg.br/media/sapl/public/normajuridica/2014/2295/l_3274_23092014.pdf
+  - tipo: lei_iss
+    url: https://sapl.serafinacorrea.rs.leg.br/media/sapl/public/normajuridica/2014/2267/l_3248_08072014.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.serafinacorrea.rs.leg.br/media/sapl/public/normajuridica/2020/2377/l_3864_17122020.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.serafinacorrea.rs.leg.br/media/sapl/public/normajuridica/2012/974/974_texto_integral.pdf
+- codigo_ibge: 3163102
+  nome: São José da Varginha
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.saojosedavarginha.mg.leg.br/media/sapl/public/normajuridica/2009/241/lei_484-2009_2.pdf
+- codigo_ibge: 3172004
+  nome: Visconde do Rio Branco
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.viscondedoriobranco.mg.leg.br/media/sapl/public/normajuridica/2014/1003/1003_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.viscondedoriobranco.mg.leg.br/media/sapl/public/normajuridica/2003/990/990_texto_integral.pdf
+- codigo_ibge: 2209872
+  nome: São João da Fronteira
+  uf: PI
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saojoaodafronteira.pi.leg.br/media/sapl/public/normajuridica/2025/6/lei_283.pdf
+- codigo_ibge: 4312401
+  nome: Montenegro
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.montenegro.rs.leg.br/media/sapl/public/normajuridica/2021/5505/l_6770_organized_1.pdf
+  - tipo: lei_iss
+    url: https://sapl.montenegro.rs.leg.br/media/sapl/public/normajuridica/2024/6217/72632024_02-09_smf_iptu_iss.pdf
+  - tipo: lei_iss
+    url: https://sapl.montenegro.rs.leg.br/media/sapl/public/normajuridica/2024/6195/l_7243_-_convertido.pdf
+  - tipo: lei_iss
+    url: https://sapl.montenegro.rs.leg.br/media/sapl/public/normajuridica/2022/5751/lc_6906.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.montenegro.rs.leg.br/media/sapl/public/normajuridica/2026/6486/74722025__06_-_02__smf_altera_lc_n._4.010_ctm.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.montenegro.rs.leg.br/media/sapl/public/normajuridica/2024/6263/72982024_27_-12_altera_lc_n.o_4.010-2003.pdf
+- codigo_ibge: 3522901
+  nome: Itapuí
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.itapui.sp.leg.br/media/sapl/public/normajuridica/2001/2512/lei_2020_de_2001_-_altera_a_lei_820_de_1973.pdf
+  - tipo: lei_iss
+    url: https://sapl.itapui.sp.leg.br/media/sapl/public/normajuridica/2025/3460/lei_complementar_352.pdf
+  - tipo: lei_iss
+    url: https://sapl.itapui.sp.leg.br/media/sapl/public/normajuridica/2025/3505/lei_complementar_343_20050836.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itapui.sp.leg.br/media/sapl/public/normajuridica/2022/2993/lei_complementar_277.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itapui.sp.leg.br/media/sapl/public/normajuridica/1987/1904/lei_1380_de_1987_-_altera_lei_820_de_1973_lei_1031_de_1978_lei_1069_e_1107_de_1979_lei_1146_de_1981_lei_1173_de_1982_lei_1199_de_1983_lei_1236_de_1984_lei_1277_de_1985_e_lei_1337_de_1986.pdf
+- codigo_ibge: 3203502
+  nome: Montanha
+  uf: ES
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.montanha.es.leg.br/media/sapl/public/normajuridica/2025/1267/autografo_de_lei_-_16-2025_codigo_tributario_assinado.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.montanha.es.leg.br/media/sapl/public/normajuridica/1996/500/l3951996.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.montanha.es.leg.br/media/sapl/public/normajuridica/1971/55/l21971.pdf
+- codigo_ibge: 3132909
+  nome: Itamogi
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.itamogi.mg.leg.br/media/sapl/public/normajuridica/2022/143/lei_compl._85.2022_-_altera_e_insere_dispositivos_no_ctm_-_codigo_tributario_municipal_de_que_trata_a_lei_complementar_no_022002_de_19122002_com_suas_alteracoes_atualiza_a_pgv_pl.pdf
+- codigo_ibge: 4300034
+  nome: Aceguá
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.acegua.rs.leg.br/media/sapl/public/normajuridica/2001/291/88019-37774-00004-2001.doc
+- codigo_ibge: 3544905
+  nome: Sales Oliveira
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.salesoliveira.sp.leg.br/media/sapl/public/normajuridica/1997/1837/lei_complementar_01_97.pdf
+  - tipo: lei_iss
+    url: https://sapl.salesoliveira.sp.leg.br/media/sapl/public/normajuridica/2017/1909/lei_complementar_n_1_de_29_de_setembro_de_2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.salesoliveira.sp.leg.br/media/sapl/public/normajuridica/2004/1921/lei_complementar_n_3_de_3_de_junho_de_2004.pdf
+  - tipo: lei_iss
+    url: https://sapl.salesoliveira.sp.leg.br/media/sapl/public/normajuridica/2000/1829/1245.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.salesoliveira.sp.leg.br/media/sapl/public/normajuridica/2026/3008/lei_complementar_n_002_de_05_de_novembro_de_2026.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.salesoliveira.sp.leg.br/media/sapl/public/normajuridica/2022/2282/lei_n_2.145_de_18_de_marco_de_2022.pdf
+- codigo_ibge: 3158953
+  nome: Santana do Paraíso
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.santanadoparaiso.mg.leg.br/media/sapl/public/normajuridica/2020/189/lei_977-2020.pdf
+  - tipo: lei_iss
+    url: https://sapl.santanadoparaiso.mg.leg.br/media/sapl/public/normajuridica/2026/1859/lei_ordinaria_1325_2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.santanadoparaiso.mg.leg.br/media/sapl/public/normajuridica/2025/1757/lei_ordinaria_1280_2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.santanadoparaiso.mg.leg.br/media/sapl/public/normajuridica/2022/36/lei_ordinaria_1070_2022.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santanadoparaiso.mg.leg.br/media/sapl/public/normajuridica/2017/319/lei_ordinaria_902_2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santanadoparaiso.mg.leg.br/media/sapl/public/normajuridica/2001/990/lei_ordinaria_222_2001.pdf
+- codigo_ibge: 3133758
+  nome: Itaú de Minas
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.itaudeminas.mg.leg.br/media/sapl/public/normajuridica/1997/1040/lei-complementar-10-97.pdf
+  - tipo: lei_iss
+    url: https://sapl.itaudeminas.mg.leg.br/media/sapl/public/normajuridica/2012/1069/lei-complementar-39.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaudeminas.mg.leg.br/media/sapl/public/normajuridica/2026/2645/promulgacao_do_projeto_de_lei_complementar_n05_barricas_e_food_trucks.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaudeminas.mg.leg.br/media/sapl/public/normajuridica/2025/2566/lei_complementar_80_codigo_tributario.pdf
+- codigo_ibge: 5100201
+  nome: Água Boa
+  uf: MT
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.aguaboa.mt.leg.br/media/sapl/public/normajuridica/2026/3598/lc_243_-_codigo_tributario.pdf
+  - tipo: lei_iss
+    url: https://sapl.aguaboa.mt.leg.br/media/sapl/public/normajuridica/2023/3059/lei_1840_-_concessao_beneficios_fiscais_issqn_a_construart_ltda_-_cocamar.pdf
+  - tipo: lei_iss
+    url: https://sapl.aguaboa.mt.leg.br/media/sapl/public/normajuridica/2006/879/879_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.aguaboa.mt.leg.br/media/sapl/public/normajuridica/1988/114/114_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.aguaboa.mt.leg.br/media/sapl/public/normajuridica/2021/2513/lei_complementar_no_161-2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.aguaboa.mt.leg.br/media/sapl/public/normajuridica/2020/2238/lei_complementar_no_151-2020.pdf
+- codigo_ibge: 3304805
+  nome: São Fidélis
+  uf: RJ
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saofidelis.rj.leg.br/media/sapl/public/normajuridica/2026/295/lei_no_1869-2026_-_extincao_de_creditos_tributarios_mediante_dacao_em_pagamento_de_bens_imoveis.pdf
+- codigo_ibge: 4114351
+  nome: Manfrinópolis
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.manfrinopolis.pr.leg.br/media/sapl/public/normajuridica/1997/777/lei_061-1997.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.manfrinopolis.pr.leg.br/media/sapl/public/normajuridica/2022/876/lei_796-2022.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.manfrinopolis.pr.leg.br/media/sapl/public/normajuridica/2021/802/lei_749-2021.pdf
+- codigo_ibge: 3300803
+  nome: Cachoeiras de Macacu
+  uf: RJ
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.cachoeirasdemacacu.rj.leg.br/media/sapl/public/normajuridica/2017/377/lei2346.pdf
+  - tipo: lei_iss
+    url: https://sapl.cachoeirasdemacacu.rj.leg.br/media/sapl/public/normajuridica/2022/3522/lei_complementar_no_0079_de_22_de_novembro_de_2022..pdf
+  - tipo: lei_iss
+    url: https://sapl.cachoeirasdemacacu.rj.leg.br/media/sapl/public/normajuridica/2013/112/lei_complementar_033-2013.pdf
+  - tipo: lei_iss
+    url: https://sapl.cachoeirasdemacacu.rj.leg.br/media/sapl/public/normajuridica/2007/59/lei-complementar-023-2007.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cachoeirasdemacacu.rj.leg.br/media/sapl/public/normajuridica/2017/155/lei_complementar_no_0053_-_institui_acontribuicao_par_KFB5cOW.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cachoeirasdemacacu.rj.leg.br/media/sapl/public/normajuridica/2017/154/lei_complementar_n_0052_-_alteracao_do_artigo_54_aliq_tjXVbIC.pdf
+- codigo_ibge: 4105706
+  nome: Clevelândia
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.clevelandia.pr.leg.br/media/sapl/public/normajuridica/2020/88/lei_complementar_no_019-2020.pdf
+- codigo_ibge: 2300754
+  nome: Amontada
+  uf: CE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.amontada.ce.leg.br/media/sapl/public/normajuridica/2025/3406/lei_complementar_no_19.pdf
+  - tipo: lei_iss
+    url: https://sapl.amontada.ce.leg.br/media/sapl/public/normajuridica/1988/56/055-1988.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.amontada.ce.leg.br/media/sapl/public/normajuridica/2003/553/553-2003.pdf
+- codigo_ibge: 5007109
+  nome: Ribas do Rio Pardo
+  uf: MS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.ribasdoriopardo.ms.leg.br/media/sapl/public/normajuridica/2025/2362/decreto_no_212_de_23_de_dezembro_de_2025._-_prefeitura_municipal_de_ribas_do_rio_pardo.pdf
+  - tipo: lei_iss
+    url: https://sapl.ribasdoriopardo.ms.leg.br/media/sapl/public/normajuridica/2025/2219/l.m_1.511.2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.ribasdoriopardo.ms.leg.br/media/sapl/public/normajuridica/2025/2088/decreto-n-005--de-21-de-janeiro-de-2025--21_de_janeiro_de_2025.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ribasdoriopardo.ms.leg.br/media/sapl/public/normajuridica/2021/754/diribas_-no_0009_-_12-03-2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ribasdoriopardo.ms.leg.br/media/sapl/public/normajuridica/2020/657/lei-complementar-no-054-de-14-de-dezembro-de-2020.pdf
+- codigo_ibge: 3203346
+  nome: Marechal Floriano
+  uf: ES
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.marechalfloriano.es.leg.br/media/sapl/public/normajuridica/2018/2083/lei_complementar-009-2018.pdf
+  - tipo: lei_iss
+    url: https://sapl.marechalfloriano.es.leg.br/media/sapl/public/normajuridica/2014/1303/1303_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.marechalfloriano.es.leg.br/media/sapl/public/normajuridica/2010/960/960_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.marechalfloriano.es.leg.br/media/sapl/public/normajuridica/1999/338/338_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.marechalfloriano.es.leg.br/media/sapl/public/normajuridica/2026/2934/lei-2888.2026.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.marechalfloriano.es.leg.br/media/sapl/public/normajuridica/2024/2780/lei-022-2024.pdf
+- codigo_ibge: 4323804
+  nome: Xangri-lá
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.xangrila.rs.leg.br/media/sapl/public/normajuridica/1975/368/368_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.xangrila.rs.leg.br/media/sapl/public/normajuridica/1998/490/490_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.xangrila.rs.leg.br/media/sapl/public/normajuridica/1995/310/310_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.xangrila.rs.leg.br/media/sapl/public/normajuridica/2026/4812/lei_complementar_no_179_de_25_de_setembro_de_2026__diario_oficial_dos_municipios_do_estado_do_rio_grande_do_sul.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.xangrila.rs.leg.br/media/sapl/public/normajuridica/2025/4468/lei_complementar_no_172_de_30_de_outubro_de_2025..pdf
+- codigo_ibge: 2922300
+  nome: Muritiba
+  uf: BA
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.muritiba.ba.leg.br/media/sapl/public/normajuridica/2005/279/lei_municipal_no721-2005.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.muritiba.ba.leg.br/media/sapl/public/normajuridica/2025/554/lei_n_1304.pdf
+- codigo_ibge: 3203056
+  nome: Jaguaré
+  uf: ES
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.jaguare.es.leg.br/media/sapl/public/normajuridica/2006/832/lei_no_680.2006.pdf
+  - tipo: lei_iss
+    url: https://sapl.jaguare.es.leg.br/media/sapl/public/normajuridica/2014/1339/lei_no_1193.2014.pdf
+  - tipo: lei_iss
+    url: https://sapl.jaguare.es.leg.br/media/sapl/public/normajuridica/2014/1331/lei_no_1185.2014.pdf
+  - tipo: lei_iss
+    url: https://sapl.jaguare.es.leg.br/media/sapl/public/normajuridica/2003/794/lei_no_593.2003.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jaguare.es.leg.br/media/sapl/public/normajuridica/2023/1667/lei_1.695_-_altera_a_lei_no_680_de_15_de_dezembro_de_2006_que_dispoe_sobre_o_codigo_tributario_do_municipio_de_jaguare_e_da_outras_providencias.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jaguare.es.leg.br/media/sapl/public/normajuridica/2019/339/339_texto_integral.pdf
+- codigo_ibge: 2504603
+  nome: Conde
+  uf: PB
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.conde.pb.leg.br/media/sapl/public/normajuridica/2024/1435/lei_1282.pdf
+  - tipo: lei_iss
+    url: https://sapl.conde.pb.leg.br/media/sapl/public/normajuridica/2014/942/lei_municipal_conde-pb_-_0783-2014.pdf
+  - tipo: lei_iss
+    url: https://sapl.conde.pb.leg.br/media/sapl/public/normajuridica/2012/936/l0722-12_imposto_sobre_servico_de_qualquer_natureza_issqn.pdf
+  - tipo: lei_iss
+    url: https://sapl.conde.pb.leg.br/media/sapl/public/normajuridica/2012/921/l0707-12_imposto_sobre_servico_de_qualquer_natureza_issqn.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.conde.pb.leg.br/media/sapl/public/normajuridica/2025/1516/d.o-30-12-25-2.674.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.conde.pb.leg.br/media/sapl/public/normajuridica/2020/152/lei_municipal_conde_pb_complementar_-_0006-2020.pdf
+- codigo_ibge: 2603009
+  nome: Cabrobó
+  uf: PE
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.cabrobo.pe.leg.br/media/sapl/public/normajuridica/2023/425/lei_no_2.215-2023_-_altera_e_acrescenta_dispositivos_a_lei_no_1.557_de_2008_que_institui_o_codigo_tributario_municipal_-_ctm_de_cbarobo.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cabrobo.pe.leg.br/media/sapl/public/normajuridica/2021/247/lei_no_2.008-2021_-_cria_o_incentivo_a_servicos_de_saude_educacao_e_a_pesquisa_e_desenvolvimento._altera_dispositivos_constantes_do_codigo_tributario_municipal_lei_1557-2008.pdf
+- codigo_ibge: 1101807
+  nome: Vale do Paraíso
+  uf: RO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.valedoparaiso.ro.leg.br/media/sapl/public/normajuridica/2017/2727/lei_1094.pdf
+  - tipo: lei_iss
+    url: https://sapl.valedoparaiso.ro.leg.br/media/sapl/public/normajuridica/2026/2940/lei_2642.pdf
+  - tipo: lei_iss
+    url: https://sapl.valedoparaiso.ro.leg.br/media/sapl/public/normajuridica/2026/2923/01-lei-2624.pdf
+  - tipo: lei_iss
+    url: https://sapl.valedoparaiso.ro.leg.br/media/sapl/public/normajuridica/2017/1564/lei_1085.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.valedoparaiso.ro.leg.br/media/sapl/public/normajuridica/2006/530/LEI_517_DE_20_DE_NOVEMBRO_DE_2006.pdf
+- codigo_ibge: 2201929
+  nome: Bonfim do Piauí
+  uf: PI
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.bonfimdopiaui.pi.leg.br/media/sapl/public/normajuridica/2021/47/lei_280-2021.pdf
+- codigo_ibge: 2605103
+  nome: Custódia
+  uf: PE
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.custodia.pe.leg.br/media/sapl/public/normajuridica/2025/495/lei_1375.2025_altera_codigo_tributario_877.2010_1.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.custodia.pe.leg.br/media/sapl/public/normajuridica/2018/267/lei_1195-2018.pdf
+- codigo_ibge: 3133709
+  nome: Itatiaiuçu
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.itatiaiucu.mg.leg.br/media/sapl/public/normajuridica/2026/2511/lei_complementar_nba_2252c_de_15_de_setembro_de_2026_260915_130335_assinado.pdf
+  - tipo: lei_iss
+    url: https://sapl.itatiaiucu.mg.leg.br/media/sapl/public/normajuridica/2024/41/lei_complementar_183.pdf
+  - tipo: lei_iss
+    url: https://sapl.itatiaiucu.mg.leg.br/media/sapl/public/normajuridica/2017/556/lei_complementar_107.pdf
+  - tipo: lei_iss
+    url: https://sapl.itatiaiucu.mg.leg.br/media/sapl/public/normajuridica/2006/891/lei_complementar_no_36.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itatiaiucu.mg.leg.br/media/sapl/public/normajuridica/1987/1800/lei_562.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itatiaiucu.mg.leg.br/media/sapl/public/normajuridica/1979/2052/lei_392.pdf
+- codigo_ibge: 5208004
+  nome: Formosa
+  uf: GO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.formosa.go.leg.br/media/sapl/public/normajuridica/2009/783/lc_003-2009_codigo_tributario_atualizado_ate_a_lc_46-2023.pdf
+  - tipo: lei_iss
+    url: https://sapl.formosa.go.leg.br/media/sapl/public/normajuridica/2023/5260/944-2023.pdf
+  - tipo: lei_iss
+    url: https://sapl.formosa.go.leg.br/media/sapl/public/normajuridica/2015/2677/284-2015.pdf
+  - tipo: lei_iss
+    url: https://sapl.formosa.go.leg.br/media/sapl/public/normajuridica/2010/2262/333-2010.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.formosa.go.leg.br/media/sapl/public/normajuridica/2025/5717/lc_51-2025.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.formosa.go.leg.br/media/sapl/public/normajuridica/2023/5266/lc_46-2023.pdf
+- codigo_ibge: 2203701
+  nome: Esperantina
+  uf: PI
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.esperantina.pi.leg.br/media/sapl/public/normajuridica/2009/6/6_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.esperantina.pi.leg.br/media/sapl/public/normajuridica/2019/63/lei_no_1.378_-_altera_cod._tributario_tabela_anexo_ix.pdf
+- codigo_ibge: 4122156
+  nome: Rio Bonito do Iguaçu
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.riobonitodoiguacu.pr.leg.br/media/sapl/public/normajuridica/2026/2/lei_101-2026-alt_lei_comp_062-2019-cod_trib_parcelamento_issqn.pdf
+  - tipo: lei_iss
+    url: https://sapl.riobonitodoiguacu.pr.leg.br/media/sapl/public/normajuridica/2026/1231/83fb67df35458f29bce44fe2cac27041.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.riobonitodoiguacu.pr.leg.br/media/sapl/public/normajuridica/2025/1177/d0b9da0e1dc40b5bb3db3728ac707e35.pdf
+- codigo_ibge: 1100288
+  nome: Rolim de Moura
+  uf: RO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.rolimdemoura.ro.leg.br/media/sapl/public/normajuridica/2024/3445/lei_complementar_no_333_2024.pdf
+  - tipo: lei_iss
+    url: https://sapl.rolimdemoura.ro.leg.br/media/sapl/public/normajuridica/2017/1350/lei_complementar_no_250_2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.rolimdemoura.ro.leg.br/media/sapl/public/normajuridica/2009/3416/lei_complementar_no_67_2009.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.rolimdemoura.ro.leg.br/media/sapl/public/normajuridica/2019/1112/lei_complementar_n_281_2019.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.rolimdemoura.ro.leg.br/media/sapl/public/normajuridica/2018/1202/lei_complementar_no_260_2018.pdf
+- codigo_ibge: 4114104
+  nome: Mandaguaçu
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.mandaguacu.pr.leg.br/media/sapl/public/normajuridica/2026/258/lei_municipal_no_2546-2026.pdf
+- codigo_ibge: 4200804
+  nome: Anchieta
+  uf: SC
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.anchieta.sc.leg.br/media/sapl/public/normajuridica/1970/258/lei_0200.1970.pdf
+  - tipo: lei_iss
+    url: https://sapl.anchieta.sc.leg.br/media/sapl/public/normajuridica/1998/1496/lei_1143.1998.pdf
+  - tipo: lei_iss
+    url: https://sapl.anchieta.sc.leg.br/media/sapl/public/normajuridica/1990/1037/lei_0833.1990.pdf
+  - tipo: lei_iss
+    url: https://sapl.anchieta.sc.leg.br/media/sapl/public/normajuridica/1989/983/lei_0799.1989.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.anchieta.sc.leg.br/media/sapl/public/normajuridica/2017/900/lei_comp._063-2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.anchieta.sc.leg.br/media/sapl/public/normajuridica/1998/1499/lei_1146.1998.pdf
+- codigo_ibge: 3506508
+  nome: Birigui
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.birigui.sp.leg.br/media/sapl/public/normajuridica/1982/2099/2099_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.birigui.sp.leg.br/media/sapl/public/normajuridica/2026/8412/lei_complementar_164-2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.birigui.sp.leg.br/media/sapl/public/normajuridica/2017/6951/6951_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.birigui.sp.leg.br/media/sapl/public/normajuridica/2017/6923/6923_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.birigui.sp.leg.br/media/sapl/public/normajuridica/2016/6725/6725_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.birigui.sp.leg.br/media/sapl/public/normajuridica/2005/4511/4511_texto_integral.pdf
+- codigo_ibge: 5104526
+  nome: Ipiranga do Norte
+  uf: MT
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.ipirangadonorte.mt.leg.br/media/sapl/public/normajuridica/2010/573/573_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.ipirangadonorte.mt.leg.br/media/sapl/public/normajuridica/2010/289/289_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.ipirangadonorte.mt.leg.br/media/sapl/public/normajuridica/2009/570/570_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ipirangadonorte.mt.leg.br/media/sapl/public/normajuridica/2009/567/567_texto_integral.pdf
+- codigo_ibge: 4311239
+  nome: Lagoa Bonita do Sul
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.lagoabonitadosul.rs.leg.br/media/sapl/public/normajuridica/2001/9/88034-51794-00038-2001.doc
+  - tipo: lei_iss
+    url: https://sapl.lagoabonitadosul.rs.leg.br/media/sapl/public/normajuridica/2010/137/lei_865_de_2010.doc
+  - tipo: alteracao_codigo
+    url: https://sapl.lagoabonitadosul.rs.leg.br/media/sapl/public/normajuridica/2022/1973/lei_municipal_1826-2022.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lagoabonitadosul.rs.leg.br/media/sapl/public/normajuridica/2017/1644/lei_1470.doc
+- codigo_ibge: 4104907
+  nome: Castro
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.castro.pr.leg.br/media/sapl/public/normajuridica/2016/488/488_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.castro.pr.leg.br/media/sapl/public/normajuridica/2023/3916/lei_4010-2023.pdf
+  - tipo: lei_iss
+    url: https://sapl.castro.pr.leg.br/media/sapl/public/normajuridica/2022/3813/lei_n_3980-2022.pdf
+  - tipo: lei_iss
+    url: https://sapl.castro.pr.leg.br/media/sapl/public/normajuridica/2018/878/878_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.castro.pr.leg.br/media/sapl/public/normajuridica/2026/4594/lei_complementar-97-2026.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.castro.pr.leg.br/media/sapl/public/normajuridica/2024/4117/lei_complementar_no_90_-_2024_-_altera_as_disposicoes_da_lei_complementar_53-2016.pdf
+- codigo_ibge: 3114550
+  nome: Carneirinho
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.carneirinho.mg.leg.br/media/sapl/public/normajuridica/2005/909/909_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.carneirinho.mg.leg.br/media/sapl/public/normajuridica/2010/3554/3554_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.carneirinho.mg.leg.br/media/sapl/public/normajuridica/2003/193/193_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.carneirinho.mg.leg.br/media/sapl/public/normajuridica/2001/440/440_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.carneirinho.mg.leg.br/media/sapl/public/normajuridica/2006/913/913_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.carneirinho.mg.leg.br/media/sapl/public/normajuridica/1995/671/671_texto_integral.pdf
+- codigo_ibge: 3152600
+  nome: Pouso Alto
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.pousoalto.mg.leg.br/media/sapl/public/normajuridica/1979/1406/1406_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.pousoalto.mg.leg.br/media/sapl/public/normajuridica/2011/3/3_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.pousoalto.mg.leg.br/media/sapl/public/normajuridica/2003/461/461_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pousoalto.mg.leg.br/media/sapl/public/normajuridica/2017/1723/1723_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pousoalto.mg.leg.br/media/sapl/public/normajuridica/2017/1722/1722_texto_integral.pdf
+- codigo_ibge: 1100320
+  nome: São Miguel do Guaporé
+  uf: RO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saomigueldoguapore.ro.leg.br/media/sapl/public/normajuridica/2025/2897/lei_ordinaria_2413.pdf
+  - tipo: lei_iss
+    url: https://sapl.saomigueldoguapore.ro.leg.br/media/sapl/public/normajuridica/2021/276/lei_ordinaria_2095.pdf
+  - tipo: lei_iss
+    url: https://sapl.saomigueldoguapore.ro.leg.br/media/sapl/public/normajuridica/2017/2404/lei_ordinaria_1792_2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saomigueldoguapore.ro.leg.br/media/sapl/public/normajuridica/2010/1668/lei_ordinaria_1.071_2010.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saomigueldoguapore.ro.leg.br/media/sapl/public/normajuridica/2002/1085/lei_ordinaria_423_2002.pdf
+- codigo_ibge: 1100262
+  nome: Rio Crespo
+  uf: RO
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.riocrespo.ro.leg.br/media/sapl/public/normajuridica/2017/75/lei_781.pdf
+- codigo_ibge: 5220264
+  nome: São Miguel do Passa Quatro
+  uf: GO
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.saomigueldopassaquatro.go.leg.br/media/sapl/public/normajuridica/2018/1/lei_complementar_no_042.pdf
+- codigo_ibge: 1100049
+  nome: Cacoal
+  uf: RO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.cacoal.ro.leg.br/media/sapl/public/normajuridica/2009/252/lei_2.554-pmc-09_institui_o_novo_codigo_tributario_do_municipio_de_cacoal_-_ctm.pdf
+  - tipo: lei_iss
+    url: https://sapl.cacoal.ro.leg.br/media/sapl/public/normajuridica/2026/3564/lei_no_5.725-pmc-2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.cacoal.ro.leg.br/media/sapl/public/normajuridica/2025/3456/lei_5.644_-_25_altera_a_lei_1.584_pmc_2003_que_dispoe_sobre_iss.pdf
+  - tipo: lei_iss
+    url: https://sapl.cacoal.ro.leg.br/media/sapl/public/normajuridica/2021/169/lei_4.764-pmc-21_altera_a_lei_n._1.584-03_issqn.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cacoal.ro.leg.br/media/sapl/public/normajuridica/2023/2956/lei_5.216_pmc-23_altera_a_lei_n._2.554-09_que_institui_o_novo_codigo_tributario_do_municipio.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cacoal.ro.leg.br/media/sapl/public/normajuridica/2023/2922/lei_5.189-pmc-23_altera_a_lei_no._2.554-pmc-2009_que_institui_o_novo_codigo_tributario_do_municipio_de_cacoal.pdf
+- codigo_ibge: 3135209
+  nome: Januária
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.januaria.mg.leg.br/media/sapl/public/normajuridica/2006/56/lei_complementar_no_055_-_2006.pdf
+  - tipo: lei_iss
+    url: https://sapl.januaria.mg.leg.br/media/sapl/public/normajuridica/2015/855/lei_n_2457.pdf
+  - tipo: lei_iss
+    url: https://sapl.januaria.mg.leg.br/media/sapl/public/normajuridica/2000/34/lei_complementar_032.pdf
+  - tipo: lei_iss
+    url: https://sapl.januaria.mg.leg.br/media/sapl/public/normajuridica/1997/1781/lei_n_1755.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.januaria.mg.leg.br/media/sapl/public/normajuridica/2025/2869/lc_n_153_-_altera_codigo_tributario_-_isencao_de_iptu_14121937.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.januaria.mg.leg.br/media/sapl/public/normajuridica/2024/2845/lc_n_149_-_planta_generica_de_valores_do_municipio_de_janua_10055227.pdf
+- codigo_ibge: 3505609
+  nome: Barrinha
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.barrinha.sp.leg.br/media/sapl/public/normajuridica/1999/1629/1629_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.barrinha.sp.leg.br/media/sapl/public/normajuridica/1992/1261/1261_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.barrinha.sp.leg.br/media/sapl/public/normajuridica/1986/960/960_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.barrinha.sp.leg.br/media/sapl/public/normajuridica/2023/3073/lei_no_2851-2023.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.barrinha.sp.leg.br/media/sapl/public/normajuridica/2021/2780/lei_no_2703-2021.pdf
+- codigo_ibge: 3112703
+  nome: Capitão Enéas
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.capitaoeneas.mg.leg.br/media/sapl/public/normajuridica/2021/97/lei_complementar_001.2021_-_versao_2024.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.capitaoeneas.mg.leg.br/media/sapl/public/normajuridica/2023/172/lei_no_1.047_de_27_de_dezembro_de_2023.pdf
+- codigo_ibge: 4111506
+  nome: Ivaiporã
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.ivaipora.pr.leg.br/media/sapl/public/normajuridica/2025/5286/lei_complementar_no73-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.ivaipora.pr.leg.br/media/sapl/public/normajuridica/2025/3587/lei_complementar_64-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.ivaipora.pr.leg.br/media/sapl/public/normajuridica/2021/5162/lei_complementar_no_30-2021.pdf
+  - tipo: lei_iss
+    url: https://sapl.ivaipora.pr.leg.br/media/sapl/public/normajuridica/2017/5210/lei_complementar_n_19-2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ivaipora.pr.leg.br/media/sapl/public/normajuridica/2025/5086/lei_complementar_n_68-2025.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ivaipora.pr.leg.br/media/sapl/public/normajuridica/2023/4/lei_complementar_no_52_de_19-09-23.pdf
+- codigo_ibge: 1703867
+  nome: Cariri do Tocantins
+  uf: TO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.cariridotocantins.to.leg.br/media/sapl/public/normajuridica/2003/20/20_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.cariridotocantins.to.leg.br/media/sapl/public/normajuridica/2018/167/lei_complementar_de_no_018_2018_de_24_de_outubro_de_2018.pdf
+  - tipo: lei_iss
+    url: https://sapl.cariridotocantins.to.leg.br/media/sapl/public/normajuridica/2017/155/155_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cariridotocantins.to.leg.br/media/sapl/public/normajuridica/2019/191/lei_complementar_no_026_de_19_de_dezembro_de_2019.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cariridotocantins.to.leg.br/media/sapl/public/normajuridica/2001/397/lei_no_169_de_29_de_dezembro_de_2001altera_lei_n_085-97.pdf
+- codigo_ibge: 4202602
+  nome: Bom Retiro
+  uf: SC
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.bomretiro.sc.leg.br/media/sapl/public/normajuridica/2009/2484/27.09_-_lei_remissao.doc
+  - tipo: lei_iss
+    url: https://sapl.bomretiro.sc.leg.br/media/sapl/public/normajuridica/2004/2470/05.04_-_l_comp._iss.doc
+  - tipo: lei_iss
+    url: https://sapl.bomretiro.sc.leg.br/media/sapl/public/normajuridica/1990/1025/1025-90.doc
+  - tipo: lei_iss
+    url: https://sapl.bomretiro.sc.leg.br/media/sapl/public/normajuridica/1989/974/974-89.doc
+  - tipo: alteracao_codigo
+    url: https://sapl.bomretiro.sc.leg.br/media/sapl/public/normajuridica/2023/2642/lei_complementar_105.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.bomretiro.sc.leg.br/media/sapl/public/normajuridica/2017/2534/68.17_-_lei_alteracao_iss.doc
+- codigo_ibge: 3150208
+  nome: Piedade de Ponte Nova
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.piedadedepontenova.mg.leg.br/media/sapl/public/normajuridica/1999/681/lei_763-1999.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.piedadedepontenova.mg.leg.br/media/sapl/public/normajuridica/2025/1459/lei_complementar_100.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.piedadedepontenova.mg.leg.br/media/sapl/public/normajuridica/2025/1369/lei_88.pdf
+- codigo_ibge: 3165537
+  nome: Sarzedo
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.sarzedo.mg.leg.br/media/sapl/public/normajuridica/2025/1672/leis_complementares_196_2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.sarzedo.mg.leg.br/media/sapl/public/normajuridica/2014/1126/leis_complementares_87_2014.pdf
+  - tipo: lei_iss
+    url: https://sapl.sarzedo.mg.leg.br/media/sapl/public/normajuridica/2000/22/leis_ordinarias_123_2000.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.sarzedo.mg.leg.br/media/sapl/public/normajuridica/2018/325/leis_complementares_127_2018.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.sarzedo.mg.leg.br/media/sapl/public/normajuridica/2017/331/leis_complementares_111_2017.pdf
+- codigo_ibge: 1716604
+  nome: Peixe
+  uf: TO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.peixe.to.leg.br/media/sapl/public/normajuridica/2024/159/lei_complementar_n_002_codigo_tributario_municipal.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.peixe.to.leg.br/media/sapl/public/normajuridica/2025/182/lei_municipal_n_864_altera_a_lei_complementar_n_002_de_27_de_dezembro_de_2024_que_institui_o_novo_codigo_tributario.pdf
+- codigo_ibge: 1301209
+  nome: Coari
+  uf: AM
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.coari.am.leg.br/media/sapl/public/normajuridica/2009/42/codico_tributario.pdf
+  - tipo: lei_iss
+    url: https://sapl.coari.am.leg.br/media/sapl/public/normajuridica/2013/136/lei_municipal_no_599_de_25.03.2013_-_dispoe_sobre_o_regime_de_substituicao_tributaria_relativo_ao_imposto_sobre_servicos_de_qualquer_natureza_-_issqn_e_da_outras_providencias.pdf
+  - tipo: lei_iss
+    url: https://sapl.coari.am.leg.br/media/sapl/public/normajuridica/1996/282/lei_municipal_no_294_de_19_de_junho_de_1996._reducao_da_carga_tributaria_do_iss_para_obras_de_construcao_civil_e_hidraulicas_realizadas_no_municipio_de_coari..pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.coari.am.leg.br/media/sapl/public/normajuridica/2017/639/lei_complementar_municipal_no_11_de_27_de_setembro_de_2017._altera_a_lei_complementar_municipal_n_08_de_02_de_outubro_de_2009__codigo_tributario_do_municipio_de_coari..pdf
+- codigo_ibge: 3526407
+  nome: Laranjal Paulista
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.laranjalpaulista.sp.leg.br/media/sapl/public/normajuridica/2025/4725/lei_complementar-329-2025_plc_15_alterado_pela_msg_06_-_institui__programa_de_parcelamento_incentivado_-_ppi_.pdf
+  - tipo: lei_iss
+    url: https://sapl.laranjalpaulista.sp.leg.br/media/sapl/public/normajuridica/2023/4391/lei_complementar-286-2023_plc_25-2022.pdf
+  - tipo: lei_iss
+    url: https://sapl.laranjalpaulista.sp.leg.br/media/sapl/public/normajuridica/2006/3632/3632_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.laranjalpaulista.sp.leg.br/media/sapl/public/normajuridica/2005/3641/3641_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.laranjalpaulista.sp.leg.br/media/sapl/public/normajuridica/2024/4508/lei_complementar-311-2024_plc_35-23.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.laranjalpaulista.sp.leg.br/media/sapl/public/normajuridica/2020/4097/lc_248_-_altera_art._231_-_codigo_tributario.pdf
+- codigo_ibge: 2905206
+  nome: Caetité
+  uf: BA
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.caetite.ba.leg.br/media/sapl/public/normajuridica/2025/1354/lei_complementar_no_05-institui_o_novo_codigo_tributario_e_de_rendas_do_municipio_de_caetiteestado_da_bahia_e_da_outras_providencias.pdf
+  - tipo: lei_iss
+    url: https://sapl.caetite.ba.leg.br/media/sapl/public/normajuridica/2016/293/lei_n_812_de_27_de_outubro_de_2016.pdf
+  - tipo: lei_iss
+    url: https://sapl.caetite.ba.leg.br/media/sapl/public/normajuridica/2014/314/lei_n_784_de_18.12.2014_desoneracao_fiscal_imposto.pdf
+  - tipo: lei_iss
+    url: https://sapl.caetite.ba.leg.br/media/sapl/public/normajuridica/2012/757/lei_complementar_no._003.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.caetite.ba.leg.br/media/sapl/public/normajuridica/2007/420/lei_complementar_n_02_de_11.12.2007_de_2018.pdf
+- codigo_ibge: 5220207
+  nome: São Miguel do Araguaia
+  uf: GO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saomigueldoaraguaia.go.leg.br/media/sapl/public/normajuridica/2021/1895/codigo_tributario_municipal_2021.pdf
+  - tipo: lei_iss
+    url: https://sapl.saomigueldoaraguaia.go.leg.br/media/sapl/public/normajuridica/2025/2039/lei_complementar_68-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.saomigueldoaraguaia.go.leg.br/media/sapl/public/normajuridica/2024/1971/lei_60-2024.pdf
+  - tipo: lei_iss
+    url: https://sapl.saomigueldoaraguaia.go.leg.br/media/sapl/public/normajuridica/2023/1865/lei_comp_n_42-2023.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saomigueldoaraguaia.go.leg.br/media/sapl/public/normajuridica/2025/2078/lei_071-202520251210_14482926.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saomigueldoaraguaia.go.leg.br/media/sapl/public/normajuridica/2018/1772/lc_08_2018.pdf
+- codigo_ibge: 4111308
+  nome: Itaúna do Sul
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.itaunadosul.pr.leg.br/media/sapl/public/normajuridica/1962/75/75_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.itaunadosul.pr.leg.br/media/sapl/public/normajuridica/2022/1623/lei_complementar_municipal_no_03-2022.pdf
+  - tipo: lei_iss
+    url: https://sapl.itaunadosul.pr.leg.br/media/sapl/public/normajuridica/2021/484/ef2c30fc-25022021_publicacao_lei_1.380_e_1381-1.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaunadosul.pr.leg.br/media/sapl/public/normajuridica/2024/1781/lei_complementar_municipal_no_18-2024.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itaunadosul.pr.leg.br/media/sapl/public/normajuridica/2023/1639/lei_municipal_no_1.495-2023.pdf
+- codigo_ibge: 5217708
+  nome: Pontalina
+  uf: GO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.pontalina.go.leg.br/media/sapl/public/normajuridica/2014/1214/lc-9-2014-pontalina-go.pdf
+  - tipo: lei_iss
+    url: https://sapl.pontalina.go.leg.br/media/sapl/public/normajuridica/2000/646/963.pdf
+  - tipo: lei_iss
+    url: https://sapl.pontalina.go.leg.br/media/sapl/public/normajuridica/1996/538/850.pdf
+  - tipo: lei_iss
+    url: https://sapl.pontalina.go.leg.br/media/sapl/public/normajuridica/1993/375/p32.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pontalina.go.leg.br/media/sapl/public/normajuridica/2023/1559/lei_complemantar_027.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pontalina.go.leg.br/media/sapl/public/normajuridica/2022/1466/1687.pdf
+- codigo_ibge: 3526605
+  nome: Lavrinhas
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.lavrinhas.sp.leg.br/media/sapl/public/normajuridica/2015/523/lei-1452-2015.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lavrinhas.sp.leg.br/media/sapl/public/normajuridica/2018/567/lei-1496-2018.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lavrinhas.sp.leg.br/media/sapl/public/normajuridica/2005/127/lei-1063-2005.pdf
+- codigo_ibge: 2312403
+  nome: São Gonçalo do Amarante
+  uf: CE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saogoncalodoamarante.ce.leg.br/media/sapl/public/normajuridica/2013/1119/lei_complementar_n._006-2013.pdf
+  - tipo: lei_iss
+    url: https://sapl.saogoncalodoamarante.ce.leg.br/media/sapl/public/normajuridica/2025/1549/lei_complementar_24_2025_0000001.pdf
+  - tipo: lei_iss
+    url: https://sapl.saogoncalodoamarante.ce.leg.br/media/sapl/public/normajuridica/2023/1334/lei_no_1.774.pdf
+  - tipo: lei_iss
+    url: https://sapl.saogoncalodoamarante.ce.leg.br/media/sapl/public/normajuridica/2021/1053/lei_n._1.630-2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saogoncalodoamarante.ce.leg.br/media/sapl/public/normajuridica/2025/1706/lei_complementar_n._28_de_14_de_novembro_de_2025..pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saogoncalodoamarante.ce.leg.br/media/sapl/public/normajuridica/2025/1550/lei_complementar_19_2025_0000001.pdf
+- codigo_ibge: 1100155
+  nome: Ouro Preto do Oeste
+  uf: RO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.ouropretodooeste.ro.leg.br/media/sapl/public/normajuridica/2017/2649/2649_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.ouropretodooeste.ro.leg.br/media/sapl/public/normajuridica/2026/4033/lei-3724.pdf
+  - tipo: lei_iss
+    url: https://sapl.ouropretodooeste.ro.leg.br/media/sapl/public/normajuridica/2017/2647/2647_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.ouropretodooeste.ro.leg.br/media/sapl/public/normajuridica/2011/1804/1804_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ouropretodooeste.ro.leg.br/media/sapl/public/normajuridica/2023/3592/lc_42.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ouropretodooeste.ro.leg.br/media/sapl/public/normajuridica/2023/3578/lei_3.272.pdf
+- codigo_ibge: 3520426
+  nome: Ilha Comprida
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.ilhacomprida.sp.leg.br/media/sapl/public/normajuridica/2016/663/lei-1.346.pdf
+  - tipo: lei_iss
+    url: https://sapl.ilhacomprida.sp.leg.br/media/sapl/public/normajuridica/1994/111/lei-098.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ilhacomprida.sp.leg.br/media/sapl/public/normajuridica/2025/3915/proj_res_10_25_-_audiencia_publica.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ilhacomprida.sp.leg.br/media/sapl/public/normajuridica/2018/1303/lei_1516_18_alt_lei_059_93_ct_e_1454_17_tpa.pdf
+- codigo_ibge: 3137536
+  nome: Lagoa Grande
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.lagoagrande.mg.leg.br/media/sapl/public/normajuridica/2017/1125/lei_complementar_29_de_2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.lagoagrande.mg.leg.br/media/sapl/public/normajuridica/2019/1128/lei_complementar_32_de_2019.pdf
+  - tipo: lei_iss
+    url: https://sapl.lagoagrande.mg.leg.br/media/sapl/public/normajuridica/1997/227/lei_222_de_1997.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lagoagrande.mg.leg.br/media/sapl/public/normajuridica/2015/1120/lei_complementar_24_de_2015.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lagoagrande.mg.leg.br/media/sapl/public/normajuridica/2015/1119/lei_complementar_23_de_2015.pdf
+- codigo_ibge: 4112504
+  nome: Jardim Alegre
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.jardimalegre.pr.leg.br/media/sapl/public/normajuridica/1982/1210/lei_102-1983_-_institui_o_codigo_tributario_do_municipio_de_jardim_alegre.pdf
+  - tipo: lei_iss
+    url: https://sapl.jardimalegre.pr.leg.br/media/sapl/public/normajuridica/2020/1649/lei_2266-2020_-_altera_a_lei_municipal_n.o_426_de_28_de_dezembro_de_2000_codigo_tributario_municipal_lei_municipal_n._23.pdf
+  - tipo: lei_iss
+    url: https://sapl.jardimalegre.pr.leg.br/media/sapl/public/normajuridica/2017/1325/lei_993-2017-__altera_dispositivos_do_codigo_tributario_do_municipio_de_jardim_alegre_lei_n.9_23_de_23_de_dezembro_de_2003_referentes_ao_imposto_sobre_servicos.pdf
+  - tipo: lei_iss
+    url: https://sapl.jardimalegre.pr.leg.br/media/sapl/public/normajuridica/2003/728/lei_23-2003_-_substitui_a_tabela_de_servicos_para_a_cobranca_do_issqn_define_aliguotas_define_local_de_fato_gerador_faz_adequacoes_a_lc_116-03.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jardimalegre.pr.leg.br/media/sapl/public/normajuridica/2018/1336/lei_1051-2018_-_despoe_sobre_a_alteracao_do_codigo_tributario_municipal_lei_4262000_desconto_e_isencao_do_imposto_predial_territorial.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jardimalegre.pr.leg.br/media/sapl/public/normajuridica/2017/1267/lei_961-2017_-_altera_a_redacao_do_art._243_e_revoga_a_tabela_xvi_da_lei_municipal_n9-_426_de_28_de_dezembro_de_2000_que_institui_o_codigo_tributario_do_municipio.pdf
+- codigo_ibge: 2707701
+  nome: Rio Largo
+  uf: AL
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.riolargo.al.leg.br/media/sapl/public/normajuridica/2017/56/56_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.riolargo.al.leg.br/media/sapl/public/normajuridica/2008/221/lei14882008.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.riolargo.al.leg.br/media/sapl/public/normajuridica/2001/33/33_texto_integral.pdf
+- codigo_ibge: 4113205
+  nome: Lapa
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.lapa.pr.leg.br/media/sapl/public/normajuridica/2017/3827/3827_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.lapa.pr.leg.br/media/sapl/public/normajuridica/2024/5687/53_-_plc_04__-_pd_28999-2024_-_pl_iss_-clubes_-_lei_complementar_no_53-24.pdf
+  - tipo: lei_iss
+    url: https://sapl.lapa.pr.leg.br/media/sapl/public/normajuridica/2024/5671/52_-_plc_02-24_-_pd_12680-2024_-_issqn_-_rev._lc11-17_12-19_17-21_45-23_-.pdf
+  - tipo: lei_iss
+    url: https://sapl.lapa.pr.leg.br/media/sapl/public/normajuridica/2023/5521/45_-_plc_08-23_-_pd_16490-2023_-_alteracao_lc_-11-2017_-pela_lcf_183-2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lapa.pr.leg.br/media/sapl/public/normajuridica/2019/4053/15_-_altera_lei_complementar_03-2011_-_codigo_tributario.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lapa.pr.leg.br/media/sapl/public/normajuridica/2019/4026/lei_complementar_13_2019_peJdznn.pdf
+- codigo_ibge: 2604106
+  nome: Caruaru
+  uf: PE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.caruaru.pe.leg.br/media/sapl/public/normajuridica/2009/2813/014.pdf
+  - tipo: lei_iss
+    url: https://sapl.caruaru.pe.leg.br/media/sapl/public/normajuridica/2026/10309/lei_complementar_180_-_projeto_de_lei_complementar_216_-_iss_callcenter.pdf
+  - tipo: lei_iss
+    url: https://sapl.caruaru.pe.leg.br/media/sapl/public/normajuridica/2023/9425/complementar_116_-_projeto_de_lei_complementar_146_-_issqn_empresas_de_transporte_coletivo_reducao.pdf
+  - tipo: lei_iss
+    url: https://sapl.caruaru.pe.leg.br/media/sapl/public/normajuridica/2023/9344/lei_7042_-_projeto_de_lei_9582_-_parcelamento_especial_de_issqn_nefrologia.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.caruaru.pe.leg.br/media/sapl/public/normajuridica/2023/9592/lei_complementar_126_-_projeto_de_lei_complementar_157_-_codigo_de_obras.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.caruaru.pe.leg.br/media/sapl/public/normajuridica/2024/9589/lei_complementar_124_-_projeto_de_lei_complementar_147_-_cosip_iluminacao_publica.pdf
+- codigo_ibge: 3301603
+  nome: Duas Barras
+  uf: RJ
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.duasbarras.rj.leg.br/media/sapl/public/normajuridica/2024/30/estabelece_procedimento_para_o_reconhecimento_danao_incidencia_do_itbi_nos_casos_previstos_na_lei_no77303__codigo_tributario_do_municipio.pdf
+  - tipo: lei_iss
+    url: https://sapl.duasbarras.rj.leg.br/media/sapl/public/normajuridica/2014/434/1.170.14.pdf
+  - tipo: lei_iss
+    url: https://sapl.duasbarras.rj.leg.br/media/sapl/public/normajuridica/2014/425/1.159.14.pdf
+  - tipo: lei_iss
+    url: https://sapl.duasbarras.rj.leg.br/media/sapl/public/normajuridica/2012/498/1092.12.pdf
+- codigo_ibge: 2902658
+  nome: Banzaê
+  uf: BA
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.banzae.ba.leg.br/media/sapl/public/normajuridica/1996/138/lei_no_069-1996_-_institui_o_codigo_tributario_do_municipio_de_banzae.pdf
+- codigo_ibge: 3158300
+  nome: Santana da Vargem
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.santanadavargem.mg.leg.br/media/sapl/public/normajuridica/2023/388/lei_complementar_50-2023_-_plc-13.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santanadavargem.mg.leg.br/media/sapl/public/normajuridica/2023/361/lei_complementar_47-2023_-_edicao-1062-26-09-2023.pdf
+- codigo_ibge: 2508307
+  nome: Lagoa Seca
+  uf: PB
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.lagoaseca.pb.leg.br/media/sapl/public/normajuridica/2026/362/lei_618_2026_dispoe_sobre_a_remissao_de_creditos_tributarios_re.pdf
+  - tipo: lei_iss
+    url: https://sapl.lagoaseca.pb.leg.br/media/sapl/public/normajuridica/2013/564/lc_1_2013_altera_as_aliquotas_do_imposto_sobre_servicos_cont.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lagoaseca.pb.leg.br/media/sapl/public/normajuridica/2017/184/lc_007_2017_altera_dispositivos_da_lei_complementar_n_002_2012_em_razao_.pdf
+- codigo_ibge: 3518602
+  nome: Guariba
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.guariba.sp.leg.br/media/sapl/public/normajuridica/2024/4723/lei-3765-2024.pdf
+  - tipo: lei_iss
+    url: https://sapl.guariba.sp.leg.br/media/sapl/public/normajuridica/2022/4254/lei-complementar-3476-2022.pdf
+  - tipo: lei_iss
+    url: https://sapl.guariba.sp.leg.br/media/sapl/public/normajuridica/2021/4232/l3463.pdf
+  - tipo: lei_iss
+    url: https://sapl.guariba.sp.leg.br/media/sapl/public/normajuridica/2018/3814/lei-complementar-3161.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.guariba.sp.leg.br/media/sapl/public/normajuridica/2006/2410/2410_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.guariba.sp.leg.br/media/sapl/public/normajuridica/2002/2133/2133_texto_integral.pdf
+- codigo_ibge: 3155801
+  nome: Rio Pomba
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.riopomba.mg.leg.br/media/sapl/public/normajuridica/2025/2169/lei_comp_37_codigo_tributario.pdf
+  - tipo: lei_iss
+    url: https://sapl.riopomba.mg.leg.br/media/sapl/public/normajuridica/2023/1893/lei_complementar_31_de_2023_-_dispoe_sobre_o_imposto_sobre_servicos_de_qualquer_natureza_-_issqn_do_processo_tributario_administrativo.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.riopomba.mg.leg.br/media/sapl/public/normajuridica/2017/457/457_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.riopomba.mg.leg.br/media/sapl/public/normajuridica/2008/99/99_texto_integral.pdf
+- codigo_ibge: 4102752
+  nome: Bela Vista da Caroba
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.belavistadacaroba.pr.leg.br/media/sapl/public/normajuridica/2009/61/61_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.belavistadacaroba.pr.leg.br/media/sapl/public/normajuridica/2017/50/50_texto_integral.pdf
+- codigo_ibge: 3151503
+  nome: Piumhi
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.piumhi.mg.leg.br/media/sapl/public/normajuridica/2020/3809/2020-08-11_portaria_no_029_cee_plc_005_cod_trib.pdf
+  - tipo: lei_iss
+    url: https://sapl.piumhi.mg.leg.br/media/sapl/public/normajuridica/2017/1441/lei_complementar_no_50-2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.piumhi.mg.leg.br/media/sapl/public/normajuridica/2010/455/lei_1954-2010.pdf
+  - tipo: lei_iss
+    url: https://sapl.piumhi.mg.leg.br/media/sapl/public/normajuridica/2008/521/lei_1826-2008.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.piumhi.mg.leg.br/media/sapl/public/normajuridica/2026/4755/lei_compl_116_altera_cod_tributario.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.piumhi.mg.leg.br/media/sapl/public/normajuridica/1997/1056/lei_1321-1997.pdf
+- codigo_ibge: 3109451
+  nome: Cabeceira Grande
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.cabeceiragrande.mg.leg.br/media/sapl/public/normajuridica/2025/1373/lei_complementar_no_61_de_1o_de_dezembro_de_2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.cabeceiragrande.mg.leg.br/media/sapl/public/normajuridica/2022/942/lei_complementar_n.o_54_de_8_de_abril_de_2022.pdf
+  - tipo: lei_iss
+    url: https://sapl.cabeceiragrande.mg.leg.br/media/sapl/public/normajuridica/2022/943/lei_complementar_n.o_55_de_08_de_abril_de_2022.pdf
+- codigo_ibge: 2412203
+  nome: São José de Mipibu
+  uf: RN
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saojosedemipibu.rn.leg.br/media/sapl/public/normajuridica/2013/853/lc_29_2013_-_sapl.pdf
+  - tipo: lei_iss
+    url: https://sapl.saojosedemipibu.rn.leg.br/media/sapl/public/normajuridica/2025/850/lc_101_2025_-_sapl.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saojosedemipibu.rn.leg.br/media/sapl/public/normajuridica/2022/242/lc_80_2022_-_sapl.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saojosedemipibu.rn.leg.br/media/sapl/public/normajuridica/2022/929/lc_79_2022_-_sapl.pdf
+- codigo_ibge: 1718899
+  nome: Santa Rita do Tocantins
+  uf: TO
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.santaritadotocantins.to.leg.br/media/sapl/public/normajuridica/2007/360/lei_complementar_no_001_2007.pdf
+  - tipo: lei_iss
+    url: https://sapl.santaritadotocantins.to.leg.br/media/sapl/public/normajuridica/2011/234/lei_no_228_2012_.pdf
+  - tipo: lei_iss
+    url: https://sapl.santaritadotocantins.to.leg.br/media/sapl/public/normajuridica/2003/148/lei_no_130_2003.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santaritadotocantins.to.leg.br/media/sapl/public/normajuridica/2017/364/lei_complementar_no_010_2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santaritadotocantins.to.leg.br/media/sapl/public/normajuridica/2015/5/5_texto_integral.pdf
+- codigo_ibge: 3104007
+  nome: Araxá
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.araxa.mg.leg.br/media/sapl/public/normajuridica/2001/7043/lei_no_3.983_-_ok.doc
+  - tipo: lei_iss
+    url: https://sapl.araxa.mg.leg.br/media/sapl/public/normajuridica/2021/8415/lei_no_7.543.doc
+  - tipo: lei_iss
+    url: https://sapl.araxa.mg.leg.br/media/sapl/public/normajuridica/2017/7987/7987_texto_integral.doc
+  - tipo: lei_iss
+    url: https://sapl.araxa.mg.leg.br/media/sapl/public/normajuridica/2014/7551/7551_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.araxa.mg.leg.br/media/sapl/public/normajuridica/2023/9088/lei_no_8.170.doc
+  - tipo: alteracao_codigo
+    url: https://sapl.araxa.mg.leg.br/media/sapl/public/normajuridica/2022/8623/lei_no_7.740.doc
+- codigo_ibge: 3549607
+  nome: São José do Barreiro
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.saojosedobarreiro.sp.leg.br/media/sapl/public/normajuridica/2024/1377/lei_comp_22_2024.pdf
+  - tipo: lei_iss
+    url: https://sapl.saojosedobarreiro.sp.leg.br/media/sapl/public/normajuridica/2003/584/lei_21_2003.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saojosedobarreiro.sp.leg.br/media/sapl/public/normajuridica/2022/1275/lei_c_10_2022.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saojosedobarreiro.sp.leg.br/media/sapl/public/normajuridica/2005/601/lei_06_2005.pdf
+- codigo_ibge: 1505437
+  nome: Ourilândia do Norte
+  uf: PA
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.ourilandiadonorte.pa.leg.br/media/sapl/public/normajuridica/200/172/172_texto_integral.doc
+  - tipo: lei_iss
+    url: https://sapl.ourilandiadonorte.pa.leg.br/media/sapl/public/normajuridica/2011/11/11_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.ourilandiadonorte.pa.leg.br/media/sapl/public/normajuridica/2006/173/173_texto_integral.doc
+  - tipo: lei_iss
+    url: https://sapl.ourilandiadonorte.pa.leg.br/media/sapl/public/normajuridica/2005/145/145_texto_integral.doc
+  - tipo: alteracao_codigo
+    url: https://sapl.ourilandiadonorte.pa.leg.br/media/sapl/public/normajuridica/2018/271/lei_complementar_no_008-2018_altera_codigo_tributario.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.ourilandiadonorte.pa.leg.br/media/sapl/public/normajuridica/2014/478/lei_municipal_no_602.2014__altera_a_lei_municipal_no_4.2006_que_institui_o_codigo_tributario.pdf
+- codigo_ibge: 2803500
+  nome: Lagarto
+  uf: SE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.lagarto.se.leg.br/media/sapl/public/normajuridica/2009/673/673_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.lagarto.se.leg.br/media/sapl/public/normajuridica/2025/2841/lei_complementar_127-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.lagarto.se.leg.br/media/sapl/public/normajuridica/2003/377/377_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lagarto.se.leg.br/media/sapl/public/normajuridica/2025/2943/lei_complementar_no_136.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lagarto.se.leg.br/media/sapl/public/normajuridica/2020/2562/lei_complementar_92-2020.pdf
+- codigo_ibge: 4318408
+  nome: São Jerônimo
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.saojeronimo.rs.leg.br/media/sapl/public/normajuridica/2022/4126/4136_-_quitacao_legal.docx
+  - tipo: lei_iss
+    url: https://sapl.saojeronimo.rs.leg.br/media/sapl/public/normajuridica/2014/2867/2867_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.saojeronimo.rs.leg.br/media/sapl/public/normajuridica/2011/216/216_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.saojeronimo.rs.leg.br/media/sapl/public/normajuridica/1996/1766/1766_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.saojeronimo.rs.leg.br/media/sapl/public/normajuridica/2023/4286/ord-4266-2023-sao_jeronimo-rs.docx
+  - tipo: alteracao_codigo
+    url: https://sapl.saojeronimo.rs.leg.br/media/sapl/public/normajuridica/2021/3513/ord-4013-2021-sao_jeronimo-rs.docx
+- codigo_ibge: 2505709
+  nome: Dona Inês
+  uf: PB
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.donaines.pb.leg.br/media/sapl/public/normajuridica/2024/1118/lei-no-1024-de-2024-dispoe-sobre-o-novo-codigo-tributario-do-municipio-de-dona-ines.pdf
+  - tipo: lei_iss
+    url: https://sapl.donaines.pb.leg.br/media/sapl/public/normajuridica/2018/871/lei_municipal_no_777_de_02_de_junho_de_2018.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.donaines.pb.leg.br/media/sapl/public/normajuridica/2003/329/329_texto_integral.pdf
+- codigo_ibge: 3137700
+  nome: Lajinha
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.lajinha.mg.leg.br/media/sapl/public/normajuridica/2022/86/lei_complementar_no_72-2022.docx
+  - tipo: lei_iss
+    url: https://sapl.lajinha.mg.leg.br/media/sapl/public/normajuridica/2003/85/lei_complementar__002-2003.doc
+  - tipo: alteracao_codigo
+    url: https://sapl.lajinha.mg.leg.br/media/sapl/public/normajuridica/2025/582/lei_complementar_no_76-2025_-_altera_o_ctn.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.lajinha.mg.leg.br/media/sapl/public/normajuridica/2014/99/lei_no_1.415-2014.docx
+- codigo_ibge: 3152105
+  nome: Ponte Nova
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.pontenova.mg.leg.br/media/sapl/public/normajuridica/2026/9319/dec_14.813.2026.pdf
+  - tipo: lei_iss
+    url: https://sapl.pontenova.mg.leg.br/media/sapl/public/normajuridica/2025/8932/dec_14.444.2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.pontenova.mg.leg.br/media/sapl/public/normajuridica/2024/8396/dec_13.808.2024.pdf
+  - tipo: lei_iss
+    url: https://sapl.pontenova.mg.leg.br/media/sapl/public/normajuridica/2024/8012/dec_13.548.2024.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pontenova.mg.leg.br/media/sapl/public/normajuridica/2026/9728/lei_4.987.2026-consolidada.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.pontenova.mg.leg.br/media/sapl/public/normajuridica/2026/9164/lei_4.928.2026-consolidada.pdf
+- codigo_ibge: 4123956
+  nome: Santa Mônica
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.santamonica.pr.leg.br/media/sapl/public/normajuridica/2022/712/lei_094-2022_-_iptu_social.pdf
+  - tipo: lei_iss
+    url: https://sapl.santamonica.pr.leg.br/media/sapl/public/normajuridica/2023/857/lei_226-2023_-_nota_fiscal_final_11set23.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santamonica.pr.leg.br/media/sapl/public/normajuridica/2017/191/lei_050.17.pdf
+- codigo_ibge: 4101309
+  nome: Antônio Olinto
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.antonioolinto.pr.leg.br/media/sapl/public/normajuridica/2025/549/lei_complementar_21.pdf
+  - tipo: lei_iss
+    url: https://sapl.antonioolinto.pr.leg.br/media/sapl/public/normajuridica/1999/310/lei_508_-_isenta_do_issqn_banestado.pdf
+  - tipo: lei_iss
+    url: https://sapl.antonioolinto.pr.leg.br/media/sapl/public/normajuridica/1989/158/lei_354-89_-_dispoe_a_respeito_do_imposto_sobre_servicos_iss.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.antonioolinto.pr.leg.br/media/sapl/public/normajuridica/2026/596/29_complementar.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.antonioolinto.pr.leg.br/media/sapl/public/normajuridica/2026/594/lc_28.pdf
+- codigo_ibge: 2905008
+  nome: Caculé
+  uf: BA
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.cacule.ba.leg.br/media/sapl/public/normajuridica/2021/14/lei_426_de_17_de_maio_reducao_do_iss_1.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cacule.ba.leg.br/media/sapl/public/normajuridica/2021/25/lei_440_de_23_de_dezmbro_de_2021.pdf
+- codigo_ibge: 2203305
+  nome: Demerval Lobão
+  uf: PI
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.demervallobao.pi.leg.br/media/sapl/public/normajuridica/2022/356/lei_622-2021_-_novo_codigo_tributario.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.demervallobao.pi.leg.br/media/sapl/public/normajuridica/2022/371/lei_638_de_2022_-_altera_a_redacao_ao_codigo_tributario_lei_622-2021.pdf
+- codigo_ibge: 2612505
+  nome: Santa Cruz do Capibaribe
+  uf: PE
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.santacruzdocapibaribe.pe.leg.br/media/sapl/public/normajuridica/2026/7526/file_69863f9cb5f083.15399176_1770405788.pdf
+  - tipo: lei_iss
+    url: https://sapl.santacruzdocapibaribe.pe.leg.br/media/sapl/public/normajuridica/2022/2169/lei_n_3_480_2022_dispoe_sobre_a_instituicao_do_programa_municipal_de_recuperacao_fiscal_refis_municipal.pdf
+  - tipo: lei_iss
+    url: https://sapl.santacruzdocapibaribe.pe.leg.br/media/sapl/public/normajuridica/2022/1977/lei_n_3_460_2022_dispoe_sobre_a_divulgacao_da_origem_detalhada_das_arrecadacoes_tributarias_de_iss.pdf
+  - tipo: lei_iss
+    url: https://sapl.santacruzdocapibaribe.pe.leg.br/media/sapl/public/normajuridica/2021/1/lei_n_3.209-2021_-dispoe_sobre_a_instituicao_do_programa_municipal_de_recuperacao_fiscal_-_refis_municipal.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santacruzdocapibaribe.pe.leg.br/media/sapl/public/normajuridica/2026/7564/lei_n_4_338_2026_altera_dispositivos_da_lei_municipal_n_3_377_de_28_de_dezembro_de_2021_codigo_tributario_do_municipio_de_santa_cruz_do_capibaribe__1.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.santacruzdocapibaribe.pe.leg.br/media/sapl/public/normajuridica/2023/6253/lei_n_3_774_2023_institui_o_prodem.pdf
+- codigo_ibge: 4208450
+  nome: Itapoá
+  uf: SC
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.itapoa.sc.leg.br/media/sapl/public/normajuridica/2024/4117/portaria_486-2024_-_nomeacao_a_comissao_especial_de_revisao_da_planta_de_valores.pdf
+  - tipo: lei_iss
+    url: https://sapl.itapoa.sc.leg.br/media/sapl/public/normajuridica/2026/4993/1773848292_lcm_n_212_2026__lei_n_58_de_2017__iss_construcao_civil_ass.pdf
+  - tipo: lei_iss
+    url: https://sapl.itapoa.sc.leg.br/media/sapl/public/normajuridica/2018/2501/lei_complementar_no_74_18_altera_a_lc_n_582017_norma_no9qUHL.pdf
+  - tipo: lei_iss
+    url: https://sapl.itapoa.sc.leg.br/media/sapl/public/normajuridica/2017/2258/2258_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itapoa.sc.leg.br/media/sapl/public/normajuridica/2026/5078/1783009548_lcm_n_226_2026__altera_lc_71_1944__cdigo_tributrio_ass_jfc.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.itapoa.sc.leg.br/media/sapl/public/normajuridica/2025/4880/1761928496_lcm_n_199_2025__altera_lc_71.1994__cdigo_tributrio_ass.pdf
+- codigo_ibge: 3201209
+  nome: Cachoeiro de Itapemirim
+  uf: ES
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.cachoeirodeitapemirim.es.leg.br/media/sapl/public/normajuridica/2018/490/490_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cachoeirodeitapemirim.es.leg.br/media/sapl/public/normajuridica/2019/1074/diario5977-30aedicaoextraordinaria-_lei_7803.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cachoeirodeitapemirim.es.leg.br/media/sapl/public/normajuridica/2018/480/480_texto_integral.pdf
+- codigo_ibge: 3111002
+  nome: Campestre
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.campestre.mg.leg.br/media/sapl/public/normajuridica/2018/507/lei-1.943-14-de-dezembro-de-2018.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.campestre.mg.leg.br/media/sapl/public/normajuridica/1991/954/lei-1.101-23-de-dezembro-de-1991.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.campestre.mg.leg.br/media/sapl/public/normajuridica/1989/894/lei-1.041-30-de-dezembro-de-1989.pdf
+- codigo_ibge: 2409308
+  nome: Patu
+  uf: RN
+  grupo: Treino
+  fontes:
+  - tipo: alteracao_codigo
+    url: https://sapl.patu.rn.leg.br/media/sapl/public/normajuridica/2003/103/lei_complementar_132_2003_-_altera_o_art._60_do_codigo_tributario_de_patu.pdf
+- codigo_ibge: 4312500
+  nome: Mostardas
+  uf: RS
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.mostardas.rs.leg.br/media/sapl/public/normajuridica/2008/1357/2452.doc
+  - tipo: lei_iss
+    url: https://sapl.mostardas.rs.leg.br/media/sapl/public/normajuridica/2021/4049/4220_prorroga_pgto_iptu.pdf
+  - tipo: lei_iss
+    url: https://sapl.mostardas.rs.leg.br/media/sapl/public/normajuridica/2020/3911/4100_prorroga_prazo_de_pagamento_de_impostos.pdf
+  - tipo: lei_iss
+    url: https://sapl.mostardas.rs.leg.br/media/sapl/public/normajuridica/2014/436/3216-prorroga-data-pagamento-iptu.doc
+  - tipo: alteracao_codigo
+    url: https://sapl.mostardas.rs.leg.br/media/sapl/public/normajuridica/2024/4838/4896_altera_leis_2452_e_3056.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.mostardas.rs.leg.br/media/sapl/public/normajuridica/2023/4556/4644_altera_leis_2452_e_3056.pdf
+- codigo_ibge: 3501301
+  nome: Álvares Machado
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.alvaresmachado.sp.leg.br/media/sapl/public/normajuridica/1993/1086/1086_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.alvaresmachado.sp.leg.br/media/sapl/public/normajuridica/2007/498/498_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.alvaresmachado.sp.leg.br/media/sapl/public/normajuridica/2021/2347/lei_comp_34.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.alvaresmachado.sp.leg.br/media/sapl/public/normajuridica/1995/1034/1034_texto_integral.pdf
+- codigo_ibge: 3306206
+  nome: Vassouras
+  uf: RJ
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.vassouras.rj.leg.br/media/sapl/public/normajuridica/2023/4114/lei_3536_2023_-_27_fev.pdf
+  - tipo: lei_iss
+    url: https://sapl.vassouras.rj.leg.br/media/sapl/public/normajuridica/2021/3806/lei_3310_2021_-_06_jul.pdf
+  - tipo: lei_iss
+    url: https://sapl.vassouras.rj.leg.br/media/sapl/public/normajuridica/2020/3699/lei_3214_2020_-_26_jun.pdf
+  - tipo: lei_iss
+    url: https://sapl.vassouras.rj.leg.br/media/sapl/public/normajuridica/2020/3690/lei_3208_2020_-_27_mai.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.vassouras.rj.leg.br/media/sapl/public/normajuridica/2024/4284/lei_complementar_85_2024_-04_jul.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.vassouras.rj.leg.br/media/sapl/public/normajuridica/2012/3033/3033_texto_integral.pdf
+- codigo_ibge: 3201902
+  nome: Domingos Martins
+  uf: ES
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.domingosmartins.es.leg.br/media/sapl/public/normajuridica/2017/5934/5934_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.domingosmartins.es.leg.br/media/sapl/public/normajuridica/2021/7280/lei_complementar_48_21.pdf
+  - tipo: lei_iss
+    url: https://sapl.domingosmartins.es.leg.br/media/sapl/public/normajuridica/2019/6834/lei_2927_2019.pdf
+  - tipo: lei_iss
+    url: https://sapl.domingosmartins.es.leg.br/media/sapl/public/normajuridica/2010/2270/2270_texto_integral-otimizado_1.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.domingosmartins.es.leg.br/media/sapl/public/normajuridica/2024/8307/lei_complementar_66-otimizado_1.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.domingosmartins.es.leg.br/media/sapl/public/normajuridica/2023/8150/lei_complementar_63.pdf
+- codigo_ibge: 5102702
+  nome: Canarana
+  uf: MT
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.canarana.mt.leg.br/media/sapl/public/normajuridica/2017/1578/lei_complementar_no_163-2017.pdf
+  - tipo: lei_iss
+    url: https://sapl.canarana.mt.leg.br/media/sapl/public/normajuridica/2009/797/lei_municipal_no875.2009.pdf
+  - tipo: lei_iss
+    url: https://sapl.canarana.mt.leg.br/media/sapl/public/normajuridica/2001/375/lei_municipal_n.442-200118072014.pdf
+  - tipo: lei_iss
+    url: https://sapl.canarana.mt.leg.br/media/sapl/public/normajuridica/1999/344/lei_municipal_no_410-1999.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.canarana.mt.leg.br/media/sapl/public/normajuridica/2023/3129/lei_complementar_226-2023_dispoe_sobre_alteracao_do_anexo_x_da_lei_complementar_163_de_outubro_de_2017.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.canarana.mt.leg.br/media/sapl/public/normajuridica/2022/3344/lei_complementar_200_dispoe_sobre_alteracao_no_cod_tributario.pdf
+- codigo_ibge: 3109303
+  nome: Buritis
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.buritis.mg.leg.br/media/sapl/public/normajuridica/2003/71/71_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.buritis.mg.leg.br/media/sapl/public/normajuridica/2023/2154/lc_no_161-2023_issqn.pdf
+  - tipo: lei_iss
+    url: https://sapl.buritis.mg.leg.br/media/sapl/public/normajuridica/2017/1230/1230_texto_integral.pdf
+  - tipo: lei_iss
+    url: https://sapl.buritis.mg.leg.br/media/sapl/public/normajuridica/2017/1037/1037_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.buritis.mg.leg.br/media/sapl/public/normajuridica/2010/40/40_texto_integral.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.buritis.mg.leg.br/media/sapl/public/normajuridica/2009/60/60_texto_integral.pdf
+- codigo_ibge: 3110707
+  nome: Cambuquira
+  uf: MG
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.cambuquira.mg.leg.br/media/sapl/public/normajuridica/2013/58/lc_29-2013.pdf
+  - tipo: lei_iss
+    url: https://sapl.cambuquira.mg.leg.br/media/sapl/public/normajuridica/2025/85/lc_69-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.cambuquira.mg.leg.br/media/sapl/public/normajuridica/2025/83/lc_67-2025.pdf
+  - tipo: lei_iss
+    url: https://sapl.cambuquira.mg.leg.br/media/sapl/public/normajuridica/2018/64/lc_35-2018.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cambuquira.mg.leg.br/media/sapl/public/normajuridica/2025/86/lc_70-2025.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.cambuquira.mg.leg.br/media/sapl/public/normajuridica/2019/70/lc_41-2019.pdf
+- codigo_ibge: 4101507
+  nome: Arapongas
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.arapongas.pr.leg.br/media/sapl/public/normajuridica/2023/5070/lc_022_2023.pdf
+  - tipo: lei_iss
+    url: https://sapl.arapongas.pr.leg.br/media/sapl/public/normajuridica/2025/5303/5461.pdf
+  - tipo: lei_iss
+    url: https://sapl.arapongas.pr.leg.br/media/sapl/public/normajuridica/2024/5168/5360.pdf
+  - tipo: lei_iss
+    url: https://sapl.arapongas.pr.leg.br/media/sapl/public/normajuridica/2023/5069/lei_5280_2023.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.arapongas.pr.leg.br/media/sapl/public/normajuridica/2022/4758/lei_n._5.022_de_24_de_novembro_de_2021.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.arapongas.pr.leg.br/media/sapl/public/normajuridica/2017/862/862_texto_integral.pdf
+- codigo_ibge: 3524907
+  nome: Jambeiro
+  uf: SP
+  grupo: Treino
+  fontes:
+  - tipo: codigo_tributario
+    url: https://sapl.jambeiro.sp.leg.br/media/sapl/public/normajuridica/1994/1/lei_690.pdf
+  - tipo: lei_iss
+    url: https://sapl.jambeiro.sp.leg.br/media/sapl/public/normajuridica/1979/1299/leis_municipais_582_1979.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jambeiro.sp.leg.br/media/sapl/public/normajuridica/1980/1175/leis_municipais_608_1980.pdf
+  - tipo: alteracao_codigo
+    url: https://sapl.jambeiro.sp.leg.br/media/sapl/public/normajuridica/1978/1279/leis_municipais_565_1978.pdf
+- codigo_ibge: 4115754
+  nome: Mauá da Serra
+  uf: PR
+  grupo: Treino
+  fontes:
+  - tipo: lei_iss
+    url: https://sapl.mauadaserra.pr.leg.br/media/sapl/public/normajuridica/2020/384/lei_complementar_-_003-2020.pdf

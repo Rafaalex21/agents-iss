@@ -414,3 +414,24 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | B08 | Tensor do GGUF sem destino no modelo, ou parâmetro do modelo sem origem | Erro com as duas listas antes de carregar qualquer peso |
 | B09 | Peso de visão ou de MTP entra no modelo de texto | Fica de fora e é contado no relatório da conversão |
 | B10 | O LoRA lê a entrada girada, e o adaptador não vale no llama.cpp | O giro fica num gancho do peso base; base mais LoRA dá `(W + B·A)·x` |
+
+## F6 · Leis de treino pelo SAPL das câmaras (T-24, RF-19)
+
+`agents-iss treino descobrir` sorteia municípios fora dos 30 que têm alíquota vigente no extrato, procura o SAPL da câmara pelo endereço `sapl.<cidade>.<uf>.leg.br`, busca as leis tributárias na API do SAPL e grava `config/treino/municipios.yaml` no mesmo formato do Registro. A coleta, a normalização e o resto seguem pelos comandos de sempre, com `--config config/treino --banco dados/treino.db`.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| L01 | Município dos 30 entra no treino | Nenhum código da seção 10 nem do Registro principal aparece no arquivo gerado (RF-19) |
+| L02 | Município sem alíquota vigente no extrato para os serviços vira candidato, e depois não há com que filtrar o rótulo | Só entram municípios com ao menos 10 dos serviços do Registro vigentes no extrato |
+| L03 | Nome com acento, espaço, apóstrofo ou hífen vira um endereço que não existe | `Santa Bárbara d'Oeste`/SP vira `sapl.santabarbaradoeste.sp.leg.br`; `Embu-Guaçu`/SP vira `sapl.embuguacu.sp.leg.br` |
+| L04 | Endereço sem DNS recebe pedido HTTP | Descartado sem pedido, com o motivo `sem SAPL` |
+| L05 | O robots.txt proíbe o coletor ou declara `ai-train=no` e a lei vira exemplo de treino | Município descartado com o motivo; nenhuma busca na API |
+| L06 | O `Crawl-delay` do SAPL não é respeitado | Entre dois pedidos ao mesmo SAPL passa ao menos o intervalo que o robots.txt pede |
+| L07 | A API responde erro, página HTML ou JSON fora do formato e a descoberta para | Município descartado com o motivo; os outros seguem |
+| L08 | Norma sem texto integral ou de outra esfera vira fonte | Só normas municipais com `texto_integral` |
+| L09 | Ementa que só contém as letras "iss" (comissão, permissão) vira fonte, ou um município vira dezenas de fontes | Só ementas que citam código tributário, ISS, ISSQN ou imposto sobre serviços; no máximo o código tributário mais recente, as 3 leis do ISS e as 2 alterações do código mais recentes |
+| L10 | A lei certa está na segunda página da busca e fica de fora | A busca segue as páginas até o fim, com limite de 5 |
+| L11 | Link do texto integral relativo, ou em `http` quando o SAPL responde em `https` | URL absoluta, no esquema e no endereço de onde veio a resposta |
+| L12 | Rodar de novo sorteia outros municípios ou pede de novo o que já foi descoberto | Sorteio com semente fixa; o estado fica em `dados/treino/descoberta.json` e o que já tem resultado não é pedido de novo |
+| L13 | O arquivo gerado não passa no Registro | O YAML gerado é validado pelo mesmo esquema antes de ser gravado; os outros arquivos de `config/` que a coleta usa são copiados junto |
+| L14 | A descoberta passa do alvo e ocupa a cota do SAPL à toa | Para de abrir municípios novos quando o alvo de municípios com fonte é atingido |

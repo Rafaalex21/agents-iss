@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.18.1
+versao: 0.19.0
 status: Rascunho
 atualizado: 2026-12-15
 ---
@@ -642,7 +642,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 **Tarefas**
 
 - [x] **T-47** Verificar se o Bonsai 27B é treinável sem custo: pesos em BF16 ou conversão dos ternários, atenção híbrida no Unsloth, memória do QLoRA na T4 do Kaggle e na RX 9070, e o LoRA carregado pelo llama.cpp sobre o Q2_0. Sem caminho viável, registrar o porquê e decidir com o autor
-- [ ] **T-24** Coletar leis de ISS de municípios fora dos 30, de origem oficial que permita o uso em treino
+- [x] **T-24** Coletar leis de ISS de municípios fora dos 30, de origem oficial que permita o uso em treino
 - [ ] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
 - [ ] **T-26** Conferir à mão uma amostra de 50 exemplos prata
 - [ ] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
@@ -684,6 +684,21 @@ Conclusão: o treino do Bonsai é viável sem custo no Kaggle, limitado a 2.048 
 | 4.096 | RAM | Não, faltaram uns 0,3 GB na GPU 0 | | |
 
 Com 3.072 fichas o treino cabe com folga de pouco mais de 1 GB na GPU mais cheia. Uma época de 1.000 exemplos fica entre 11 h (se o tamanho seguir a mediana de 1.900 fichas) e 18 h (se todos chegarem ao teto), dentro das 30 h semanais. Guardar as ativações na RAM não salvou o 4.096: o que enche a GPU não é o que o checkpoint guarda, e sim o pico do backward de cada camada. O teto prático na T4 é, portanto, 3.072 fichas; pedidos maiores precisam ser cortados para caber.
+
+**Leis de treino pelo SAPL das câmaras (T-24, 15/12/2026).** Os municípios vêm do extrato da NFS-e, fora dos 30 e com pelo menos 10 serviços em vigor, sorteados com semente fixa (24). Para cada um, o coletor procura o SAPL da câmara em `sapl.<nome>.<uf>.leg.br`, respeita o robots.txt (inclusive o intervalo entre pedidos e a recusa `ai-train=no`) e consulta a API de normas pelas ementas de tributos e ISS. Guarda até 1 código tributário, 3 leis de ISS e 2 alterações do código por município, sempre com o texto integral da própria câmara. As leis são de domínio público (D-13). O comando é `agents-iss treino descobrir`, que grava `config/treino/municipios.yaml`. A coleta usa o pipeline normal, com `--config config/treino --banco dados/treino.db`.
+
+| Etapa | Resultado |
+|---|---|
+| Municípios abertos | 1.367 |
+| Sem SAPL no DNS | 1.054 |
+| SAPL sem lei tributária | 140 |
+| Descartados (API com erro ou robots.txt) | 23 |
+| Com fontes, gravados no config | 150 |
+| Fontes | 647 |
+| Documentos coletados | 635, 1,7 GB |
+| Pendentes | 12, todos acima do limite de 50 MB por arquivo |
+
+A descoberta levou 2h07 e a coleta, em 8 processos paralelos, 1h32. Cerca de 1 em cada 9 municípios abertos tem SAPL com lei tributária.
 
 **Critério de saída**
 

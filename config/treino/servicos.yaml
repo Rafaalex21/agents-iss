@@ -1,0 +1,63 @@
+# Subitens da lista anexa à LC 116/2003 que são pesquisados (C1).
+# O subitem vai sempre entre aspas: sem elas o YAML lê 10.05 como número.
+servicos:
+  - subitem_lc116: "1.01"
+    descricao: Análise e desenvolvimento de sistemas
+    grupo: Informática
+  - subitem_lc116: "1.02"
+    descricao: Programação
+    grupo: Informática
+  - subitem_lc116: "1.03"
+    descricao: Processamento, armazenamento ou hospedagem de dados
+    grupo: Informática
+  - subitem_lc116: "1.04"
+    descricao: Elaboração de programas de computador
+    grupo: Informática
+  - subitem_lc116: "1.05"
+    descricao: Licenciamento ou cessão de direito de uso de programas
+    grupo: Informática
+  - subitem_lc116: "1.06"
+    descricao: Assessoria e consultoria em informática
+    grupo: Informática
+  - subitem_lc116: "1.07"
+    descricao: Suporte técnico em informática
+    grupo: Informática
+  - subitem_lc116: "1.08"
+    descricao: Planejamento, confecção e manutenção de páginas eletrônicas
+    grupo: Informática
+  - subitem_lc116: "1.09"
+    descricao: Disponibilização de conteúdo de áudio, vídeo, imagem e texto pela internet
+    grupo: Informática
+  - subitem_lc116: "4.03"
+    descricao: Hospitais, clínicas, laboratórios e congêneres
+    grupo: Saúde
+  - subitem_lc116: "7.02"
+    descricao: Execução de obras de construção civil
+    grupo: Construção
+  - subitem_lc116: "8.02"
+    descricao: Instrução, treinamento e avaliação de conhecimentos
+    grupo: Educação
+  - subitem_lc116: "10.05"
+    descricao: Agenciamento, corretagem ou intermediação de bens móveis ou imóveis
+    grupo: Intermediação
+  - subitem_lc116: "11.02"
+    descricao: Vigilância, segurança ou monitoramento
+    grupo: Segurança
+  - subitem_lc116: "14.01"
+    descricao: Manutenção e conservação de máquinas, veículos e equipamentos
+    grupo: Manutenção
+  - subitem_lc116: "15.01"
+    descricao: Administração de fundos, consórcios, cartões e carteiras
+    grupo: Financeiro
+  - subitem_lc116: "17.01"
+    descricao: Assessoria ou consultoria de qualquer natureza
+    grupo: Apoio técnico
+  - subitem_lc116: "17.06"
+    descricao: Propaganda e publicidade
+    grupo: Apoio técnico
+  - subitem_lc116: "17.14"
+    descricao: Advocacia
+    grupo: Apoio técnico
+  - subitem_lc116: "17.19"
+    descricao: Contabilidade
+    grupo: Apoio técnico
