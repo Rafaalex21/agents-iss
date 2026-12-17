@@ -18,7 +18,7 @@ from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
 from .normalizador import ErroNormalizacao, normalizar, ocr
 from .registro import carga, ibge
-from .treino import leis
+from .treino import leis, rotulos
 
 
 def _contagem(n: int, singular: str, plural: str) -> str:
@@ -186,6 +186,19 @@ def _descobrir(args: argparse.Namespace) -> int:
     )
     if gravados < args.alvo:
         print(f"Aviso: o alvo era {args.alvo}; os candidatos acabaram antes.", file=sys.stderr)
+    return 0
+
+
+def _rotular(args: argparse.Namespace) -> int:
+    """Rótulos prata e exemplos de abstenção de uma execução do nível 4 (T-25)."""
+    if not args.banco.is_file():
+        raise rotulos.ErroRotulos(f"o banco {args.banco.as_posix()} não existe")
+    excluir = {m.codigo_ibge for m in carga.carregar(args.registro).municipios}
+    r = rotulos.rotular(args.banco, args.execucao, excluir, args.jsonl)
+    print(f"Execução {r.execucao}: {r.pares} pares, {r.prata} prata, {r.negativos} de abstenção.")
+    for motivo, n in sorted(r.recusas.items(), key=lambda x: -x[1]):
+        print(f"  fora da prata: {motivo}: {n}")
+    print(f"Exemplos em {args.jsonl.as_posix()}.")
     return 0
 
 
@@ -601,6 +614,14 @@ def _analisador() -> argparse.ArgumentParser:
     descobrir.add_argument("--ibge-url", default=ibge.URL_PADRAO, help="endereço base da API do IBGE")
     descobrir.add_argument("--mapa-sapl", type=Path, help=argparse.SUPPRESS)
     descobrir.set_defaults(rodar=_descobrir)
+    rotular = sub.add_parser(
+        "rotular", help="monta os rótulos prata (RF-20) e os exemplos de abstenção de uma execução do nível 4 (T-25)"
+    )
+    rotular.add_argument("--execucao", type=int, required=True, help="execução do Bonsai no nível 4")
+    rotular.add_argument("--banco", type=Path, default=Path("dados") / "treino.db")
+    rotular.add_argument("--registro", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
+    rotular.add_argument("--jsonl", type=Path, default=Path("dados") / "treino" / "exemplos.jsonl")
+    rotular.set_defaults(rodar=_rotular)
 
     atualizar = comandos.add_parser("status", help="grava no SPEC.md a situação dos municípios e os indicadores")
     atualizar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
@@ -620,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     except (
         ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
         ErroConciliacao, gabarito.ErroGabarito, metricas.ErroAvaliacao,
-        llm.ErroServidor, leis.ErroDescoberta,
+        llm.ErroServidor, leis.ErroDescoberta, rotulos.ErroRotulos,
     ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)
     return 1

@@ -103,3 +103,42 @@ def test_b06_banco_sem_origem_da_execucao(com_banco):
     assert com_banco.rodar("banco", "criar").returncode == 0
     with com_banco.sql() as con:
         assert con.execute("SELECT id, modelo, origem_id FROM execucao").fetchall() == [(1, "m", None)]
+
+
+def _planos(con, chamada):
+    """Os planos das consultas que a chamada faz na tabela de trechos."""
+    consultas = []
+    con.set_trace_callback(consultas.append)
+    chamada()
+    con.set_trace_callback(None)
+    planos = []
+    for sql in consultas:
+        if "trecho" in sql and sql.lstrip().upper().startswith("SELECT"):
+            planos += [linha[3] for linha in con.execute(f"EXPLAIN QUERY PLAN {sql}")]
+    return planos
+
+
+def test_b07_trechos_do_municipio_e_partes_do_artigo_com_indice(com_banco):
+    from agents_iss.indice import busca
+
+    with com_banco.sql() as con:
+        con.execute("INSERT INTO municipio (codigo_ibge, nome, uf, grupo) VALUES (1, 'X', 'SP', 'g') "
+                    "ON CONFLICT DO NOTHING")  # fmt: skip
+        fonte = con.execute("INSERT INTO fonte (codigo_ibge, tipo, url) VALUES (1, 'html', 'https://x.test')").lastrowid
+        doc = con.execute(
+            "INSERT INTO documento (fonte_id, url, coletado_em, sha256, caminho_local) "
+            "VALUES (?, 'https://x.test', '2026-01-01', 'h', 'x')", (fonte,)
+        ).lastrowid  # fmt: skip
+        con.executemany("INSERT INTO trecho (documento_id, ordem, rotulo, texto) VALUES (?, ?, 'Art. 1', 't')",
+                        [(doc, k) for k in range(3)])  # fmt: skip
+        # banco de antes do B07: sem os índices
+        for (nome,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL").fetchall():
+            con.execute(f"DROP INDEX {nome}")
+    assert com_banco.rodar("banco", "criar").returncode == 0
+    with com_banco.sql() as con:
+        assert contar(com_banco, "trecho") == 3
+        primeiro = con.execute("SELECT MIN(id) FROM trecho").fetchone()[0]
+        planos = _planos(con, lambda: busca.trechos_do_municipio(con, 1))
+        planos += _planos(con, lambda: busca._partes_do_artigo(con, primeiro))
+    assert planos
+    assert not [p for p in planos if p.startswith("SCAN t") or p == "SCAN trecho"], planos

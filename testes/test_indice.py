@@ -1,4 +1,4 @@
-"""F3 · Índice de busca (RF-07): modos I01 a I12 de MODOS_DE_FALHA.md.
+"""F3 · Índice de busca (RF-07): modos I01 a I18 de MODOS_DE_FALHA.md.
 
 Os trechos vão direto para o banco; os modelos são o llama-swap falso do conftest.
 """
@@ -225,3 +225,64 @@ def test_i12_sem_regra_geral_nada_a_mais(semente, llama):
     semente.documento(semente.fonte(RIO_BRANCO), *distratores(40))
     indexar(semente.projeto)
     assert len(buscar(semente.projeto)) == 5
+
+
+ARTIGO_57 = "Art. 57. Alíquota conforme Anexo II: I – 2% (dois por cento) para transporte coletivo;"
+
+
+def test_i13_artigo_de_aliquota_entra_por_ultimo_com_as_partes(semente, llama):
+    ids = semente.documento(
+        semente.fonte(RIO_BRANCO),
+        *distratores(40),
+        ("art. 20", REGRA_GERAL),
+        ("art. 57", ARTIGO_57),
+        ("art. 57", "II – 5% (cinco por cento) nos casos não previstos."),
+    )
+    regra, parte_1, parte_2 = ids[-3:]
+    indexar(semente.projeto)
+    achados = buscar(semente.projeto)
+    assert achados[-3:] == [regra, parte_1, parte_2]
+    assert len(achados) == 8 and len(set(achados)) == 8
+
+
+def test_i13_artigo_de_aliquota_ja_candidato_nao_repete(semente, llama):
+    (artigo,) = semente.documento(
+        semente.fonte(RIO_BRANCO), ("art. 57", "Art. 57. Alíquota de 2% para o subitem 1.05, conforme Anexo II.")
+    )
+    indexar(semente.projeto)
+    assert buscar(semente.projeto) == [artigo]
+
+
+def test_i14_artigo_de_aliquota_de_outro_tributo_nao_entra(semente, llama):
+    semente.documento(
+        semente.fonte(RIO_BRANCO),
+        *distratores(40),
+        ("art. 121", "Art. 121. Alíquota do IPTU: 1% (um por cento) do valor venal, conforme Anexo I."),
+        ("art. 130", "Art. 130. Alíquota da contribuição de iluminação pública conforme a Tabela do Anexo X."),
+    )
+    indexar(semente.projeto)
+    assert len(buscar(semente.projeto)) == 5
+
+
+def test_i15_artigo_que_so_cita_o_anexo_nao_entra(semente, llama):
+    semente.documento(
+        semente.fonte(RIO_BRANCO),
+        *distratores(40),
+        ("art. 10", "Art. 10. Integra esta Lei o Anexo I; a alíquota segue o regulamento."),
+        ("art. 11", "Art. 11. Os serviços do Anexo I pagam 5% (cinco por cento)."),
+    )
+    indexar(semente.projeto)
+    assert len(buscar(semente.projeto)) == 5
+
+
+def test_i16_so_um_artigo_de_aliquota_o_de_melhor_nota(semente, llama):
+    ids = semente.documento(
+        semente.fonte(RIO_BRANCO),
+        *distratores(40),
+        ("art. 87", "Art. 87. Alíquota: 3% (três por cento), conforme Anexo III."),
+        ("art. 96", "Art. 96. Alíquota: 2% (dois por cento) na cessão de direito, conforme Anexo II."),
+    )
+    art_87, art_96 = ids[-2:]
+    indexar(semente.projeto)
+    achados = buscar(semente.projeto)
+    assert len(achados) == 6 and achados[-1] == art_96 and art_87 not in achados

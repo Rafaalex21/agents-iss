@@ -13,7 +13,9 @@ por RRF (k = 60) e depois o id do trecho desempatam. Só contam os trechos do do
 fonte ativa do município.
 
 Depois do corte, cada candidato leva junto as outras partes do mesmo artigo (I11), e o trecho de regra geral
-com a melhor nota entra como candidato a mais, se nenhum já estiver lá (I12).
+com a melhor nota entra como candidato a mais, se nenhum já estiver lá (I12). Por último entra o artigo que fixa
+as alíquotas do ISS remetendo a um anexo, o de melhor nota e com as partes dele, se nenhum já estiver lá (I13 a
+I16, D-31).
 """
 
 import re
@@ -35,6 +37,15 @@ VAZIAS = frozenset(
 
 REGRA_GERAL = '"demais servicos" OR "demais atividades" OR "demais itens" OR "demais subitens"'
 VIZINHAS = 3  # partes do mesmo artigo de cada lado da escolhida
+
+# I13 a I15: o artigo de alíquota do ISS que remete a um anexo (lista ou tabela)
+_ALIQUOTA = re.compile(r"al[íi]quota", re.I)
+_ANEXO = re.compile(r"\banex[oa]s?\b", re.I)
+_PERCENTUAL = re.compile(r"\d+(?:[.,]\d+)?\s*%|\bpor\s+cento\b", re.I)
+_TABELA = re.compile(r"\btabelas?\b", re.I)
+_OUTRO_TRIBUTO = re.compile(
+    r"venal|predia|territoria|transmiss|\bITBI\b|\bIPTU\b|ilumina|contribui[çc][ãa]o\s+de\s+melhoria", re.I
+)
 
 
 class ErroIndice(Exception):
@@ -132,6 +143,30 @@ def _partes_do_artigo(con: sqlite3.Connection, trecho_id: int) -> list[int]:
     return [i for i, _, _ in perto[inicio : fim + 1]]
 
 
+def artigo_de_aliquota(rotulo: str | None, texto: str) -> bool:
+    """I13 a I15: artigo que diz `alíquota`, cita um anexo e traz um percentual ou cita uma tabela, e não é de
+    outro tributo."""
+    return (
+        (rotulo or "").lower().startswith("art")
+        and bool(_ALIQUOTA.search(texto))
+        and bool(_ANEXO.search(texto))
+        and bool(_PERCENTUAL.search(texto) or _TABELA.search(texto))
+        and not _OUTRO_TRIBUTO.search(texto)
+    )
+
+
+def _artigo_de_aliquota(
+    con: sqlite3.Connection, cliente: llm.Cliente, trechos: dict, pergunta: str, final: list[int]
+) -> list[int]:
+    """I13, I16: as partes do artigo de alíquota de melhor nota (empate pelo id), se nenhum já for candidato."""
+    artigos = sorted(i for i, (rotulo, texto) in trechos.items() if artigo_de_aliquota(rotulo, texto))
+    if not artigos or set(artigos) & set(final):
+        return []
+    notas = cliente.reordenar(pergunta, [trechos[i][1] for i in artigos])
+    melhor = min(zip(artigos, notas, strict=True), key=lambda par: (-par[1], par[0]))[0]
+    return [j for j in _partes_do_artigo(con, melhor) if j not in final]
+
+
 def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: str) -> list[Candidato]:
     config = cliente.config
     trechos = trechos_do_municipio(con, codigo)
@@ -170,6 +205,9 @@ def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: 
                 nota.setdefault(j, nota[i])  # parte fora do grupo do reranker leva a nota da escolhida
     if geral and not set(geral) & set(final):
         final.append(next(i for i in ordem if i in set(geral)))
+    for j in _artigo_de_aliquota(con, cliente, trechos, pergunta, final):
+        final.append(j)
+        nota.setdefault(j, 0.0)
     return [Candidato(i, trechos[i][0], trechos[i][1], nota[i]) for i in final]
 
 

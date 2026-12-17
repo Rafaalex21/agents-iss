@@ -159,6 +159,9 @@ CREATE TABLE IF NOT EXISTS execucao (
   versao_spec      TEXT NOT NULL,
   origem_id        INTEGER REFERENCES execucao(id)  -- a execução reconferida, sem o modelo (E01)
 );
+-- B07: a busca pega os trechos do município pela fonte e pelo documento, e as partes do artigo pela ordem
+CREATE INDEX IF NOT EXISTS documento_fonte ON documento (fonte_id);
+CREATE INDEX IF NOT EXISTS trecho_documento ON trecho (documento_id, ordem);
 """
 
 

@@ -46,6 +46,7 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | B04 | Fonte retirada do Registro continua ativa | Fica inativa, sem ser apagada |
 | B05 | Município trocado no Registro continua contando nos pares | Sem dados, sai do banco; com dados, é mantido e avisado |
 | B06 | Banco de antes da reconferência não tem `execucao.origem_id`, e os comandos falham ou perdem as execuções | Os comandos pedem `agents-iss banco criar`, que acrescenta a coluna e mantém as execuções |
+| B07 | Sem índice nos trechos do documento e nos documentos da fonte, cada busca varre todos os trechos do banco (5 s por consulta com 77 mil trechos: 20 min na partida do `extrair` e 5 s a cada par) | O esquema tem os dois índices; `banco criar` os acrescenta num banco antigo sem tocar nos dados; as consultas dos trechos do município e das partes do artigo não varrem a tabela de trechos |
 
 ## Comando de status (RF-18)
 
@@ -250,6 +251,12 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | I10 | Município sem trechos derruba a busca | Lista vazia |
 | I11 | Artigo longo partido em vários trechos: só a parte mais parecida com o subitem vira candidata, e a alíquota está na parte seguinte | As outras partes do mesmo artigo (mesmo documento e rótulo, em ordem contígua, até três de cada lado) entram junto da parte escolhida, na ordem do documento; um rótulo igual fora da sequência não entra |
 | I12 | A regra geral (`demais serviços`, `demais atividades`) nunca chega aos candidatos, porque não se parece com a descrição do subitem | O trecho de regra geral com a melhor nota do reranker entra como candidato a mais, depois dos outros, sem repetir um que já esteja lá |
+| I13 | O artigo que fixa as alíquotas do ISS remetendo à lista anexa (`a alíquota ... dos serviços constantes na lista do Anexo II ... é de: I – 2% ...`) nunca chega aos candidatos, porque não diz `demais serviços` nem cita o subitem (D-31: Vitória, art. 25; Palmas, art. 57) | O artigo de alíquota com a melhor nota do reranker entra como candidato a mais, com as outras partes dele (I11), depois dos outros e da regra geral, se nenhum artigo de alíquota já estiver lá |
+| I14 | Artigo de alíquota de outro tributo (IPTU, ITBI, contribuição de iluminação ou de melhoria) que cita um anexo entra como se fosse do ISS | Não conta como artigo de alíquota o trecho que fala de valor venal, imóvel predial ou territorial, transmissão, ITBI, IPTU, iluminação ou contribuição de melhoria |
+| I15 | Artigo que só cita a lista anexa sem fixar alíquota (definição da lista, local da incidência, responsável) entra e ocupa o contexto | Só conta o trecho que diz `alíquota`, cita um anexo e traz um percentual ou cita uma tabela |
+| I16 | Município com vários artigos de alíquota (Salvador tem cinco) enche o pedido com todos | Entra um só, o de melhor nota; empate pelo id do trecho |
+| I17 | O artigo a mais desvia a resposta de um par que já saía certo: a alíquota especial de um inciso (2% do transporte coletivo) vai para outro subitem | Medido de ponta a ponta antes de adotar: nos 600 pares, com o Bonsai no nível 2, nenhum par que conferia com o gabarito ou com o extrato da NFS-e deixa de conferir |
+| I18 | O artigo a mais estoura o contexto do modelo | Ele vai no fim da lista, que é por onde o extrator corta quando o pedido não cabe (pedido maior que o contexto); o par não falha por causa dele |
 
 ## F3 · Agente extrator (RF-08, RF-09, RNF-04)
 
@@ -435,3 +442,22 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | L12 | Rodar de novo sorteia outros municípios ou pede de novo o que já foi descoberto | Sorteio com semente fixa; o estado fica em `dados/treino/descoberta.json` e o que já tem resultado não é pedido de novo |
 | L13 | O arquivo gerado não passa no Registro | O YAML gerado é validado pelo mesmo esquema antes de ser gravado; os outros arquivos de `config/` que a coleta usa são copiados junto |
 | L14 | A descoberta passa do alvo e ocupa a cota do SAPL à toa | Para de abrir municípios novos quando o alvo de municípios com fonte é atingido |
+
+## F6 · Rótulos prata e exemplos de abstenção (T-25, RF-19, RF-20)
+
+`agents-iss treino rotular --execucao N` lê os achados de uma execução do Bonsai no nível 4 em `dados/treino.db` e refaz a tabela `exemplo_treino`: os rótulos prata que passam nos três filtros de RF-20 e os exemplos de abstenção montados a partir dos candidatos gravados. Também grava os exemplos em JSONL, no formato de conversa do treino.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| P01 | Execução que não é do nível 4, que não terminou ou que não existe vira fonte de rótulos | Erro com o motivo; a tabela fica como estava |
+| P02 | Achado sem evidência conferida no trecho vira prata | Só entra achado `com evidência`, que guarda o texto da própria lei (D-28) |
+| P03 | Achado em que as amostras não concordam vira prata: empate, alíquotas diferentes entre as amostras válidas, só uma amostra válida, ou resposta que só veio do refinamento | Só entra o achado cujo placar tem uma só alíquota e ao menos 2 votos |
+| P04 | A alíquota não bate com o extrato, ou o subitem tem códigos nacionais com alíquotas diferentes, ou falta código no extrato | Só entra quando todos os códigos nacionais do subitem têm a mesma alíquota vigente no extrato e ela é a do achado, com a tolerância de RN-01 (0,01 ponto percentual) |
+| P05 | A resposta do exemplo traz a evidência como o modelo escreveu (com cabeçalho, acento trocado) | A evidência da resposta é a gravada no achado, que é o texto da lei; o trecho citado é o do achado |
+| P06 | O pedido do exemplo não é o que o modelo viu | O pedido é remontado com as mesmas mensagens do extrator, o nome do município e os candidatos gravados no achado, na ordem |
+| P07 | Exemplo de abstenção com um candidato que dá alíquota: percentual, a palavra alíquota, regra geral ou o número do subitem | Candidato assim sai; o exemplo só é montado com ao menos 2 candidatos que sobram |
+| P08 | A abstenção domina o conjunto, ou muda a cada rodada | No máximo 1 negativo para cada 4 prata, sorteados com semente fixa; o mesmo par nunca é prata e negativo |
+| P09 | A resposta de abstenção foge do esquema do extrator | `encontrou` false, alíquota, evidência e trecho nulos; passa em `fora_do_esquema` |
+| P10 | Município dos 30 vira exemplo | Erro antes de gravar, com os códigos (RF-19) |
+| P11 | Rodar de novo duplica exemplos | A tabela é refeita inteira numa transação; o JSONL é reescrito |
+| P12 | Cada exemplo não diz por que entrou | `filtros` guarda, em JSON, o placar, a alíquota do extrato e os códigos conferidos (prata) ou os candidatos removidos (negativo) |
