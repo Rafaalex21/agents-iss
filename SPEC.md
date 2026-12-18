@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.20.0
+versao: 0.21.0
 status: Rascunho
-atualizado: 2026-12-15
+atualizado: 2026-12-18
 ---
 
 # Agents ISS
@@ -644,7 +644,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 
 - [x] **T-47** Verificar se o Bonsai 27B é treinável sem custo: pesos em BF16 ou conversão dos ternários, atenção híbrida no Unsloth, memória do QLoRA na T4 do Kaggle e na RX 9070, e o LoRA carregado pelo llama.cpp sobre o Q2_0. Sem caminho viável, registrar o porquê e decidir com o autor
 - [x] **T-24** Coletar leis de ISS de municípios fora dos 30, de origem oficial que permita o uso em treino
-- [ ] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
+- [x] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
 - [ ] **T-26** Conferir à mão uma amostra de 50 exemplos prata
 - [ ] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
 - [ ] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
@@ -700,6 +700,20 @@ Com 3.072 fichas o treino cabe com folga de pouco mais de 1 GB na GPU mais cheia
 | Pendentes | 12, todos acima do limite de 50 MB por arquivo |
 
 A descoberta levou 2h07 e a coleta, em 8 processos paralelos, 1h32. Cerca de 1 em cada 9 municípios abertos tem SAPL com lei tributária.
+
+**Rótulos prata e exemplos de abstenção (T-25, 18/12/2026).** Execução 1 de `dados/treino.db`: o Bonsai 27B no nível 4 nos 3.000 pares dos 150 municípios de treino (20 subitens cada). Os 49 primeiros pares usaram a busca anterior à D-31; os demais, a busca com o artigo de alíquota. A extração levou cerca de 12 h, em três trechos com pausa. Depois, `agents-iss treino rotular --execucao 1` aplicou os filtros de RF-20 e gravou `exemplo_treino` e `dados/treino/exemplos.jsonl`.
+
+| Etapa | Pares |
+|---|---|
+| Achados com evidência conferida | 1.577 |
+| Sem evidência, não encontrou ou sem trechos (fora) | 1.423 |
+| Amostras sem concordância (fora) | 292 |
+| Alíquota diferente do extrato (fora) | 202 |
+| Extrato sem alíquota única para o subitem (fora) | 5 |
+| **Rótulos prata** | **1.078**, de 141 municípios |
+| **Exemplos de abstenção** | **269**, 1 para cada 4 prata |
+
+Tamanho dos exemplos em fichas do Bonsai (pedido e resposta, sem o modelo de conversa): mediana 1.741, 90% até 4.134, máximo 16.300. Cabem 804 (60%) em 2.048 fichas, 1.096 (81%) em 3.072 e 1.206 (90%) em 4.096. Como o treino na T4 cabe com 3.072 fichas (T-47), a T-28 precisa decidir entre deixar de fora os exemplos maiores ou cortar candidatos do fim, como o extrator faz quando o pedido estoura o contexto. Em 4 das 1.078 prata a base legal traz comentário do modelo em inglês ("implied by…"); a conferência da T-26 deve olhar esse campo.
 
 **Critério de saída**
 
