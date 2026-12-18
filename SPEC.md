@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.21.0
+versao: 0.22.0
 status: Rascunho
 atualizado: 2026-12-18
 ---
@@ -645,7 +645,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-47** Verificar se o Bonsai 27B é treinável sem custo: pesos em BF16 ou conversão dos ternários, atenção híbrida no Unsloth, memória do QLoRA na T4 do Kaggle e na RX 9070, e o LoRA carregado pelo llama.cpp sobre o Q2_0. Sem caminho viável, registrar o porquê e decidir com o autor
 - [x] **T-24** Coletar leis de ISS de municípios fora dos 30, de origem oficial que permita o uso em treino
 - [x] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
-- [ ] **T-26** Conferir à mão uma amostra de 50 exemplos prata
+- [x] **T-26** Conferir à mão uma amostra de 50 exemplos prata
 - [ ] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
 - [ ] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
 - [ ] **T-29** Rodar GRPO sobre o Bonsai ajustado, ou registrar no relatório por que ficou de fora
@@ -714,6 +714,8 @@ A descoberta levou 2h07 e a coleta, em 8 processos paralelos, 1h32. Cerca de 1 e
 | **Exemplos de abstenção** | **269**, 1 para cada 4 prata |
 
 Tamanho dos exemplos em fichas do Bonsai (pedido e resposta, sem o modelo de conversa): mediana 1.741, 90% até 4.134, máximo 16.300. Cabem 804 (60%) em 2.048 fichas, 1.096 (81%) em 3.072 e 1.206 (90%) em 4.096. Como o treino na T4 cabe com 3.072 fichas (T-47), a T-28 precisa decidir entre deixar de fora os exemplos maiores ou cortar candidatos do fim, como o extrator faz quando o pedido estoura o contexto. Em 4 das 1.078 prata a base legal traz comentário do modelo em inglês ("implied by…"); a conferência da T-26 deve olhar esse campo.
+
+**Conferência dos rótulos prata (T-26, 18/12/2026).** Amostra de 50 dos 1.078 prata, sorteada com semente 26 por `scripts/amostra_prata.py`, conferida pelo agente de desenvolvimento, sem revisão humana. Detalhe em `dados/relatorios/conferencia-prata.md`. Conta como certo o rótulo cujo trecho citado fixa aquela alíquota para o subitem, pelo próprio subitem, pelo item ou pela regra geral. **49 de 50 certos (98%)**, ou 48 (96%) contando como erro um caso duvidoso: em Caetité/BA a regra geral dá 4% a autônomo, micro e pequena empresa e 5% às demais, e o rótulo traz 5% sem a condição. O erro é Monte Santo de Minas/MG, 1.08: a evidência é um artigo que lista 2%, 3% e 5% sem dizer qual vale para o subitem. A meta de RF-20 (95%) é atingida. A base legal escrita pelo modelo, que não entra no acerto, falha em 10 dos 50: 4 atribuem a lei municipal à LC 116/2003, e 6 são vagas ou trazem o número do trecho no lugar da lei. A T-28 deve tirar a base legal da resposta de treino ou refazê-la a partir do documento e do rótulo do trecho.
 
 **Critério de saída**
 
