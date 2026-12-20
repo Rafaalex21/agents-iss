@@ -167,11 +167,23 @@ def _artigo_de_aliquota(
     return [j for j in _partes_do_artigo(con, melhor) if j not in final]
 
 
-def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: str) -> list[Candidato]:
+@dataclass(frozen=True)
+class Grupo:
+    """O que vai ao reranker: os trechos das quatro vias, na ordem da fusão."""
+
+    pergunta: str
+    ids: list[int]
+    rrf: dict[int, float]
+    geral: list[int]
+
+
+def ordenar(ids: list[int], nota: dict[int, float], rrf: dict[int, float]) -> list[int]:
+    """Pela nota do reranker; a fusão e depois o id desempatam."""
+    return sorted(ids, key=lambda i: (-nota[i], -rrf[i], i))
+
+
+def montar_grupo(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: str, trechos: dict) -> Grupo:
     config = cliente.config
-    trechos = trechos_do_municipio(con, codigo)
-    if not trechos:
-        return []
     faltam = faltam_vetores(con, trechos, config.embeddings.modelo_lote)
     if faltam:
         raise ErroIndice(f"{faltam} trechos do município {codigo} sem vetor; rode agents-iss indexar")
@@ -193,10 +205,19 @@ def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: 
     for via in vias:
         for posicao, i in enumerate(via):
             rrf[i] = rrf.get(i, 0.0) + 1 / (config.busca.rrf_k + posicao + 1)
-    grupo = sorted(rrf, key=lambda i: (-rrf[i], i))
-    notas = cliente.reordenar(pergunta, [trechos[i][1] for i in grupo])
-    nota = dict(zip(grupo, notas, strict=True))
-    ordem = sorted(grupo, key=lambda i: (-nota[i], -rrf[i], i))
+    return Grupo(pergunta, sorted(rrf, key=lambda i: (-rrf[i], i)), rrf, geral)
+
+
+def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: str) -> list[Candidato]:
+    config = cliente.config
+    trechos = trechos_do_municipio(con, codigo)
+    if not trechos:
+        return []
+    grupo = montar_grupo(con, cliente, codigo, subitem, trechos)
+    pergunta, geral = grupo.pergunta, grupo.geral
+    notas = cliente.reordenar(pergunta, [trechos[i][1] for i in grupo.ids])
+    nota = dict(zip(grupo.ids, notas, strict=True))
+    ordem = ordenar(grupo.ids, nota, grupo.rrf)
     final: list[int] = []
     for i in ordem[: config.busca.candidatos]:
         for j in _partes_do_artigo(con, i):
