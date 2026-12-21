@@ -501,12 +501,14 @@ def passo_dpo(certa, errada, ref_certa: float, ref_errada: float, beta: float, e
     """
     with torch.no_grad():
         le = errada().item()
+    torch.cuda.empty_cache()  # respostas de tamanhos diferentes fragmentam a reserva até o Windows paginar a GPU
     lc = certa()
     u = beta * ((lc.item() - ref_certa) - (le - ref_errada))
     peso = beta / (1 + math.exp(min(u, 60)))
     (-peso * escala * lc).backward()
     valor = lc.item()
     del lc
+    torch.cuda.empty_cache()
     (peso * escala * errada()).backward()
     return F.softplus(torch.tensor(-u)).item(), valor, le
 
@@ -603,6 +605,10 @@ def preferir(args) -> None:
             f.write(json.dumps(dados) + "\n")
 
     m, camadas = montar(args.gguf)
+    livre, total = torch.cuda.mem_get_info()
+    cabe = (torch.cuda.memory_reserved() + livre) / 2**30 - 0.4
+    teto = min(args.teto, cabe)  # D12: no teto o alocador devolve a sobra; sem ele o Windows pagina e o par vai de 30 s a 90 s
+    torch.cuda.set_per_process_memory_fraction(teto * 2**30 / total)
     alvos = por_lora(m, camadas, args.posto)
     carregar_lora(alvos, args.partida)
     m.train()
@@ -644,10 +650,26 @@ def preferir(args) -> None:
         ordem = _ordem(len(treino), epoca)
         while posicao < len(ordem):
             x, (rc, re_) = treino[ordem[posicao]], refs_treino[ordem[posicao]]
-            p, lc, le = passo_dpo(
-                lambda: log_prob(m, x["ids_pedido"], x["ids_certa"]), lambda: log_prob(m, x["ids_pedido"], x["ids_errada"]),
-                rc, re_, args.beta, 1 / args.acumular,
-            )  # fmt: skip
+            feito = None
+            try:
+                feito = passo_dpo(
+                    lambda: log_prob(m, x["ids_pedido"], x["ids_certa"]), lambda: log_prob(m, x["ids_pedido"], x["ids_errada"]),
+                    rc, re_, args.beta, 1 / args.acumular,
+                )  # fmt: skip
+            except torch.OutOfMemoryError:
+                if teto >= cabe:
+                    raise
+            if feito is None:  # D12: fora do except, que segura os tensores; o gradiente do grupo pode estar pela metade
+                opt.zero_grad(set_to_none=True)
+                _GIRADO.clear()
+                torch.cuda.empty_cache()
+                voltar = posicao % args.acumular
+                posicao, recentes = posicao - voltar, recentes[: len(recentes) - voltar]
+                teto = min(teto + 0.2, cabe)
+                torch.cuda.set_per_process_memory_fraction(teto * 2**30 / total)
+                print(f"faltou memória; teto em {teto:.1f} GB, de volta ao par {posicao}", flush=True)
+                continue
+            p, lc, le = feito
             recentes.append((p, lc > le, (lc - rc) / len(x["ids_certa"]), (le - re_) / len(x["ids_errada"])))
             posicao += 1
             if posicao % args.acumular == 0 or posicao == len(ordem):
@@ -753,6 +775,7 @@ def main() -> None:
     p.add_argument("--acumular", type=int, default=4)
     p.add_argument("--guardar-a-cada", type=int, default=5, help="passos de otimização entre checkpoints")
     p.add_argument("--queda-maxima", type=float, default=0.1, help="quanto a certa pode cair, em média, por ficha (D11)")
+    p.add_argument("--teto", type=float, default=13.2, help="GB que o PyTorch pode reservar na GPU")
     p.add_argument("--maximo", type=int, help="só os primeiros N pares de cada parte, para teste")
     sub.add_parser("conferir-dpo", help="D10, num modelo pequeno na CPU")
     p = sub.add_parser("exportar")
