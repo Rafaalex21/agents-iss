@@ -27,10 +27,10 @@ if sys.platform == "win32":
 else:
     import fcntl
 from ..indice import busca
-from .regra_geral import com_condicao, regras_gerais, tem_percentual
+from .regra_geral import com_condicao, condicao_do_contribuinte, regras_gerais, tem_percentual
 from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, casar_pedacos, localizar
 
-PEDIDO = "regra geral e alíquota com condição marcadas no pedido"  # A34, A42
+PEDIDO = "regra geral, alíquota com condição e condição do contribuinte marcadas no pedido"  # A34, A42, A45
 
 NIVEIS = {
     0: "nível 0: resposta livre, sem gramática",
@@ -338,6 +338,8 @@ def _marca(texto: str) -> str:
         return " (regra geral)"
     if com_condicao(texto):
         return " (alíquota com condição: só vale no programa de incentivo, não é a do subitem)"
+    if condicao_do_contribuinte(texto):  # A45
+        return " (alíquota com condição do contribuinte: só vale para quem cumpre as condições, não é a do subitem)"
     return ""
 
 

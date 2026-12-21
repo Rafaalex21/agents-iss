@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.25.0
+versao: 0.26.0
 status: Rascunho
 atualizado: 2026-12-21
 ---
@@ -458,6 +458,7 @@ agents-iss/
 | D-31 | Os trechos não ganham um grafo de citações; ganham uma ligação só: o artigo que fixa as alíquotas do ISS remetendo a um anexo entra como último candidato, o de melhor nota do reranker e com as partes dele, se nenhum já estiver lá (I13 a I18). O resto do esforço vai para ler as tabelas anexas com códigos próprios, aceitar alíquota em coluna de tabela sem o sinal de % e achar melhor a regra geral | Em 17/12/2026 foram sorteados, com semente fixa, 30 dos 91 pares que a execução 32 (14B, nível 2) não conferiu e que têm alíquota no gabarito. Em 20 a alíquota está numa tabela anexa com códigos do próprio município (Salvador, Cuiabá, Aracaju), em 4 numa regra geral fora dos candidatos, em 5 o trecho certo já estava nos candidatos e em 1 a busca não trouxe o item. Com o Bonsai no nível 2 nos 30 pares, até 6 trechos ligados por citação (art. N, Tabela ou Anexo N, o artigo de alíquota que cita a lista anexa e a tabela que ele cita) conferiram 5 contra 3 sem elas; os 2 ganhos vieram só do artigo de alíquota (Vitória, art. 25; Palmas, art. 57), e nas tabelas anexas o ganho foi zero, porque falta saber qual linha corresponde ao subitem. Medida de ponta a ponta antes de adotar (I17), a ligação só do artigo de alíquota mudou os candidatos de 84 dos 600 pares: nenhum par que conferia com o gabarito ou com o extrato deixou de conferir, nenhum par passou a uma alíquota errada, 5 passaram a conferir com o gabarito (Porto Velho, 15.01; Palmas, 1.06, 1.07, 4.03 e 15.01) e 10 de Manaus passaram a 5% pelo art. 28 do código de 1983, mantido pelo art. 8º da Lei 714/2003, sem gabarito nem alíquota no extrato para conferir. O tempo do modelo nesses 84 pares foi de 546 s para 469 s | Tomada |
 | D-32 | O reranker original continua em uso; o ajustado na T-27 fica guardado e não entra na busca | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais (174 contra 159 no nível 2, 192 contra 177 no nível 4), mas perde 7 e 14 pares que o original acertava e dá mais alíquota errada com evidência (17 contra 10 e 23 contra 15). O trecho certo continuava entre os candidatos em todas as perdas, então o limite está na leitura do modelo. Vale medir de novo com o Bonsai ajustado (T-28) | Tomada |
 | D-33 | O Bonsai ajustado na T-28 fica guardado e não entra no uso; o modelo principal segue o Bonsai sem adaptador. O treino rodou na RX 9070 local, e não no Kaggle, com até 2.048 fichas por exemplo | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais no nível 2 (165 contra 159), mas perde 5 pares e erra mais com evidência (16 contra 10); no nível 4 acerta menos (173 contra 177) e erra mais (19 contra 15). As perdas se concentram em Vitória, onde o ajustado toma a alíquota reduzida e condicionada do art. 35 (2,5% para quem tem certificado de qualidade) pela regra do item 1, e em Salvador. A GPU local evitou a cota do Kaggle e deixou retomar do checkpoint sem limite de sessão; acima de 2.048 fichas o Windows pagina a memória da GPU e o passo passa de 17 s para 40 s | Tomada |
+| D-34 | O pedido marca também o trecho cuja alíquota só vale para o contribuinte que cumpre condições (A45) | Regra do autor: só entra o que não piora nenhum caso. Com a marca, o Bonsai sem adaptador não muda em nenhum par no nível 2 (159 certos) e ganha 1 no nível 4 (177 para 178), sem perda nem erro novo. A regra foi escrita depois de ver o erro de Vitória no gabarito e só marca um trecho nos 30 municípios, então o ganho não prova que ela generaliza | Tomada |
 
 ## 14. Riscos
 
@@ -764,6 +765,17 @@ Comparação de ponta a ponta com `scripts/ponta_bonsai.py`: o mesmo llama-serve
 | 4 | Alíquota errada com evidência | 15 (5,9%) | 19 (7,5%) | +1,6 ponto | -1,6 a +5,9 |
 
 No nível 2 são 11 ganhos e 5 perdas, todas em Vitória; no nível 4, 4 ganhos e 8 perdas, 4 em Vitória e 4 em Salvador. Em Vitória o ajustado cita o art. 35, que dá 2,5% ao item 1 só a quem comprova certificado de qualidade, no lugar da regra geral de 5%; em Salvador passa a dar 2% a subitens do item 1. Nenhuma diferença sai do intervalo. **O Bonsai sem adaptador continua em uso (D-33).**
+
+**Marca de condição do contribuinte no pedido (A45, 21/12/2026).** A instrução já dizia que a alíquota com condição não é a do subitem; o base obedece e o ajustado deixou de obedecer. Em vez de repetir a frase, o pedido passa a marcar o trecho que dá a alíquota e a prende a condições na mesma frase, como o art. 35 de Vitória. Nível 2 refeito nos 254 pares; no nível 4 foram refeitos os 19 pares que recebem o trecho marcado e 20 de controle, que saíram idênticos, e os demais vêm da rodada sem a marca, porque o pedido deles não muda.
+
+| Nível | Resposta | Base sem marca | Base com marca | Ajustado sem marca | Ajustado com marca | Ajustado menos base, com marca (IC de 95%) |
+|---|---|---|---|---|---|---|
+| 2 | Alíquota certa com evidência | 159 | 159 | 165 | 168 | +3,5 pontos (0,0 a +7,5) |
+| 2 | Alíquota errada com evidência | 10 | 10 | 16 | 12 | +0,8 ponto (-0,8 a +2,7) |
+| 4 | Alíquota certa com evidência | 177 | 178 | 173 | 177 | -0,4 ponto (-2,7 a +1,6) |
+| 4 | Alíquota errada com evidência | 15 | 15 | 19 | 15 | 0,0 ponto (-1,6 a +1,6) |
+
+A marca devolve ao ajustado 4 das 5 perdas de Vitória no nível 2 (1.02, 1.04, 1.05 e 1.07) e tira dele o 15.01. O 8.02 continua errado: a alíquota de 2,5% do ensino está no art. 25, e a condição fica num parágrafo à parte. Com a marca, o ajustado ainda perde 1 par do base no nível 2 e 5 no nível 4, 4 deles em Salvador, então a D-33 se mantém. Ressalva: a regra foi escrita olhando o erro no próprio gabarito e marca um só trecho nos 30 municípios e um nos 77 mil trechos de treino. A diferença do nível 2 mede esse conserto, e não a capacidade de generalizar. **A marca entra em uso (D-34).**
 
 **Critério de saída**
 

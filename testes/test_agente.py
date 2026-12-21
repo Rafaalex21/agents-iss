@@ -630,7 +630,7 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("; regra geral e alíquota com condição marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos e sem alíquota de programa de incentivo")
+    assert tecnicas.endswith("; regra geral, alíquota com condição e condição do contribuinte marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos e sem alíquota de programa de incentivo")
 
 
 def test_a34_regra_geral_marcada_no_pedido(par, llama):
@@ -813,6 +813,52 @@ def test_a42_aliquota_com_condicao_marcada_no_pedido(par, llama, texto, marca):
     usuario = pedido["messages"][1]["content"]
     assert (f"[{par.outro}] art. 11 (alíquota com condição" in usuario) == marca
     assert ("(regra geral)" in usuario) == ("Demais" in texto)
+
+
+@pytest.mark.parametrize(
+    ("texto", "marca"),
+    [
+        (
+            "Art. 35 A alíquota do imposto aplicável aos serviços previstos no item 1 e seus subitens será de 2,5% "
+            "(dois e meio por cento), observadas as seguintes condições: I - será concedida somente aos contribuintes "
+            "que comprovarem a obtenção de Certificados de Sistemas de Garantia de Qualidade",
+            True,
+        ),
+        (
+            "Art. 2º O incentivo fiscal será concedido às atividades do art. 1º, observadas as seguintes condições: "
+            "I – a alíquota do ISSQN aplicável aos serviços previstos no subitem 1.05 fica reduzida para 3% (três por cento)",
+            True,
+        ),
+        (
+            "Art. 38. O Poder Executivo poderá, a requerimento do sujeito passivo, parcelar o crédito tributário, "
+            "observadas as seguintes condições: I - parcela mínima de 2% do débito",
+            False,
+        ),
+        ("§ 4º As multas são reduzidas, desde que o contribuinte liquide o crédito de uma só vez, em 50%", False),
+        ("Art. 29A Mediante requerimento do contribuinte, a alíquota de 2% poderá ser revista", False),
+        (
+            "Art. 25 Demais serviços: 5%. § 1º A alíquota de 2% será de 2%, observadas as seguintes condições: "
+            "I - será concedida somente aos contribuintes que comprovarem certificado",
+            False,
+        ),
+    ],
+)
+def test_a45_condicao_do_contribuinte_marcada_no_pedido(par, llama, texto, marca):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.outro))
+    assert par.projeto.rodar("indexar").returncode == 0
+    rodar_um(par, llama, resposta())
+    (pedido,) = pedidos_de_chat(llama)
+    usuario = pedido["messages"][1]["content"]
+    assert (f"[{par.outro}] art. 11 (alíquota com condição do contribuinte" in usuario) == marca
+    assert ("(regra geral)" in usuario) == ("Demais" in texto)
+
+
+def test_a45_tecnicas_dizem_que_o_pedido_marca_a_condicao(par, llama):
+    assert extrair(par.projeto).returncode == 0
+    with par.projeto.sql() as con:
+        (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
+    assert "condição do contribuinte" in tecnicas
 
 
 PROGRAMA = "21.0 | Informática, no âmbito do programa RENOVA CENTRO | 2\n21.01 | Programação de computadores | 2"

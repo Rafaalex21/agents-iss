@@ -53,5 +53,20 @@ def com_condicao(texto: str) -> bool:
     return _COLUNA in texto and bool(_PROGRAMA.search(texto))
 
 
+# A45: a alíquota que só vale para quem cumpre uma condição, na mesma frase ou como 1º inciso da lista de condições
+_FRASE = r"(?:(?!\.\s)[^;])"
+_CONDICOES = r"observad[ao]s\s+as\s+seguintes\s+condi[çc][õo]es"
+_CONDICAO_DO_CONTRIBUINTE = re.compile(
+    rf"al[íi]quota{_FRASE}{{0,300}}?\d+(?:[.,]\d+)?\s*%{_FRASE}{{0,200}}?{_CONDICOES}"
+    rf"|{_CONDICOES}:\s*I\s*[-–—]\s*a\s+al[íi]quota",
+    re.I,
+)
+
+
+def condicao_do_contribuinte(texto: str) -> bool:
+    """A45: o trecho fixa uma alíquota que só vale para o contribuinte que cumpre as condições listadas."""
+    return bool(_CONDICAO_DO_CONTRIBUINTE.search(texto))
+
+
 def tem_percentual(texto: str) -> bool:
     return bool(_PERCENTUAL.search(texto))
