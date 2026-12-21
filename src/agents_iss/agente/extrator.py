@@ -27,10 +27,13 @@ if sys.platform == "win32":
 else:
     import fcntl
 from ..indice import busca
-from .regra_geral import com_condicao, condicao_do_contribuinte, regras_gerais, tem_percentual
+from .regra_geral import (
+    com_condicao, condicao_do_contribuinte, reducoes_com_condicao, regras_gerais, tem_percentual,
+)  # fmt: skip
 from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, casar_pedacos, localizar
 
-PEDIDO = "regra geral, alíquota com condição e condição do contribuinte marcadas no pedido"  # A34, A42, A45
+# A34, A42, A45, A47
+PEDIDO = "regra geral, alíquota com condição, condição do contribuinte e redução com condição marcadas no pedido"
 
 NIVEIS = {
     0: "nível 0: resposta livre, sem gramática",
@@ -331,10 +334,26 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         )
     if com_condicao(candidato.texto) and not regras_gerais(candidato.texto):  # A43
         return Conferencia("sem evidência", "a alíquota só vale no programa de incentivo", candidato.trecho_id, literal)
+    if not any(contem_aliquota(_sem_reducoes(p, candidato.texto), aliquota) for p in pedacos):  # A47
+        return Conferencia(
+            "sem evidência", "a alíquota é de uma redução que só vale sob condição", candidato.trecho_id, literal
+        )
     trazem = [p for p in pedacos if contem_aliquota(p, aliquota)]  # o que se grava é contínuo na lei
     if not trazem:
         return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
     return Conferencia("com evidência", casamento.motivo, candidato.trecho_id, trazem[0])
+
+
+def _sem_reducoes(pedaco: str, texto: str) -> str:
+    """O pedaço da lei sem o que cai nas frases de redução com condição (A47)."""
+    inicio = texto.find(pedaco)
+    if inicio < 0:
+        return pedaco
+    fora = list(pedaco)
+    for i, f in reducoes_com_condicao(texto):
+        for k in range(max(i, inicio), min(f, inicio + len(pedaco))):
+            fora[k - inicio] = " "
+    return "".join(fora)
 
 
 def _marca(texto: str) -> str:
@@ -344,6 +363,8 @@ def _marca(texto: str) -> str:
         return " (alíquota com condição: só vale no programa de incentivo, não é a do subitem)"
     if condicao_do_contribuinte(texto):  # A45
         return " (alíquota com condição do contribuinte: só vale para quem cumpre as condições, não é a do subitem)"
+    if reducoes_com_condicao(texto):  # A47
+        return " (alíquota de redução com condição: só vale para quem tem o benefício, não é a do subitem)"
     return ""
 
 

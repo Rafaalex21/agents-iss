@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.27.0
+versao: 0.28.0
 status: Rascunho
 atualizado: 2026-12-21
 ---
@@ -459,6 +459,7 @@ agents-iss/
 | D-32 | O reranker original continua em uso; o ajustado na T-27 fica guardado e não entra na busca | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais (174 contra 159 no nível 2, 192 contra 173 no nível 4), mas perde 7 e 11 pares que o original acertava e dá mais alíquota errada com evidência (17 contra 10 e 23 contra 15). O trecho certo continuava entre os candidatos em todas as perdas, então o limite está na leitura do modelo. Vale medir de novo com o Bonsai ajustado (T-28) | Tomada |
 | D-33 | O Bonsai ajustado na T-28 fica guardado e não entra no uso; o modelo principal segue o Bonsai sem adaptador. O treino rodou na RX 9070 local, e não no Kaggle, com até 2.048 fichas por exemplo | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais no nível 2 (165 contra 159), mas perde 5 pares e erra mais com evidência (16 contra 10); no nível 4 empata nos acertos (172 contra 173), perde 4 pares e erra mais (19 contra 15). As perdas são em Vitória, onde o ajustado toma a alíquota reduzida e condicionada do art. 35 (2,5% para quem tem certificado de qualidade) pela regra do item 1. Com a marca da D-34 ele passa o base nos dois níveis (168 contra 159 e 176 contra 174), mas ainda perde o 8.02 de Vitória em ambos. Números do nível 4 corrigidos em 21/12/2026 (A46). A GPU local evitou a cota do Kaggle e deixou retomar do checkpoint sem limite de sessão; acima de 2.048 fichas o Windows pagina a memória da GPU e o passo passa de 17 s para 40 s | Tomada |
 | D-34 | O pedido marca também o trecho cuja alíquota só vale para o contribuinte que cumpre condições (A45) | Regra do autor: só entra o que não piora nenhum caso. Com a marca, o Bonsai sem adaptador não muda em nenhum par no nível 2 (159 certos) e ganha 1 no nível 4 (173 para 174), sem perda nem erro novo. A regra foi escrita depois de ver o erro de Vitória no gabarito e só marca um trecho nos 30 municípios, então o ganho não prova que ela generaliza | Tomada |
+| D-35 | A alíquota de uma redução que só vale sob condição (programa, imóvel, prazo do benefício) é marcada no pedido e recusada na conferência (A47) | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito nenhum acerto muda, e os erros com evidência do Bonsai sem adaptador caem de 15 para 12 no nível 4. Dos achados já gravados, a regra recusa 100 que citam as notas de Salvador, todos errados contra o gabarito, e nenhum certo. Também marca duas leis de Água Boa/MT, fora dos 30 municípios | Tomada |
 
 ## 14. Riscos
 
@@ -778,6 +779,17 @@ No nível 2 são 11 ganhos e 5 perdas, todas em Vitória; no nível 4, 3 ganhos 
 A marca devolve ao ajustado 4 das 5 perdas de Vitória no nível 2 (1.02, 1.04, 1.05 e 1.07) e tira dele o 15.01. O 8.02 continua errado: a alíquota de 2,5% do ensino está no art. 25, e a condição fica num parágrafo à parte. Com a marca, o ajustado perde só esse par para o base, nos dois níveis, e ganha 10 no nível 2 e 3 no nível 4; pela regra do autor, a D-33 se mantém. Ressalva: a regra foi escrita olhando o erro no próprio gabarito e marca um só trecho nos 30 municípios e um nos 77 mil trechos de treino. A diferença do nível 2 mede esse conserto, e não a capacidade de generalizar. **A marca entra em uso (D-34).**
 
 **Prazo aceito como alíquota (A46, 21/12/2026).** Quatro acertos do Bonsai sem adaptador no nível 4 eram falsos: em Salvador (1.01, 1.02, 1.03 e 1.05) o modelo escreve que nenhum trecho dá a alíquota, chuta 5% e copia uma nota que diz `vigência por 05 (cinco) anos`, e a conferência tomava o 5 do prazo por alíquota. O ajustado tinha um caso igual, no 7.02. A conferência passa a descartar número seguido de dia, mês, ano ou hora. Os 5 pares foram refeitos e as tabelas do nível 4 da T-27, da T-28 e da marca A45 estão corrigidas; o nível 2 e os 6.839 achados com evidência já gravados nas duas bases não mudam.
+
+**Redução com condição (A47, 21/12/2026).** As notas 9 e 10 da tabela de Salvador reduzem o ISS para 2% em imóveis do programa RENOVA CENTRO, e a marca A42 não as pegava: só olha linha de tabela com `no âmbito do programa`, e uma nota traz `progarma` e a outra não cita o programa. Agora a frase com `redução da alíquota [...] para X%` e uma condição (programa, benefício, imóvel, prazo de vigência) marca o trecho no pedido, e a conferência recusa a alíquota que só está nela. Foram refeitos os 16 pares do gabarito que recebem o trecho marcado e 6 de controle, que saíram idênticos.
+
+| Nível | Resposta | Base antes | Base com A47 | Ajustado antes | Ajustado com A47 | Ajustado menos base, com A47 (IC de 95%) |
+|---|---|---|---|---|---|---|
+| 2 | Alíquota certa com evidência | 159 | 159 | 168 | 168 | +3,5 pontos (0,0 a +7,5) |
+| 2 | Alíquota errada com evidência | 10 | 10 | 12 | 10 | 0,0 ponto (-1,2 a +1,2) |
+| 4 | Alíquota certa com evidência | 174 | 174 | 176 | 176 | +0,8 ponto (-0,8 a +2,4) |
+| 4 | Alíquota errada com evidência | 15 | 12 | 15 | 11 | -0,4 ponto (-1,6 a +0,8) |
+
+A regra saiu de erros vistos no gabarito, como a A45. As respostas erradas viram `não encontrou` ou `sem evidência`, e não acerto: o trecho com os 5% não chega ao modelo nesses pares. O único par que o ajustado ainda perde para o base é o 8.02 de Vitória. As execuções gravadas não foram alteradas; `agents-iss reconferir` refaz as dos níveis 0 a 2, e as dos níveis 3 e 4 pedem nova rodada. **A regra entra em uso (D-35).**
 
 **Alíquota condicionada nos rótulos prata (21/12/2026).** Procura nos 1.078 rótulos prata (654 pares de trecho e alíquota) por expressões de condição perto da evidência: 45 pares de trecho e alíquota, com 254 rótulos, lidos um a um pelo agente de desenvolvimento, sem revisão humana. Nenhum repete o erro de Vitória: quase todos são a regra geral seguida de parágrafo sobre autônomos ou Simples Nacional. Ficam em dúvida os 20 de Caetité/BA (4% para autônomo e pequena empresa, 5% para média e grande) e o 7.02 de Januária/MG (3% com dedução de material, 2% sem), e está errado o 1.09 de Rio Largo/AL, que cita a lista do item 4. O treino, então, não ensinou a exceção como regra; o que faltou foi contraste. No máximo 7 dos 974 exemplos mostram uma alíquota condicionada ao lado da resposta certa, todos de Caruaru/PE. Um treino por preferência (DPO) precisa criar esse contraste.
 

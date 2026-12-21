@@ -630,7 +630,7 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("; regra geral, alíquota com condição e condição do contribuinte marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos e sem alíquota de programa de incentivo")
+    assert tecnicas.endswith("; regra geral, alíquota com condição, condição do contribuinte e redução com condição marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota de programa de incentivo nem de redução com condição e sem prazo como alíquota")
 
 
 def test_a34_regra_geral_marcada_no_pedido(par, llama):
@@ -876,6 +876,41 @@ def test_a46_prazo_nao_e_aliquota(par, llama, texto, aliquota, situacao):
     assert par.projeto.rodar("indexar").returncode == 0
     achado = rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))
     assert achado["situacao"] == situacao
+
+
+NOTA = (
+    "Nota 10. | | | A redução da alíquota do ISS para 2% (dois por cento) prevista no Código 26-C terá vigência por "
+    "05 (cinco) anos e deverá ser prestado em unidade imobiliária localizada no Anexo I da Lei nº 9.767/2023"
+)
+BENEFICIO = (
+    "Art. 3º - O benefício fiscal consistirá na redução da alíquota do ISSQN de 4%\n(quatro por cento) para 2,4% "
+    "sobre os serviços prestados pela empresa X LTDA., durante o período de vigência desta Lei"
+)
+SEM_CONDICAO = "Art. 2º A redução da alíquota do ISS do subitem 1.05 para 2% entra em vigor na data da publicação desta Lei"
+
+
+@pytest.mark.parametrize(
+    ("texto", "evidencia", "aliquota", "situacao", "marca"),
+    [
+        (NOTA, NOTA, 2, "sem evidência", True),
+        (NOTA, "A redução da alíquota do ISS para 2% (dois por cento) prevista no Código 26-C", 2, "sem evidência", True),
+        (BENEFICIO, BENEFICIO, 2.4, "sem evidência", True),
+        (f"Art. 9º A alíquota do subitem 1.05 é de 3%. {NOTA}", "A alíquota do subitem 1.05 é de 3%", 3, "com evidência", True),
+        (SEM_CONDICAO, SEM_CONDICAO, 2, "com evidência", False),
+        ("Art. 1º Fica reduzida de 5% para 3% a alíquota do ISS do subitem 1.05", "Fica reduzida de 5% para 3% a alíquota do ISS do subitem 1.05", 3, "com evidência", False),
+        (f"Art. 9º Demais serviços: 5%. {NOTA}", "Art. 9º Demais serviços: 5%", 5, "com evidência", False),
+    ],
+)  # fmt: skip
+def test_a47_reducao_condicionada(par, llama, texto, evidencia, aliquota, situacao, marca):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia=evidencia, aliquota=aliquota))
+    assert (achado["situacao"], achado["trecho_id"]) == (situacao, par.lei)
+    if situacao == "sem evidência":
+        assert "redução" in achado["motivo"]
+    usuario = pedidos_de_chat(llama)[0]["messages"][1]["content"]
+    assert ("(alíquota de redução com condição" in usuario) == marca
 
 
 PROGRAMA = "21.0 | Informática, no âmbito do programa RENOVA CENTRO | 2\n21.01 | Programação de computadores | 2"
