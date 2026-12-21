@@ -20,7 +20,7 @@ from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
 from .normalizador import ErroNormalizacao, normalizar, ocr
 from .registro import carga, ibge
-from .treino import ajuste, leis, rotulos
+from .treino import ajuste, leis, preferencia, rotulos
 from .treino import reranker as ajuste_reranker
 
 
@@ -224,6 +224,27 @@ def _preparar(args: argparse.Namespace) -> int:
           f"Observação aparada: {r.observacao_aparada}.")  # fmt: skip
     for motivo, k in sorted(r.fora.items(), key=lambda x: -x[1]):
         print(f"  fora: {motivo}: {k}")
+    print(f"Gravado em {args.saida.as_posix()}.")
+    return 0
+
+
+def _contrastes(args: argparse.Namespace) -> int:
+    """Pares de resposta certa e errada para o DPO do Bonsai."""
+    for caminho, comando in ((args.banco, "normalizar"), (args.principal, "normalizar"), (args.ajuste, "treino preparar")):
+        if not caminho.is_file():
+            raise ajuste.ErroAjuste(f"{caminho.as_posix()} não existe; rode primeiro: agents-iss {comando}")
+    config = llm.carregar(args.config)
+    if args.modelo not in config.modelos:
+        raise ajuste.ErroAjuste(f"modelo {args.modelo} não está em config/modelos.yaml")
+    fichas = ajuste.Fichas(llm.Cliente(config), config.modelos[args.modelo].nome_no_servidor)
+    excluir = {m.codigo_ibge for m in carga.carregar(args.config).municipios}
+    r = preferencia.contrastes(
+        args.ajuste, args.banco, args.principal, fichas, excluir, args.saida, args.treino, args.validacao, args.limite
+    )
+    for (parte, tipo), n in sorted(r.pares.items()):
+        print(f"{parte}, {tipo}: {n} pares")
+    for motivo, n in r.fora.most_common():
+        print(f"  fora: {motivo}: {n}")
     print(f"Gravado em {args.saida.as_posix()}.")
     return 0
 
@@ -692,6 +713,17 @@ def _analisador() -> argparse.ArgumentParser:
     preparar.add_argument("--limite", type=int, default=ajuste.LIMITE, help="fichas por exemplo, pedido e resposta")
     preparar.add_argument("--saida", type=Path, default=Path("dados") / "treino" / "bonsai" / "ajuste.jsonl")
     preparar.set_defaults(rodar=_preparar)
+    contrastes = sub.add_parser("contrastes", help="pares de resposta certa e errada para o DPO do Bonsai")
+    contrastes.add_argument("--ajuste", type=Path, default=Path("dados") / "treino" / "bonsai" / "ajuste.jsonl")
+    contrastes.add_argument("--banco", type=Path, default=Path("dados") / "treino.db")
+    contrastes.add_argument("--principal", type=Path, default=Path("dados") / "agents_iss.db", help="leis dos 30, que os artigos não podem repetir")
+    contrastes.add_argument("--config", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
+    contrastes.add_argument("--modelo", default="bonsai-27b", help="nome em config/modelos.yaml")
+    contrastes.add_argument("--treino", type=int, default=400, help="pares de treino")
+    contrastes.add_argument("--validacao", type=int, default=80, help="pares de validação")
+    contrastes.add_argument("--limite", type=int, default=ajuste.LIMITE, help="fichas por resposta, com o pedido")
+    contrastes.add_argument("--saida", type=Path, default=Path("dados") / "treino" / "bonsai" / "contrastes.jsonl")
+    contrastes.set_defaults(rodar=_contrastes)
     grupos = sub.add_parser("grupos", help="guarda os trechos que vão ao reranker e as notas dele, por par (T-27)")
     grupos.add_argument("--fonte", choices=("extrato", "gabarito"), required=True, help="de onde vem a alíquota certa")
     grupos.add_argument("--banco", type=Path, required=True)

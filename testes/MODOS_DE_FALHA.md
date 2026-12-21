@@ -502,3 +502,21 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | Z02 | O adaptador exportado lê as cabeças V da atenção linear em outra ordem ou a entrada girada, e o llama.cpp dá outra resposta | Linhas do B de `attn_qkv` e `attn_gate` voltam à ordem do GGUF; o A lê a entrada sem giro; as log-probabilidades do llama.cpp com `--lora` batem com as do modelo do treino |
 | Z03 | O adaptador sai com nome de tensor, forma ou arquitetura que o llama.cpp não reconhece | Nomes `blk.N.<tensor>.weight.lora_a` e `.lora_b` do GGUF base, arquitetura `qwen35`, tipo `adapter`, `adapter.lora.alpha`; forma ou nome desconhecido é erro, sem gravar |
 | Z04 | A execução com adaptador se mistura com a sem adaptador na matriz e nas métricas | O modelo com adaptador tem nome próprio em `config/modelos.yaml`, com o arquivo e o SHA-256 do adaptador, e a execução grava `adaptador_sha256` |
+
+## F6 · Treino por preferência do Bonsai (DPO, RF-22, RNF-06)
+
+`agents-iss treino contrastes` monta pares de resposta certa e errada para o mesmo pedido: um artigo de lei escrito para o treino entra entre os trechos reais de um município de treino. No tipo `condicao`, o artigo dá uma alíquota que só vale sob condição, e a resposta certa é a que já estava certa sem ele (ou `não encontrou`). No tipo `especifica`, o artigo dá a alíquota do subitem sem condição, e a resposta certa é a dele. `scripts/treinar_bonsai.py preferir` treina a partir do adaptador da T-28.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| D01 | Município dos 30 entra nos pares | Erro antes de gravar, com os códigos (RF-19) |
+| D02 | O artigo escrito repete a redação de uma lei dos 30, e o gabarito passa a medir memória | Erro se algum artigo tiver 8 palavras seguidas iguais às de um trecho dos 30 municípios, sem contar números |
+| D03 | A resposta marcada como errada está certa (mesma alíquota da certa), ou a certa não confere com os trechos enviados | A alíquota condicionada é menor que a certa e nunca igual; a certa passa por `conferir` do extrator depois da inserção e do corte; se não, o par fica de fora e é contado |
+| D04 | O artigo sem condição contradiz uma alíquota própria que a lei já dá ao subitem, e o par ensina uma escolha arbitrária | O tipo `especifica` só entra onde a resposta era a regra geral do município ou `não encontrou` |
+| D05 | Todo artigo inserido é armadilha, e o modelo aprende a rejeitar o que destoa em vez de ler a condição | Pelo menos 1 par `especifica` para cada 3 `condicao` em cada parte; posição sorteada; número do trecho na faixa dos vizinhos e sem repetir nenhum enviado |
+| D06 | Treino e validação dividem município ou redação, e a validação mede memória | A divisão por município é a mesma do ajuste; cada redação pertence a uma só parte |
+| D07 | O par passa do teto de fichas da GPU | Saem trechos reais do fim, nunca o citado nem o inserido, até o pedido com a maior das duas respostas caber; se não couber, fica de fora e é contado |
+| D08 | A errada é um texto que o modelo nunca escreveria, e a preferência só ensina o formato | A resposta errada do próprio modelo, quando existe, substitui a escrita; ela precisa ser legível e ter alíquota diferente da certa |
+| D09 | A referência do DPO vem de outro adaptador que não o de partida, ou o treino retoma com outra referência | A log-probabilidade de referência é calculada com o adaptador de partida, gravada com o SHA-256 dele e do arquivo de pares, e conferida ao retomar |
+| D10 | O gradiente feito em duas passadas, para caber na memória, não é o da perda do DPO | As duas passadas dão o mesmo gradiente que a perda calculada de uma vez, conferido num modelo pequeno |
+| D11 | O treino aumenta a margem derrubando a probabilidade das duas respostas, e a saída degenera | A validação mede também a log-probabilidade da certa; o melhor ponto é o de menor perda de validação entre os que não derrubam a certa além do limite |

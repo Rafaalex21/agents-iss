@@ -12,6 +12,7 @@ pesos dobrados é girada como no llama.cpp e o LoRA lê a entrada sem giro (src/
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -483,6 +484,206 @@ def treinar(args) -> None:
     print(f"fim: melhor validação {melhor:.4f}, em {melhor_arq.as_posix()}", flush=True)
 
 
+# ---------- preferência, DPO (D09 a D11) ----------
+
+
+def log_prob(m, pedido: list[int], resposta: list[int]) -> torch.Tensor:
+    """Log-probabilidade da resposta inteira, somada nas fichas."""
+    return -perda(m, pedido + resposta, len(pedido)) * len(resposta)
+
+
+def passo_dpo(certa, errada, ref_certa: float, ref_errada: float, beta: float, escala: float) -> tuple[float, float, float]:
+    """D10: o gradiente do DPO com uma resposta por vez na memória.
+
+    A perda é softplus(-u), com u = beta * ((lc - ref_c) - (le - ref_e)). A derivada em lc é -beta * sigmoid(-u) e em le
+    é o oposto: com os dois valores conhecidos, cada resposta faz a sua passada para trás sozinha. `certa` e `errada`
+    são funções que devolvem a log-probabilidade.
+    """
+    with torch.no_grad():
+        le = errada().item()
+    lc = certa()
+    u = beta * ((lc.item() - ref_certa) - (le - ref_errada))
+    peso = beta / (1 + math.exp(min(u, 60)))
+    (-peso * escala * lc).backward()
+    valor = lc.item()
+    del lc
+    (peso * escala * errada()).backward()
+    return F.softplus(torch.tensor(-u)).item(), valor, le
+
+
+def conferir_dpo(args) -> None:
+    """D10 num modelo pequeno, na CPU: duas passadas contra a perda calculada de uma vez."""
+    torch.manual_seed(SEMENTE)
+    m = torch.nn.Sequential(torch.nn.Embedding(50, 16), torch.nn.Linear(16, 32), torch.nn.Tanh(), torch.nn.Linear(32, 50)).double()
+
+    def lp(ids):
+        x = torch.tensor(ids)
+        return torch.log_softmax(m(x[:-1]), -1)[torch.arange(len(ids) - 1), x[1:]].sum()
+
+    pior = 0.0
+    for beta, rc, re_ in ((0.1, -30.0, -40.0), (0.1, -80.0, -10.0), (1.0, -20.0, -21.0)):
+        c, e = torch.randint(0, 50, (12,)).tolist(), torch.randint(0, 50, (9,)).tolist()
+        m.zero_grad()
+        inteira = F.softplus(-beta * ((lp(c) - rc) - (lp(e) - re_)))
+        inteira.backward()
+        esperado = [x.grad.clone() for x in m.parameters()]
+        m.zero_grad()
+        valor, _, _ = passo_dpo(lambda: lp(c), lambda: lp(e), rc, re_, beta, 1.0)
+        pior = max(pior, abs(valor - inteira.item()), *((x.grad - y).abs().max().item() for x, y in zip(m.parameters(), esperado)))
+    print(f"maior diferença entre as duas passadas e a perda inteira: {pior:.2e}")
+    if pior > 1e-6:
+        raise SystemExit("o gradiente em duas passadas não é o do DPO")
+
+
+def _sha256(caminho: Path) -> str:
+    with caminho.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _referencias(m, pares: list[dict], pasta: Path, origem: dict) -> list[list[float]]:
+    """D09: log-probabilidades com o adaptador de partida, uma vez só, com a origem gravada."""
+    arq = pasta / "referencias.json"
+    guardado = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {"origem": origem, "valores": []}
+    valores, inicio, antes = guardado["valores"], time.time(), len(guardado["valores"])
+    m.eval()
+    with torch.no_grad():
+        for i in range(antes, len(pares)):
+            x = pares[i]
+            valores.append([log_prob(m, x["ids_pedido"], x[k]).item() for k in ("ids_certa", "ids_errada")])
+            if len(valores) % 20 == 0 or len(valores) == len(pares):
+                provisorio = arq.with_name(arq.name + ".tmp")
+                provisorio.write_text(json.dumps({"origem": origem, "valores": valores}), encoding="utf-8")
+                provisorio.replace(arq)
+                print(f"referência {len(valores)}/{len(pares)}, {time.time() - inicio:.0f} s, {pico()}", flush=True)
+                if (pasta / "PAUSAR").exists():
+                    print("pausado nas referências; rode o mesmo comando para continuar", flush=True)
+                    return []
+    m.train()
+    return valores
+
+
+def _validar_dpo(m, pares: list[dict], refs: list[list[float]], beta: float) -> dict:
+    """Perda, fração em que a certa é mais provável e quanto a certa mudou por ficha (D11), por tipo de par."""
+    m.eval()
+    linhas = []
+    with torch.no_grad():
+        for x, (rc, re_) in zip(pares, refs):
+            lc, le = (log_prob(m, x["ids_pedido"], x[k]).item() for k in ("ids_certa", "ids_errada"))
+            u = beta * ((lc - rc) - (le - re_))
+            linhas.append((x["tipo"], F.softplus(torch.tensor(-u)).item(), lc > le, (lc - rc) / len(x["ids_certa"])))
+    m.train()
+    saida = {"perda": float(np.mean([v[1] for v in linhas])), "certa_por_ficha": float(np.mean([v[3] for v in linhas]))}
+    for tipo in sorted({v[0] for v in linhas}):
+        saida[f"prefere_a_certa_{tipo}"] = float(np.mean([v[2] for v in linhas if v[0] == tipo]))
+    return saida
+
+
+def _espalhados(pares: list[dict], n: int | None) -> list[dict]:
+    """N pares ao longo do arquivo, que vem agrupado por tipo."""
+    return pares if n is None or n >= len(pares) else [pares[i * len(pares) // n] for i in range(n)]
+
+
+def preferir(args) -> None:
+    linhas = [json.loads(x) for x in args.pares.read_text(encoding="utf-8").splitlines() if x.strip()]
+    treino, validacao = (_espalhados([x for x in linhas if x["parte"] == parte], args.maximo) for parte in ("treino", "validacao"))
+    args.pasta.mkdir(parents=True, exist_ok=True)
+    ponto, melhor_arq, diario = args.pasta / "checkpoint.pt", args.pasta / "melhor.pt", args.pasta / "diario.jsonl"
+    pausa = args.pasta / "PAUSAR"
+    pausa.unlink(missing_ok=True)
+    origem = {"partida": _sha256(args.partida), "pares": _sha256(args.pares), "maximo": args.maximo}
+
+    for arq in (args.pasta / "referencias.json", ponto):  # D09, antes de carregar o modelo
+        if arq.exists():
+            lido = json.loads(arq.read_text(encoding="utf-8")) if arq.suffix == ".json" else torch.load(arq, map_location="cpu", weights_only=True)
+            if lido["origem"] != origem:
+                raise SystemExit(f"{arq.as_posix()} é de outro adaptador de partida ou de outros pares; use outra pasta")
+
+    def anotar(**dados):
+        with diario.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(dados) + "\n")
+
+    m, camadas = montar(args.gguf)
+    alvos = por_lora(m, camadas, args.posto)
+    carregar_lora(alvos, args.partida)
+    m.train()
+    refs = _referencias(m, treino + validacao, args.pasta, origem)
+    if not refs:
+        return
+    refs_treino, refs_valid = refs[: len(treino)], refs[len(treino) :]
+    treinaveis = [x for c in alvos.values() for x in (c.a, c.b)]
+    opt = torch.optim.AdamW(treinaveis, lr=args.taxa, weight_decay=0.0)
+    passos = args.epocas * math.ceil(len(treino) / args.acumular)
+    aquecer = max(1, int(0.1 * passos))
+    agenda = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: min(1, (s + 1) / aquecer) * 0.5 * (1 + math.cos(math.pi * min(1, s / passos)))
+    )
+    epoca, posicao, melhor = 1, 0, math.inf
+    if ponto.exists():
+        estado = carregar_lora(alvos, ponto)
+        opt.load_state_dict(estado["otimizador"])
+        agenda.load_state_dict(estado["agenda"])
+        epoca, posicao, melhor = estado["epoca"], estado["posicao"], estado["melhor"]
+        print(f"retomado na época {epoca}, par {posicao} de {len(treino)}", flush=True)
+    else:
+        nota = {"perda": math.log(2), "certa_por_ficha": 0.0}
+        for tipo in sorted({x["tipo"] for x in validacao}):
+            nota[f"prefere_a_certa_{tipo}"] = float(np.mean([c > e for x, (c, e) in zip(validacao, refs_valid) if x["tipo"] == tipo]))
+        melhor = nota["perda"]
+        anotar(epoca=0, **nota)
+        print(f"antes do treino: {nota}", flush=True)
+        _gravar(melhor_arq, {"lora": _lora(alvos), "validacao": melhor, "epoca": 0})
+    print(f"treino: {len(treino)} pares; validação: {len(validacao)}; {passos} passos de {args.acumular}; beta {args.beta}; "
+          f"{pico()}", flush=True)  # fmt: skip
+
+    def guardar():
+        _gravar(ponto, {"lora": _lora(alvos), "otimizador": opt.state_dict(), "agenda": agenda.state_dict(),
+                        "epoca": epoca, "posicao": posicao, "melhor": melhor, "origem": origem})  # fmt: skip
+
+    inicio, recentes = time.time(), []
+    while epoca <= args.epocas:
+        ordem = _ordem(len(treino), epoca)
+        while posicao < len(ordem):
+            x, (rc, re_) = treino[ordem[posicao]], refs_treino[ordem[posicao]]
+            p, lc, le = passo_dpo(
+                lambda: log_prob(m, x["ids_pedido"], x["ids_certa"]), lambda: log_prob(m, x["ids_pedido"], x["ids_errada"]),
+                rc, re_, args.beta, 1 / args.acumular,
+            )  # fmt: skip
+            recentes.append((p, lc > le, (lc - rc) / len(x["ids_certa"]), (le - re_) / len(x["ids_errada"])))
+            posicao += 1
+            if posicao % args.acumular == 0 or posicao == len(ordem):
+                torch.nn.utils.clip_grad_norm_(treinaveis, 1.0)
+                opt.step()
+                opt.zero_grad(set_to_none=True)
+                agenda.step()
+                passo = agenda.last_epoch
+                if passo % args.guardar_a_cada == 0 or posicao == len(ordem):
+                    guardar()
+                if passo % 5 == 0:
+                    r = np.mean(np.array(recentes, dtype=float), axis=0)
+                    anotar(epoca=epoca, posicao=posicao, passo=passo, perda=r[0], prefere_a_certa=r[1], certa_por_ficha=r[2],
+                           errada_por_ficha=r[3], segundos=round(time.time() - inicio))  # fmt: skip
+                    print(f"época {epoca}, {posicao}/{len(ordem)}, passo {passo}/{passos}: perda {r[0]:.4f}, prefere a certa "
+                          f"{r[1]:.0%}, por ficha: certa {r[2]:+.3f}, errada {r[3]:+.3f}; {time.time() - inicio:.0f} s, {pico()}",
+                          flush=True)  # fmt: skip
+                    recentes = []
+                if pausa.exists():
+                    guardar()
+                    print(f"pausado na época {epoca}, par {posicao}; rode o mesmo comando para continuar", flush=True)
+                    return
+        nota = _validar_dpo(m, validacao, refs_valid, args.beta)
+        anotar(epoca=epoca, **nota)
+        print(f"época {epoca}: {nota}", flush=True)
+        _gravar(args.pasta / f"epoca{epoca}.pt", {"lora": _lora(alvos), "validacao": nota["perda"], "epoca": epoca})
+        if nota["certa_por_ficha"] < -args.queda_maxima:  # D11
+            print(f"a certa caiu {-nota['certa_por_ficha']:.3f} por ficha, além de {args.queda_maxima}: não vira o melhor", flush=True)
+        elif nota["perda"] < melhor:
+            melhor = nota["perda"]
+            _gravar(melhor_arq, {"lora": _lora(alvos), "validacao": melhor, "epoca": epoca})
+        epoca, posicao = epoca + 1, 0
+        guardar()
+    print(f"fim: melhor validação {melhor:.4f}, em {melhor_arq.as_posix()}", flush=True)
+
+
 # ---------- adaptador (Z02, Z03) ----------
 
 
@@ -542,6 +743,18 @@ def main() -> None:
     p.add_argument("--taxa", type=float, default=1e-4)
     p.add_argument("--acumular", type=int, default=8)
     p.add_argument("--guardar-a-cada", type=int, default=4, help="passos de otimização entre checkpoints")
+    p = sub.add_parser("preferir", help="DPO a partir de um adaptador")
+    p.add_argument("pares", type=Path)
+    p.add_argument("pasta", type=Path)
+    p.add_argument("--partida", type=Path, required=True, help="melhor.pt de treinar; é também a referência")
+    p.add_argument("--epocas", type=int, default=2)
+    p.add_argument("--taxa", type=float, default=2e-5)
+    p.add_argument("--beta", type=float, default=0.1)
+    p.add_argument("--acumular", type=int, default=4)
+    p.add_argument("--guardar-a-cada", type=int, default=5, help="passos de otimização entre checkpoints")
+    p.add_argument("--queda-maxima", type=float, default=0.1, help="quanto a certa pode cair, em média, por ficha (D11)")
+    p.add_argument("--maximo", type=int, help="só os primeiros N pares de cada parte, para teste")
+    sub.add_parser("conferir-dpo", help="D10, num modelo pequeno na CPU")
     p = sub.add_parser("exportar")
     p.add_argument("origem", type=Path, help="melhor.pt do treino")
     p.add_argument("destino", type=Path)
@@ -552,7 +765,9 @@ def main() -> None:
         p.add_argument("--gguf", type=Path, default=GGUF)
         p.add_argument("--posto", type=int, default=8)
     args = a.parse_args()
-    {"conferir": conferir, "medir": medir, "treinar": treinar, "exportar": exportar}[args.acao](args)
+    acoes = {"conferir": conferir, "medir": medir, "treinar": treinar, "exportar": exportar, "preferir": preferir,
+             "conferir-dpo": conferir_dpo}  # fmt: skip
+    acoes[args.acao](args)
     # Neste ROCm no Windows, o processo às vezes trava ao liberar a GPU na saída normal e fica girando na CPU
     sys.stdout.flush()
     if torch.cuda.is_initialized():

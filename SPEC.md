@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.28.0
+versao: 0.29.0
 status: Rascunho
 atualizado: 2026-12-21
 ---
@@ -652,6 +652,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-26** Conferir à mão uma amostra de 50 exemplos prata
 - [x] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
 - [x] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
+- [ ] **T-48** Treinar o Bonsai ajustado por preferência (DPO) com pares de alíquota condicionada e comparar com o base e com o da T-28
 - [ ] **T-29** Rodar GRPO sobre o Bonsai ajustado, ou registrar no relatório por que ficou de fora
 - [ ] **T-30** Rodar as execuções do eixo de treino e escrever a seção de treino do relatório
 
@@ -792,6 +793,13 @@ A marca devolve ao ajustado 4 das 5 perdas de Vitória no nível 2 (1.02, 1.04, 
 A regra saiu de erros vistos no gabarito, como a A45. As respostas erradas viram `não encontrou` ou `sem evidência`, e não acerto: o trecho com os 5% não chega ao modelo nesses pares. O único par que o ajustado ainda perde para o base é o 8.02 de Vitória. As execuções gravadas não foram alteradas; `agents-iss reconferir` refaz as dos níveis 0 a 2, e as dos níveis 3 e 4 pedem nova rodada. **A regra entra em uso (D-35).**
 
 **Alíquota condicionada nos rótulos prata (21/12/2026).** Procura nos 1.078 rótulos prata (654 pares de trecho e alíquota) por expressões de condição perto da evidência: 45 pares de trecho e alíquota, com 254 rótulos, lidos um a um pelo agente de desenvolvimento, sem revisão humana. Nenhum repete o erro de Vitória: quase todos são a regra geral seguida de parágrafo sobre autônomos ou Simples Nacional. Ficam em dúvida os 20 de Caetité/BA (4% para autônomo e pequena empresa, 5% para média e grande) e o 7.02 de Januária/MG (3% com dedução de material, 2% sem), e está errado o 1.09 de Rio Largo/AL, que cita a lista do item 4. O treino, então, não ensinou a exceção como regra; o que faltou foi contraste. No máximo 7 dos 974 exemplos mostram uma alíquota condicionada ao lado da resposta certa, todos de Caruaru/PE. Um treino por preferência (DPO) precisa criar esse contraste.
+
+**Preparo do treino por preferência (T-48, 21/12/2026).** O objetivo é o vício que sobrou no ajuste: tomar por regra a alíquota que só vale sob condição. `agents-iss treino contrastes` insere um artigo escrito para o treino entre os trechos reais de um município de treino e monta a resposta certa e a errada para o mesmo pedido.
+
+- São 480 pares de 129 municípios: 400 de treino e 80 de validação, com a mesma divisão por município da T-28. Em 360 o artigo dá uma alíquota com condição, e a certa é a resposta sem ele. Em 120 ele dá a alíquota do subitem sem condição, e a certa é a dele, para o modelo não aprender a rejeitar todo artigo que destoa.
+- São 27 redações, e as 6 da validação não aparecem no treino. Nenhuma repete 8 palavras seguidas de um trecho dos 30 municípios. Elas foram escritas depois de vistos os erros de Vitória e Salvador, então o gabarito não é um teste cego para esse fenômeno.
+- Antes do DPO, o Bonsai ajustado cai na alíquota condicionada em 96 dos 300 pares de treino e em 10 dos 60 de validação; o sem adaptador, em 8 dos 60 de validação. Os dois acertam todos os pares sem condição. Num piloto com 126 pares com condição, o erro do ajustado se concentrou nas duas redações em que a condição fica em outro parágrafo (15 de 21). Em 100 pares a resposta errada é a do próprio modelo.
+- `scripts/treinar_bonsai.py preferir` parte do adaptador da T-28, que é também a referência (beta 0,1, taxa 2e-5, 4 pares por passo). O gradiente é feito com uma resposta por vez na memória e bate com o da perda inteira num modelo pequeno (diferença de 2e-7). Testes curtos na RX 9070, com 6 e 8 pares, cobriram pausa, retomada e recusa de referência trocada. Pela medição deles, 2 épocas levam cerca de 7 horas e 20 minutos.
 
 **Critério de saída**
 
