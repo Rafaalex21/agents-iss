@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated
 
 import numpy as np
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .registro import carga
 from .registro.modelos import Base
@@ -53,6 +53,15 @@ class Modelo(Base):
     quantizacao: Texto
     origem: Texto
     sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    # Z04: o adaptador LoRA que o servidor carrega com --lora sobre o mesmo arquivo (RF-22)
+    adaptador: Texto | None = None
+    adaptador_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+
+    @model_validator(mode="after")
+    def _adaptador_completo(self):
+        if (self.adaptador is None) != (self.adaptador_sha256 is None):
+            raise ValueError("adaptador e adaptador_sha256 vêm juntos")
+        return self
 
 
 class ArquivoModelos(Base):

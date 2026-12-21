@@ -547,19 +547,21 @@ def extrair(
         if continuar is None:
             execucao = con.execute(
                 "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec) "
-                "VALUES (?, ?, ?, ?, NULL, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now(UTC).isoformat(timespec="seconds"), modelo.arquivo, modelo.quantizacao,
-                    tecnicas(config, nivel), versao_do_spec(spec),
+                    tecnicas(config, nivel), modelo.adaptador_sha256, versao_do_spec(spec),
                 ),
             ).lastrowid  # fmt: skip
             feitos = set()
         else:
-            linha = con.execute("SELECT modelo, tecnicas FROM execucao WHERE id = ?", (continuar,)).fetchone()
+            linha = con.execute(
+                "SELECT modelo, tecnicas, adaptador_sha256 FROM execucao WHERE id = ?", (continuar,)
+            ).fetchone()
             if linha is None:
                 raise ErroAgente(f"execução {continuar} não existe")
-            if linha[0] != modelo.arquivo:
-                raise ErroAgente(f"execução {continuar} é do modelo {linha[0]}, não de {nome_modelo}")
+            if linha[0] != modelo.arquivo or linha[2] != modelo.adaptador_sha256:  # Z04
+                raise ErroAgente(f"execução {continuar} é de outro modelo ou adaptador, não de {nome_modelo}")
             if not linha[1].startswith(f"nível {nivel}:"):
                 raise ErroAgente(f"execução {continuar} é de outro nível ({linha[1].split(':')[0]}); use o mesmo --nivel")
             execucao = continuar
@@ -626,12 +628,12 @@ def ler_celula(texto: str, config: llm.ArquivoModelos) -> tuple[str, int]:
 
 
 def _situacao_da_celula(con, config, nome_modelo: str, nivel: int, pares) -> tuple[int | None, bool]:
-    """A execução da célula (mesmo modelo e mesmas técnicas) e se ela já cobre todos os pares."""
+    """A execução da célula (mesmo modelo, adaptador e técnicas) e se ela já cobre todos os pares."""
     ids = [
         i
         for (i,) in con.execute(
-            "SELECT id FROM execucao WHERE modelo = ? AND tecnicas = ? AND adaptador_sha256 IS NULL ORDER BY id DESC",
-            (config.modelos[nome_modelo].arquivo, tecnicas(config, nivel)),
+            "SELECT id FROM execucao WHERE modelo = ? AND tecnicas = ? AND adaptador_sha256 IS ? ORDER BY id DESC",
+            (config.modelos[nome_modelo].arquivo, tecnicas(config, nivel), config.modelos[nome_modelo].adaptador_sha256),
         )
     ]
     for i in ids:
