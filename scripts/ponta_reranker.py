@@ -1,6 +1,7 @@
-"""De ponta a ponta, o reranker original contra o ajustado, com o Bonsai no nível 2 (T-27).
+"""De ponta a ponta, o reranker original contra o ajustado, com o Bonsai (T-27).
 
 Uso: .venv/Scripts/python scripts/ponta_reranker.py SAIDA.json [--reranker agents-iss-rerank-0.6b]
+      [--nivel 4] [--candidatos-de OUTRA.json] [--so-gabarito]
 
 Só lê dados/agents_iss.db. Primeiro monta os candidatos dos 600 pares com cada reranker; depois chama o modelo nos
 pares em que os candidatos mudam, com uma e com a outra lista. Grava a cada par e retoma de onde parou.
@@ -21,6 +22,9 @@ a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 a.add_argument("saida", type=Path)
 a.add_argument("--reranker", default="agents-iss-rerank-0.6b")
 a.add_argument("--original", default="qwen3-rerank-0.6b")
+a.add_argument("--nivel", type=int, default=2, choices=(2, 3, 4))
+a.add_argument("--candidatos-de", type=Path, help="saída anterior de onde vêm os candidatos já montados")
+a.add_argument("--so-gabarito", action="store_true")
 args = a.parse_args()
 
 config = llm.carregar(Path("config"))
@@ -31,6 +35,11 @@ descricoes = dict(con.execute("SELECT subitem_lc116, descricao FROM servico"))
 pares = [(f"{c} {s}", c, s) for c, s in extrator._pares(con, [], [])]
 gabarito = {f"{c} {s}": v for c, s, v in con.execute("SELECT codigo_ibge, subitem_lc116, aliquota FROM gabarito")}
 res = json.loads(args.saida.read_text(encoding="utf-8")) if args.saida.exists() else {}
+if args.so_gabarito:
+    pares = [p for p in pares if p[0] in gabarito]
+if args.candidatos_de:
+    for chave, r in json.loads(args.candidatos_de.read_text(encoding="utf-8")).items():
+        res.setdefault(chave, {k: r[k] for k in ("ids_antes", "ids_depois")})
 
 
 def gravar() -> None:
@@ -60,10 +69,11 @@ for n, (chave, codigo, subitem) in enumerate(mudaram, 1):
         if lado in r:
             continue
         marcas = ",".join(map(str, r[f"ids_{lado}"]))
-        t = extrator._tentar(cliente, modelo, nomes[codigo], subitem, descricoes[subitem],
-                             extrator._candidatos_gravados(con, marcas), 2)  # fmt: skip
+        t = extrator._responder(cliente, modelo, nomes[codigo], subitem, descricoes[subitem],
+                                extrator._candidatos_gravados(con, marcas), args.nivel)  # fmt: skip
         r[lado] = {"situacao": t.conferencia.situacao, "aliquota": (t.dados or {}).get("aliquota_percentual"),
-                   "trecho": t.conferencia.trecho_id, "enviados": len(t.enviados)}  # fmt: skip
+                   "trecho": t.conferencia.trecho_id, "motivo": t.conferencia.motivo,
+                   "enviados": len(t.enviados)}  # fmt: skip
         gravar()
     print(n, nomes[codigo], subitem, "gabarito", gabarito.get(chave), "|", r["antes"]["situacao"], r["antes"]["aliquota"],
           "->", r["depois"]["situacao"], r["depois"]["aliquota"], flush=True)

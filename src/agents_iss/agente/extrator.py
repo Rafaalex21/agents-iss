@@ -499,9 +499,14 @@ def _um_par(cliente, modelo, con, nome, codigo, subitem, descricao, nivel=2):
     candidatos = busca.buscar(con, cliente, codigo, subitem)
     if not candidatos:
         return None, Conferencia("sem trechos"), None, []
+    t = _responder(cliente, modelo, nome, subitem, descricao, candidatos, nivel)
+    return t.dados, t.conferencia, t.bruta, t.enviados
+
+
+def _responder(cliente, modelo, nome, subitem, descricao, candidatos, nivel) -> Tentativa:
+    """Uma resposta até o nível 2; amostras com votação no 3; no 4, mais um pedido se a votação não deu evidência."""
     if nivel < 3:
-        t = _tentar(cliente, modelo, nome, subitem, descricao, candidatos, nivel)
-        return t.dados, t.conferencia, t.bruta, t.enviados
+        return _tentar(cliente, modelo, nome, subitem, descricao, candidatos, nivel)
     g = cliente.config.geracao
     amostras = [
         _tentar(cliente, modelo, nome, subitem, descricao, candidatos, nivel, g.temperatura_amostras, g.semente + i)
@@ -510,7 +515,7 @@ def _um_par(cliente, modelo, con, nome, codigo, subitem, descricao, nivel=2):
     t = _votar(amostras)
     if nivel >= 4 and t.conferencia.situacao == "sem evidência" and t.conversa and t.bruta:
         t = _refinar(cliente, modelo, subitem, t)
-    return t.dados, t.conferencia, t.bruta, t.enviados
+    return t
 
 
 def extrair(
