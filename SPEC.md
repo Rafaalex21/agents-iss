@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.24.0
+versao: 0.25.0
 status: Rascunho
-atualizado: 2026-12-20
+atualizado: 2026-12-21
 ---
 
 # Agents ISS
@@ -457,6 +457,7 @@ agents-iss/
 | D-30 | O eixo de treino ajusta o modelo principal, o Ternary Bonsai 2.5 27B, e não mais o Qwen3 4B. Os rótulos prata vêm do próprio Bonsai no nível 4, filtrados por RF-20, e a comparação é com o Bonsai sem ajuste, nos níveis 2 e 4 | A pergunta passa a ser quanto o treino melhora o modelo que o projeto usa (D-29), e não quanto aproxima um modelo pequeno de um grande. No funil de 12/12/2026, o Bonsai perde no modelo de 8 a 18 dos 254 pares a partir do nível 1; o resto se perde na coleta e nos candidatos, onde o reranker ajustado pode render mais. O treino do Bonsai tem obstáculos que o do 4B não tinha: só os pesos ternários em GGUF são públicos (o repositório em BF16 respondeu 401 em 14/12/2026), os pesos ficam numa base com rotação de Hadamard, a atenção é híbrida (base Qwen3.8-27B) e um 27B em QLoRA pode não caber numa T4 de 15 GB. Por isso a F6 começa verificando se o treino é viável (T-47) | Tomada |
 | D-31 | Os trechos não ganham um grafo de citações; ganham uma ligação só: o artigo que fixa as alíquotas do ISS remetendo a um anexo entra como último candidato, o de melhor nota do reranker e com as partes dele, se nenhum já estiver lá (I13 a I18). O resto do esforço vai para ler as tabelas anexas com códigos próprios, aceitar alíquota em coluna de tabela sem o sinal de % e achar melhor a regra geral | Em 17/12/2026 foram sorteados, com semente fixa, 30 dos 91 pares que a execução 32 (14B, nível 2) não conferiu e que têm alíquota no gabarito. Em 20 a alíquota está numa tabela anexa com códigos do próprio município (Salvador, Cuiabá, Aracaju), em 4 numa regra geral fora dos candidatos, em 5 o trecho certo já estava nos candidatos e em 1 a busca não trouxe o item. Com o Bonsai no nível 2 nos 30 pares, até 6 trechos ligados por citação (art. N, Tabela ou Anexo N, o artigo de alíquota que cita a lista anexa e a tabela que ele cita) conferiram 5 contra 3 sem elas; os 2 ganhos vieram só do artigo de alíquota (Vitória, art. 25; Palmas, art. 57), e nas tabelas anexas o ganho foi zero, porque falta saber qual linha corresponde ao subitem. Medida de ponta a ponta antes de adotar (I17), a ligação só do artigo de alíquota mudou os candidatos de 84 dos 600 pares: nenhum par que conferia com o gabarito ou com o extrato deixou de conferir, nenhum par passou a uma alíquota errada, 5 passaram a conferir com o gabarito (Porto Velho, 15.01; Palmas, 1.06, 1.07, 4.03 e 15.01) e 10 de Manaus passaram a 5% pelo art. 28 do código de 1983, mantido pelo art. 8º da Lei 714/2003, sem gabarito nem alíquota no extrato para conferir. O tempo do modelo nesses 84 pares foi de 546 s para 469 s | Tomada |
 | D-32 | O reranker original continua em uso; o ajustado na T-27 fica guardado e não entra na busca | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais (174 contra 159 no nível 2, 192 contra 177 no nível 4), mas perde 7 e 14 pares que o original acertava e dá mais alíquota errada com evidência (17 contra 10 e 23 contra 15). O trecho certo continuava entre os candidatos em todas as perdas, então o limite está na leitura do modelo. Vale medir de novo com o Bonsai ajustado (T-28) | Tomada |
+| D-33 | O Bonsai ajustado na T-28 fica guardado e não entra no uso; o modelo principal segue o Bonsai sem adaptador. O treino rodou na RX 9070 local, e não no Kaggle, com até 2.048 fichas por exemplo | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais no nível 2 (165 contra 159), mas perde 5 pares e erra mais com evidência (16 contra 10); no nível 4 acerta menos (173 contra 177) e erra mais (19 contra 15). As perdas se concentram em Vitória, onde o ajustado toma a alíquota reduzida e condicionada do art. 35 (2,5% para quem tem certificado de qualidade) pela regra do item 1, e em Salvador. A GPU local evitou a cota do Kaggle e deixou retomar do checkpoint sem limite de sessão; acima de 2.048 fichas o Windows pagina a memória da GPU e o passo passa de 17 s para 40 s | Tomada |
 
 ## 14. Riscos
 
@@ -648,7 +649,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
 - [x] **T-26** Conferir à mão uma amostra de 50 exemplos prata
 - [x] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
-- [ ] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
+- [x] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
 - [ ] **T-29** Rodar GRPO sobre o Bonsai ajustado, ou registrar no relatório por que ficou de fora
 - [ ] **T-30** Rodar as execuções do eixo de treino e escrever a seção de treino do relatório
 
@@ -674,7 +675,7 @@ Conclusão provisória: o treino do Bonsai é possível, mas não está provado 
 | Kernels | Os kernels Triton da atenção linear (`flash-linear-attention`) pedem 68 KB de memória compartilhada no backward e a T4 tem 64 KB; o treino roda com a versão em PyTorch puro do transformers |
 | LoRA no llama.cpp | `convert_lora_to_gguf.py` gera o adaptador (109 MB, 800 tensores, mesmos nomes da base, com `attn_qkv` e `attn_gate` separados). O `llama-server` b13171 carrega com `--lora` sobre o Q2_0 e as log-probabilidades mudam pouco, como esperado depois de 2 passos |
 
-Conclusão: o treino do Bonsai é viável sem custo no Kaggle, limitado a 2.048 fichas por exemplo. Isso cobre a mediana dos pedidos (1.900), mas não o percentil 90 (5.400). Falta decidir com o autor como tratar os pedidos maiores. A ordem dos cabeçotes V nos adaptadores da atenção linear só se confirma com um adaptador treinado de verdade (T-28).
+Conclusão: o treino do Bonsai é viável sem custo no Kaggle, limitado a 2.048 fichas por exemplo. Isso cobre a mediana dos pedidos (1.900), mas não o percentil 90 (5.400). Falta decidir com o autor como tratar os pedidos maiores. A ordem dos cabeçotes V nos adaptadores da atenção linear só se confirma com um adaptador treinado de verdade (T-28). Confirmada na T-28: a saída da atenção linear (`ssm_out`) também precisa das colunas de A reordenadas, além das linhas de B em `attn_qkv` e `attn_gate`.
 
 **Segunda rodada (15/12/2026), a pedido do autor: 3.072 fichas.** Mesmo notebook, com os segmentos expansíveis do alocador da GPU ligados e, para o comprimento que não coubesse, uma segunda tentativa com as ativações do checkpoint guardadas na RAM.
 
@@ -746,6 +747,23 @@ Repetido no nível 4, com os mesmos candidatos e os mesmos 254 pares:
 | Alíquota errada com evidência | 15 (5,9%) | 23 (9,1%) | +3,1 pontos | 0,0 a +7,5 |
 
 São 29 pares ganhos, quase todos em Aracaju, Natal e Salvador, e 14 perdidos: 8 em Salvador, 2 em Boa Vista, 2 em Florianópolis, 1 em Aracaju e 1 em Vitória. As 7 perdas do nível 2 se repetem, e nas 14 o trecho da resposta certa continuava entre os candidatos. A votação aceita alíquota com uma só amostra válida entre 3; exigir 2 ou mais ainda deixa 8 perdas. **O original continua em uso (D-32).**
+
+**Ajuste do Bonsai (T-28, 20 e 21/12/2026).** Treino na RX 9070 local com `scripts/treinar_bonsai.py`, em PyTorch 2.9 com ROCm, sem custo. Os pesos ficam empacotados em 2 bits na GPU (7,1 GB) e são desempacotados a cada multiplicação; o LoRA lê a entrada sem a rotação de Hadamard, que fica só na base. A conversão bate com o llama.cpp na 1ª ficha em 24 de 24 posições, com diferença média de 0,0015 a 0,004 na log-probabilidade.
+
+- Exemplos (`agents-iss treino preparar`): 974, sendo 822 de treino e 152 de validação, separados por município com semente 28; 782 prata e o resto abstenções, no máximo 4 prata por trecho e 1 abstenção para 4 prata. Pedidos acima de 2.048 fichas perdem candidatos do fim, nunca o citado (376 cortados). A base legal da resposta é refeita a partir do rótulo do trecho quando cita a LC 116, vem em inglês ou traz número que não está no texto (150 refeitas).
+- Treino: LoRA de posto 8 e alfa 16 em todas as projeções menos a saída (54,4 M parâmetros), 2 épocas, taxa 1e-4, 8 exemplos por passo, 206 passos em 7,6 h, pico de 12,5 GB. Perda na validação: 0,350 antes, 0,106 após a 1ª época e 0,104 após a 2ª.
+- Adaptador: `agents-iss-bonsai-27b-lora.gguf`, 218 MB, carregado pelo llama.cpp com `--lora`. Com o adaptador treinado, llama.cpp e PyTorch dão a mesma 1ª ficha em 18 de 18 posições; o adaptador muda a log-probabilidade em 3,12 em média e os dois lados diferem em 0,063 (Z02).
+
+Comparação de ponta a ponta com `scripts/ponta_bonsai.py`: o mesmo llama-server, os mesmos candidatos da T-27 e os 254 pares do gabarito, mudando só a escala do adaptador a cada pedido. IC de 95% por reamostragem de município, 13 municípios.
+
+| Nível | Resposta | Base | Ajustado | Diferença | IC de 95% |
+|---|---|---|---|---|---|
+| 2 | Alíquota certa com evidência | 159 (62,6%) | 165 (65,0%) | +2,4 pontos | -2,3 a +7,0 |
+| 2 | Alíquota errada com evidência | 10 (3,9%) | 16 (6,3%) | +2,4 pontos | -0,8 a +6,6 |
+| 4 | Alíquota certa com evidência | 177 (69,7%) | 173 (68,1%) | -1,6 ponto | -5,5 a +1,2 |
+| 4 | Alíquota errada com evidência | 15 (5,9%) | 19 (7,5%) | +1,6 ponto | -1,6 a +5,9 |
+
+No nível 2 são 11 ganhos e 5 perdas, todas em Vitória; no nível 4, 4 ganhos e 8 perdas, 4 em Vitória e 4 em Salvador. Em Vitória o ajustado cita o art. 35, que dá 2,5% ao item 1 só a quem comprova certificado de qualidade, no lugar da regra geral de 5%; em Salvador passa a dar 2% a subitens do item 1. Nenhuma diferença sai do intervalo. **O Bonsai sem adaptador continua em uso (D-33).**
 
 **Critério de saída**
 

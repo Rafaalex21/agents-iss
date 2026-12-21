@@ -306,22 +306,6 @@ def pico() -> str:
     return f"pico {torch.cuda.max_memory_allocated() / 2**30:.1f} GB, reservado {torch.cuda.max_memory_reserved() / 2**30:.1f} GB"
 
 
-def conferir(args) -> None:
-    m, _ = montar(args.gguf)
-    m.eval()
-    print("modelo na GPU,", pico(), flush=True)
-    for r in json.loads(args.referencia.read_text(encoding="utf-8")):
-        ids, n = r["ids"] + r["saida"], len(r["ids"])
-        t0 = time.time()
-        with torch.no_grad():
-            lp = torch.log_softmax(m.lm_head(estados(m, ids)[n - 1 : -1]).float(), -1)
-        daqui = lp[torch.arange(len(r["saida"])), torch.tensor(r["saida"])].cpu().numpy()
-        iguais = (lp.argmax(-1).cpu().numpy() == np.array(r["saida"])).sum()
-        print(f"{n} fichas, {time.time() - t0:.1f} s: 1ª opção igual em {iguais} de {len(daqui)}; diferença da "
-              f"log-probabilidade: média {np.abs(daqui - r['lp']).mean():.4f}, máxima {np.abs(daqui - r['lp']).max():.4f}; "
-              f"{pico()}", flush=True)  # fmt: skip
-
-
 def por_lora(m, camadas: dict[str, Linear2], posto: int) -> dict[str, Linear2]:
     torch.manual_seed(SEMENTE)
     alvos = {n: c for n, c in camadas.items() if n != "output.weight"}
