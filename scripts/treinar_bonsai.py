@@ -607,7 +607,7 @@ def preferir(args) -> None:
     m, camadas = montar(args.gguf)
     livre, total = torch.cuda.mem_get_info()
     cabe = (torch.cuda.memory_reserved() + livre) / 2**30 - 0.4
-    teto = min(args.teto, cabe)  # D12: no teto o alocador devolve a sobra; sem ele o Windows pagina e o par vai de 30 s a 90 s
+    teto = inicial = min(args.teto, cabe)  # D12: no teto o alocador devolve a sobra; sem ele o Windows pagina e o par vai de 30 s a 90 s
     torch.cuda.set_per_process_memory_fraction(teto * 2**30 / total)
     alvos = por_lora(m, camadas, args.posto)
     carregar_lora(alvos, args.partida)
@@ -677,6 +677,10 @@ def preferir(args) -> None:
                 opt.step()
                 opt.zero_grad(set_to_none=True)
                 agenda.step()
+                if teto > inicial:  # D12: o teto maior só vale para o grupo que precisou dele
+                    teto = inicial
+                    torch.cuda.empty_cache()
+                    torch.cuda.set_per_process_memory_fraction(teto * 2**30 / total)
                 passo = agenda.last_epoch
                 if passo % args.guardar_a_cada == 0 or posicao == len(ordem):
                     guardar()
