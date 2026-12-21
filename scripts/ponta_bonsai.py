@@ -101,6 +101,7 @@ try:
             t = extrator._responder(cliente, NOME, nomes[codigo], subitem, descricoes[subitem], enviados, args.nivel)
             r[lado] = {"situacao": t.conferencia.situacao, "aliquota": (t.dados or {}).get("aliquota_percentual"),
                        "trecho": t.conferencia.trecho_id, "motivo": t.conferencia.motivo,
+                       "evidencia": t.conferencia.evidencia,
                        "enviados": len(t.enviados)}  # fmt: skip
             gravar()
         v = gabarito[chave]

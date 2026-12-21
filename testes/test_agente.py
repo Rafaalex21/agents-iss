@@ -861,6 +861,23 @@ def test_a45_tecnicas_dizem_que_o_pedido_marca_a_condicao(par, llama):
     assert "condição do contribuinte" in tecnicas
 
 
+@pytest.mark.parametrize(
+    ("texto", "aliquota", "situacao"),
+    [
+        ("A redução da alíquota do ISS para 2% (dois por cento) do item 1 terá vigência por 05 (cinco) anos", 5, "sem evidência"),
+        ("A alíquota do ISS do item 1 vale por 3 meses a contar da publicação desta lei", 3, "sem evidência"),
+        ("A alíquota do ISS do item 1 é de 2% (dois por cento) e terá vigência por 05 (cinco) anos", 2, "com evidência"),
+        ("1.05 | Licenciamento de programas de computação, por ato de 30 dias | 5", 5, "com evidência"),
+    ],
+)
+def test_a46_prazo_nao_e_aliquota(par, llama, texto, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))
+    assert achado["situacao"] == situacao
+
+
 PROGRAMA = "21.0 | Informática, no âmbito do programa RENOVA CENTRO | 2\n21.01 | Programação de computadores | 2"
 
 

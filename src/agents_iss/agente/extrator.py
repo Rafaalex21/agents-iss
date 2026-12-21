@@ -192,6 +192,9 @@ _ANTES = re.compile(
 )
 
 
+# A46: o número é um prazo, como em `vigência por 05 (cinco) anos`
+_PRAZO = re.compile(r"\s*(?:\([^)]{1,30}\)\s*)?(?:anos?|m[eê]s(?:es)?|dias?|horas?)\b", re.I)
+
 # A22: a evidência fixa o piso do imposto, não a alíquota do serviço
 _PISO = re.compile(r"al[ií]quota(?:\s+[^\s.;]+){0,3}?\s*,?\s+(?:no\s+)?m[ií]nim[ao]|inferior\s+a", re.I)
 
@@ -209,6 +212,7 @@ def contem_aliquota(evidencia: str, aliquota: float) -> bool:
             "." not in numero  # 2.01 é código de subitem
             and not _UNIDADE.search(evidencia)
             and not _ANTES.search(evidencia[: achado.start()])
+            and not _PRAZO.match(evidencia, achado.end())
         )
         if solto_valido:
             return True
