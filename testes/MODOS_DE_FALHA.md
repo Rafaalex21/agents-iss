@@ -478,3 +478,24 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | Q08 | O GGUF ajustado sai com tensor trocado, forma errada ou cabeçalho mudado | O arquivo novo tem o mesmo tamanho e cabeçalho; só mudam os tensores pedidos; forma diferente ou nome desconhecido é erro, sem gravar |
 | Q09 | Quantizar de volta em Q8_0 estraga os pesos | Ida e volta com erro de no máximo meio passo por bloco; bloco de zeros continua zero |
 | Q10 | O GGUF ajustado sobrescreve o original, que o Graph RAG também usa | Origem igual ao destino é erro |
+
+## F6 · Ajuste do Bonsai (T-28, RF-22, RNF-06)
+
+`agents-iss treino preparar` transforma os exemplos de `dados/treino/exemplos.jsonl` no que o treino lê: o pedido com o modelo de conversa do próprio llama.cpp, já em fichas, e a resposta no formato que o Bonsai escreve. O treino (`scripts/treinar_bonsai.py`) roda na GPU local com os pesos em 2 bits do GGUF e grava o adaptador em GGUF, que o llama.cpp carrega com `--lora` sobre o mesmo arquivo da matriz.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| X01 | Exemplo maior que o teto de fichas estoura a memória da GPU, ou é cortado no meio do texto e o modelo aprende com um trecho truncado | Saem candidatos inteiros do fim, como o extrator faz quando o pedido estoura o contexto, até caber; o trecho citado nunca sai; se nem assim couber, o exemplo fica de fora e é contado |
+| X02 | O corte tira o trecho que sustenta a resposta, e o exemplo ensina a citar o que não foi mostrado | Depois do corte a resposta é conferida de novo com `conferir` do extrator nos candidatos que ficaram; se não der `com evidência` com a mesma alíquota, o exemplo fica de fora |
+| X03 | A base legal ensina a inventar a lei (LC 116/2003 no lugar da municipal, número do trecho, comentário em inglês) | Fica a base legal cujos números estão todos no texto ou nos rótulos dos candidatos enviados, sem contar os números dos trechos entre colchetes; senão, o rótulo do trecho citado (art., item, anexo), ou nulo |
+| X04 | A observação cortada no limite do esquema ensina a parar no meio da palavra | Observação com o tamanho do limite fica até o fim da última frase completa; sem frase completa, nula |
+| X05 | A resposta de treino não tem o formato que o Bonsai escreve sob a gramática, e o ajuste muda o formato em vez da leitura | JSON com recuo de 2 espaços, os campos na ordem do esquema e o texto sem escape de acentos |
+| X06 | O pedido de treino não é o que o llama.cpp monta, e o adaptador aprende outro modelo de conversa | O pedido sai do `/apply-template` e as fichas do `/tokenize` do próprio servidor, com `enable_thinking` desligado como no extrator; a resposta é seguida do fim de turno |
+| X07 | Um município de 20 subitens com a mesma regra geral domina o treino, ou o corte das prata faz a abstenção passar de 1 para cada 4 (P08) | No máximo 4 exemplos prata por município com o mesmo trecho citado e no máximo 1 de abstenção para cada 4 prata, escolhidos com semente fixa |
+| X08 | Treino e validação dividem o mesmo município | Divisão por município, com semente fixa |
+| X09 | Município dos 30 entra no treino | Erro antes de gravar, com os códigos (RF-19) |
+| X10 | Queda do servidor no meio deixa arquivo pela metade que parece completo | O arquivo só aparece no destino quando termina |
+| Z01 | O treino interrompido recomeça do zero ou repete exemplos | Checkpoint a cada 4 passos de otimização (32 exemplos), no fim de cada época e ao pedir pausa (arquivo `PAUSAR` na pasta do treino), com adaptador, otimizador, agenda, época e posição; a ordem de cada época sai da semente; o mesmo comando continua dali (RNF-06) |
+| Z02 | O adaptador exportado lê as cabeças V da atenção linear em outra ordem ou a entrada girada, e o llama.cpp dá outra resposta | Linhas do B de `attn_qkv` e `attn_gate` voltam à ordem do GGUF; o A lê a entrada sem giro; as log-probabilidades do llama.cpp com `--lora` batem com as do modelo do treino |
+| Z03 | O adaptador sai com nome de tensor, forma ou arquitetura que o llama.cpp não reconhece | Nomes `blk.N.<tensor>.weight.lora_a` e `.lora_b` do GGUF base, arquitetura `qwen35`, tipo `adapter`, `adapter.lora.alpha`; forma ou nome desconhecido é erro, sem gravar |
+| Z04 | A execução com adaptador se mistura com a sem adaptador na matriz e nas métricas | O modelo com adaptador tem nome próprio em `config/modelos.yaml`, com o arquivo e o SHA-256 do adaptador, e a execução grava `adaptador_sha256` |

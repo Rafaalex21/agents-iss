@@ -6,6 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from . import banco, llm, status
 from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz, reconferir, travar
 from .avaliacao import funil, gabarito, metricas
@@ -18,7 +20,7 @@ from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
 from .normalizador import ErroNormalizacao, normalizar, ocr
 from .registro import carga, ibge
-from .treino import leis, rotulos
+from .treino import ajuste, leis, rotulos
 from .treino import reranker as ajuste_reranker
 
 
@@ -200,6 +202,29 @@ def _rotular(args: argparse.Namespace) -> int:
     for motivo, n in sorted(r.recusas.items(), key=lambda x: -x[1]):
         print(f"  fora da prata: {motivo}: {n}")
     print(f"Exemplos em {args.jsonl.as_posix()}.")
+    return 0
+
+
+def _preparar(args: argparse.Namespace) -> int:
+    """Exemplos do ajuste do Bonsai em fichas do próprio llama.cpp (T-28)."""
+    if not args.banco.is_file():
+        raise ajuste.ErroAjuste(f"o banco {args.banco.as_posix()} não existe")
+    if not args.exemplos.is_file():
+        raise ajuste.ErroAjuste(f"{args.exemplos.as_posix()} não existe; rode primeiro: agents-iss treino rotular")
+    config = llm.carregar(args.config)
+    if args.modelo not in config.modelos:
+        raise ajuste.ErroAjuste(f"modelo {args.modelo} não está em config/modelos.yaml")
+    fichas = ajuste.Fichas(llm.Cliente(config), config.modelos[args.modelo].nome_no_servidor)
+    excluir = {m.codigo_ibge for m in carga.carregar(args.config).municipios}
+    r = ajuste.preparar(args.exemplos, args.banco, fichas, excluir, args.saida, args.limite)
+    n = np.array(r.fichas or [0])
+    print(f"{r.exemplos} exemplos: {r.treino} de treino e {r.validacao} de validação, divididos por município.")
+    print(f"Fichas: mediana {int(np.median(n))}, 90% até {int(np.percentile(n, 90))}, máximo {n.max()} (teto {args.limite}).")
+    print(f"Cortados do fim: {r.cortados}. Base legal refeita: {r.base_legal_refeita} ({r.base_legal_nula} nulas). "
+          f"Observação aparada: {r.observacao_aparada}.")  # fmt: skip
+    for motivo, k in sorted(r.fora.items(), key=lambda x: -x[1]):
+        print(f"  fora: {motivo}: {k}")
+    print(f"Gravado em {args.saida.as_posix()}.")
     return 0
 
 
@@ -659,6 +684,14 @@ def _analisador() -> argparse.ArgumentParser:
     rotular.add_argument("--registro", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
     rotular.add_argument("--jsonl", type=Path, default=Path("dados") / "treino" / "exemplos.jsonl")
     rotular.set_defaults(rodar=_rotular)
+    preparar = sub.add_parser("preparar", help="põe os exemplos do Bonsai em fichas do llama.cpp, com corte e divisão (T-28)")
+    preparar.add_argument("--exemplos", type=Path, default=Path("dados") / "treino" / "exemplos.jsonl")
+    preparar.add_argument("--banco", type=Path, default=Path("dados") / "treino.db")
+    preparar.add_argument("--config", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
+    preparar.add_argument("--modelo", default="bonsai-27b", help="nome em config/modelos.yaml")
+    preparar.add_argument("--limite", type=int, default=ajuste.LIMITE, help="fichas por exemplo, pedido e resposta")
+    preparar.add_argument("--saida", type=Path, default=Path("dados") / "treino" / "bonsai" / "ajuste.jsonl")
+    preparar.set_defaults(rodar=_preparar)
     grupos = sub.add_parser("grupos", help="guarda os trechos que vão ao reranker e as notas dele, por par (T-27)")
     grupos.add_argument("--fonte", choices=("extrato", "gabarito"), required=True, help="de onde vem a alíquota certa")
     grupos.add_argument("--banco", type=Path, required=True)
@@ -691,7 +724,7 @@ def main(argv: list[str] | None = None) -> int:
     except (
         ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
         ErroConciliacao, gabarito.ErroGabarito, metricas.ErroAvaliacao,
-        llm.ErroServidor, leis.ErroDescoberta, rotulos.ErroRotulos, ajuste_reranker.ErroReranker,
+        llm.ErroServidor, leis.ErroDescoberta, rotulos.ErroRotulos, ajuste_reranker.ErroReranker, ajuste.ErroAjuste,
     ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)
     return 1

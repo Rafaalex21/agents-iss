@@ -12,7 +12,9 @@ As funções valem para arrays do NumPy; `girar` também serve para tensores do 
 from __future__ import annotations
 
 import re
+import struct
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -208,3 +210,116 @@ def conferir_cobertura(origem: set[str], destino: set[str]) -> None:
     sobra, falta = sorted(origem - destino), sorted(destino - origem)
     if sobra or falta:
         raise ErroConversao(f"sem destino no modelo: {sobra or 'nenhum'}; sem origem no GGUF: {falta or 'nenhum'}")
+
+
+# ---------- GGUF (T-28) ----------
+
+F32, Q2_0 = 0, 42
+BLOCO_Q2 = np.dtype([("d", "<f2"), ("q", "u1", (16,))])  # 64 pesos: escala e 2 bits por peso (0 a 3, menos 1)
+_SIMPLES = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
+
+
+@dataclass(frozen=True)
+class Tensor:
+    forma: tuple[int, ...]  # como no NumPy: [saída, entrada]
+    tipo: int
+    inicio: int
+
+    @property
+    def bytes(self) -> int:
+        n = int(np.prod(self.forma))
+        return 4 * n if self.tipo == F32 else n // 64 * BLOCO_Q2.itemsize
+
+
+def ler_cabecalho(caminho: Path) -> tuple[dict, dict[str, Tensor]]:
+    with caminho.open("rb") as f:
+
+        def ler(formato: str):
+            return struct.unpack("<" + formato, f.read(struct.calcsize("<" + formato)))
+
+        def texto() -> str:
+            return f.read(ler("Q")[0]).decode("utf-8", "surrogateescape")
+
+        def valor(tipo: int):
+            if tipo == 8:
+                return texto()
+            if tipo == 9:
+                interno, n = ler("IQ")
+                if interno in _SIMPLES:
+                    return list(ler(f"{n}{_SIMPLES[interno]}"))
+                return [valor(interno) for _ in range(n)]
+            return ler(_SIMPLES[tipo])[0]
+
+        if f.read(4) != b"GGUF":
+            raise ErroConversao(f"{caminho.name} não é GGUF")
+        _, tensores, chaves = ler("IQQ")
+        kv = {}
+        for _ in range(chaves):
+            nome = texto()
+            kv[nome] = valor(ler("I")[0])
+        infos = []
+        for _ in range(tensores):
+            nome = texto()
+            dimensoes = ler(f"{ler('I')[0]}Q")
+            tipo, deslocamento = ler("IQ")
+            if tipo not in (F32, Q2_0):  # B11
+                raise ErroConversao(f"tensor {nome} de tipo {tipo}; só F32 e Q2_0")
+            if tipo == Q2_0 and dimensoes[0] % 64:
+                raise ErroConversao(f"tensor {nome} com largura {dimensoes[0]}, que não é múltipla de 64")
+            infos.append((nome, dimensoes[::-1], tipo, deslocamento))
+        alinhamento = kv.get("general.alignment", 32)
+        base = -(-f.tell() // alinhamento) * alinhamento
+    return kv, {n: Tensor(tuple(forma), tipo, base + d) for n, forma, tipo, d in infos}
+
+
+def ler_tensor(caminho: Path, t: Tensor, nome: str) -> np.ndarray:
+    """F32 como está; Q2_0 ainda empacotado, [saída, blocos] de BLOCO_Q2, que `para_hf` reordena por linha."""
+    with caminho.open("rb") as f:
+        f.seek(t.inicio)
+        bruto = f.read(t.bytes)
+    if len(bruto) != t.bytes:
+        raise ErroConversao(f"tensor {nome} cortado: {len(bruto)} de {t.bytes} bytes")
+    if t.tipo == F32:
+        return np.frombuffer(bruto, "<f4").reshape(t.forma)
+    return np.frombuffer(bruto, BLOCO_Q2).reshape(t.forma[0], t.forma[1] // 64)
+
+
+def desempacotar(blocos: np.ndarray) -> np.ndarray:
+    """Os pesos de blocos Q2_0, como `dequantize_row_q2_0` do llama.cpp."""
+    q = (blocos["q"][..., None] >> np.array([0, 2, 4, 6], np.uint8)) & 3
+    pesos = (q.reshape(*blocos.shape, 64).astype(np.float32) - 1) * blocos["d"].astype(np.float32)[..., None]
+    return pesos.reshape(*blocos.shape[:-1], -1)
+
+
+def configuracao(kv: dict, tensores: dict[str, Tensor]) -> dict:
+    """Os argumentos de Qwen3_5TextConfig, tirados dos metadados do GGUF."""
+    if kv.get("general.architecture") != "qwen35":
+        raise ErroConversao(f"arquitetura {kv.get('general.architecture')!r}; esperada 'qwen35'")
+    p = {c.removeprefix("qwen35."): v for c, v in kv.items() if c.startswith("qwen35.")}
+    n, dk = p["block_count"], p["ssm.state_size"]
+    nv = p["ssm.time_step_rank"]
+    cabeca = p["attention.key_length"]
+    return {
+        "vocab_size": tensores["token_embd.weight"].forma[0],
+        "hidden_size": p["embedding_length"],
+        "intermediate_size": p["feed_forward_length"],
+        "num_hidden_layers": n,
+        "num_attention_heads": p["attention.head_count"],
+        "num_key_value_heads": p["attention.head_count_kv"],
+        "head_dim": cabeca,
+        "rms_norm_eps": p["attention.layer_norm_rms_epsilon"],
+        "max_position_embeddings": p["context_length"],
+        "linear_conv_kernel_dim": p["ssm.conv_kernel"],
+        "linear_key_head_dim": dk,
+        "linear_value_head_dim": p["ssm.inner_size"] // nv,
+        "linear_num_key_heads": p["ssm.group_count"],
+        "linear_num_value_heads": nv,
+        "layer_types": ["full_attention" if f"blk.{i}.attn_q.weight" in tensores else "linear_attention" for i in range(n)],
+        "rope_parameters": {
+            "rope_type": "default",
+            "rope_theta": p["rope.freq_base"],
+            "partial_rotary_factor": p["rope.dimension_count"] / cabeca,
+            "mrope_section": list(p["rope.dimension_sections"])[:3],
+        },
+        "tie_word_embeddings": False,
+    }
