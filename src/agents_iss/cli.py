@@ -693,7 +693,7 @@ def _analisador() -> argparse.ArgumentParser:
     procura = agentes.add_parser("investigar", help="procura na internet a lei do ISS de um município (RF-25)")
     procura.add_argument("--municipio", type=int, action="append", required=True, help="código IBGE; repetível")
     procura.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
-    procura.add_argument("--passos", type=int, default=15, help="limite por município")
+    procura.add_argument("--passos", type=int, default=20, help="limite por município")
     procura.add_argument("--ao-mesmo-tempo", type=int, default=4, help="municípios em paralelo, um site por tarefa")
     procura.add_argument("--fotografias", type=Path, default=coleta.PASTA_PADRAO)
     procura.add_argument("--spec", type=Path, default=Path("SPEC.md"))

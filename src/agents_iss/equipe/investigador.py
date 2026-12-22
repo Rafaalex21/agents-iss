@@ -36,8 +36,9 @@ TIPOS = ("codigo_tributario", "lei_iss", "tabela_aliquotas")
 MAX_RESULTADOS = 20
 MAX_LINKS = 40
 RESULTADO = 5000  # letras de um resultado recente; os antigos encolhem para ANTIGO (IV09)
-ANTIGO = 1200
+ANTIGO = 900
 RECENTES = 2
+TEMPERATURA_NA_REPETICAO = 0.8
 _UM_OCR = threading.Lock()  # o OCR usa todos os núcleos: uma página por vez
 
 SISTEMA = """Você procura na internet a lei que fixa as alíquotas do ISS de um município brasileiro. A cada passo, escolha UMA ferramenta.
@@ -197,10 +198,16 @@ class Ferramentas:
         novos = [u for u in links if _chave(u) not in self.listados]
         novos.sort(key=lambda u: (_chave(u) in self.presentes, not _INTERESSA.search(f"{links[u]} {u}")))
         self.presentes.update(map(_chave, links))
-        novos = novos[:MAX_LINKS]
-        self.listados.update(map(_chave, novos))
-        self.vistos.update(novos)
-        return "\n".join(f"- {links[u] or '(sem texto)'} | {u}" for u in novos)
+        linhas: list[str] = []
+        for u in novos[:MAX_LINKS]:
+            linhas.append(f"- {links[u] or '(sem texto)'} | {u}")
+            if sum(map(len, linhas)) > RESULTADO - 700:  # o que não cabe no resultado não conta como mostrado
+                break
+        mostrados = novos[: len(linhas)]
+        self.listados.update(map(_chave, mostrados))
+        self.vistos.update(mostrados)
+        faltam = len(novos) - len(linhas)  # IV17
+        return "\n".join(linhas) + (f"\nFaltam {faltam} links; use listar_links de novo nesta página para ver os seguintes." if faltam else "")
 
     def abrir(self, url: str) -> str:
         d, nota = self._baixar(url), ""
@@ -298,10 +305,12 @@ def investigar(cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, n
     r = Resultado(codigo)
     historico: list[tuple[str, str]] = []
     feitas: set[tuple] = set()
-    desistiu = False
+    desistiu = repetiu = False
     for restam in range(passos, 0, -1):
         pedido, inicio = _pedido(nome, uf, f, historico, restam), time.monotonic()
-        bruta = cliente.conversar(modelo, [{"role": "system", "content": SISTEMA}, {"role": "user", "content": pedido}], ESQUEMA)
+        bruta = cliente.conversar(modelo, [{"role": "system", "content": SISTEMA}, {"role": "user", "content": pedido}], ESQUEMA,
+                                   *((TEMPERATURA_NA_REPETICAO, restam) if repetiu else ()))  # fmt: skip
+        repetiu = False
         r.passos.append(("investigador", pedido, bruta, time.monotonic() - inicio))
         acao = _acao(bruta)
         if acao is None:
@@ -323,10 +332,11 @@ def investigar(cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, n
             # IV06, IV07, IV14
             resultado = f"Esse documento {documento}; procure outro." if documento else "Esse documento ainda não foi aberto. Abra antes de propor."
         elif (nome_da_acao, alvo) in feitas:
-            resultado = "Isso já foi feito; veja o resultado acima e tente outra coisa."  # IV05
+            resultado, repetiu = "Isso já foi feito; veja o resultado acima e tente outra coisa.", True  # IV05
         else:
-            feitas.add((nome_da_acao, alvo))
             resultado = f.executar(acao)
+            if "\nFaltam " not in resultado:  # IV17: a página com links por mostrar pode ser listada de novo
+                feitas.add((nome_da_acao, alvo))
             r.passos.append(("ferramenta", json.dumps(acao, ensure_ascii=False), resultado, time.monotonic() - inicio))
         historico.append((f"{nome_da_acao} {alvo or ''}".strip(), resultado))
     return r
@@ -349,7 +359,7 @@ def _gravar(caminho: Path, execucao: int, r: Resultado) -> None:
 
 def rodar(
     caminho: Path, spec: Path, config: llm.ArquivoModelos, nome_modelo: str, coleta: ArquivoColeta, pasta: Path,
-    codigos: list[int], passos: int = 12, trabalhadores: int = 1,
+    codigos: list[int], passos: int = 20, trabalhadores: int = 1,
     resolve: Callable[[str], bool] = tem_dns, origem_de: Callable[[str], str] = lambda h: f"https://{h}",
     oficial: Callable[[str], bool] = orgao_publico, leitor: ocr.Leitor | None = None,
 ) -> Resumo:  # fmt: skip

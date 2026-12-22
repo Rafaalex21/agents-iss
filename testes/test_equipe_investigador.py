@@ -1,4 +1,4 @@
-"""F8 · Investigador (RF-24, RF-25, RF-29, RNF-07): modos IV01 a IV16 de MODOS_DE_FALHA.md.
+"""F8 · Investigador (RF-24, RF-25, RF-29, RNF-07): modos IV01 a IV17 de MODOS_DE_FALHA.md.
 
 Os sites são servidores nesta máquina, no lugar dos endereços públicos, e anotam cada pedido que recebem. O modelo é o
 llama-swap falso do conftest: cada item de `respostas` é uma ação.
@@ -84,8 +84,11 @@ def cidade(rede, com_banco, llama):
                 resolve=lambda h: h in rede.sites, origem_de=rede.origem, oficial=rede.oficial, leitor=leitor,
             )  # fmt: skip
 
+        def corpos(self) -> list[dict]:
+            return llama.de("/v1/chat/completions")
+
         def pedidos(self) -> list[str]:
-            return [c["messages"][-1]["content"] for c in llama.de("/v1/chat/completions")]
+            return [c["messages"][-1]["content"] for c in self.corpos()]
 
     return Cidade()
 
@@ -155,6 +158,8 @@ def test_iv05_acao_repetida_nao_e_refeita_e_o_limite_encerra(cidade):
     assert cidade.camara.caminhos.count(caminho_api("tribut")) == 1
     assert len(cidade.pedidos()) == 4
     assert "já foi feito" in cidade.pedidos()[2]
+    temperaturas = [c["temperature"] for c in cidade.corpos()]
+    assert temperaturas[:2] == [0, 0] and temperaturas[2] > 0
 
 
 def test_iv06_so_propoe_documento_aberto(cidade):
@@ -213,6 +218,16 @@ def test_iv15_o_menu_repetido_nao_volta_na_lista(cidade):
     )  # fmt: skip
     lista = cidade.pedidos()[2].split("Passo 2")[1]
     assert "/ctm" in lista and "/menu/" not in lista
+
+
+def test_iv17_o_resto_dos_links_vem_na_chamada_seguinte(cidade):
+    leis = [(f"/lei/{n}", f"Lei municipal número {n}, que dispõe sobre assunto do município") for n in range(100)]
+    cidade.site.rotas["/"] = (200, pagina(*leis), "text/html")
+    cidade.investigar(*[acao("listar_links", endereco=cidade.inicio)] * 4, passos=4)
+    _, a, b, c = cidade.pedidos()
+    assert "/lei/0\n" in a and "/lei/99" not in a and "Faltam" in a
+    vistos = {n for n in range(100) if any(f"/lei/{n}\n" in p + "\n" for p in (a, b, c))}
+    assert vistos == set(range(100))
 
 
 @pytest.mark.parametrize("termo", ["1829/1993", "Lei 1.829/93", "lei nº 1829 de 1993"])
