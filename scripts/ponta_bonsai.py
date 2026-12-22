@@ -4,6 +4,7 @@ Uso, com o llama-swap sem modelos na GPU:
   .venv/Scripts/python scripts/ponta_bonsai.py SAIDA.json --adaptador ADAPTADOR.gguf [--nivel 2|3|4]
       [--candidatos-de dados/treino/reranker/ponta.json]
   Mistura de adaptadores: --adaptador A.gguf B.gguf --escalas 0.75 0.25
+  --sem-gabarito roda os outros pares e lista onde os dois lados diferem; ali não há como dizer qual está certo.
 
 Sobe um llama-server próprio na porta 8091, com os mesmos parâmetros do perfil do Bonsai no llama-swap mais
 `--lora`, e muda só a escala do adaptador por pedido: 0 é o Bonsai base, 1 é o ajustado. Os candidatos são os do
@@ -35,6 +36,7 @@ a.add_argument("--adaptador", type=Path, nargs="+", required=True)
 a.add_argument("--escalas", type=float, nargs="+", help="a escala de cada adaptador no lado ajustado; sem ela, 1")
 a.add_argument("--nivel", type=int, default=2, choices=(2, 3, 4))
 a.add_argument("--candidatos-de", type=Path, default=Path("dados/treino/reranker/ponta.json"))
+a.add_argument("--sem-gabarito", action="store_true", help="os pares que não estão no gabarito, em vez dos que estão")
 args = a.parse_args()
 args.escalas = args.escalas or [1.0] * len(args.adaptador)
 if len(args.escalas) != len(args.adaptador):
@@ -79,7 +81,9 @@ nomes = dict(con.execute("SELECT codigo_ibge, nome || '/' || uf FROM municipio")
 descricoes = dict(con.execute("SELECT subitem_lc116, descricao FROM servico"))
 gabarito = {f"{c} {s}": v for c, s, v in con.execute("SELECT codigo_ibge, subitem_lc116, aliquota FROM gabarito")}
 candidatos = json.loads(args.candidatos_de.read_text(encoding="utf-8"))
-pares = [(f"{c} {s}", c, s) for c, s in extrator._pares(con, [], []) if f"{c} {s}" in gabarito]
+pares = [(f"{c} {s}", c, s) for c, s in extrator._pares(con, [], []) if (f"{c} {s}" in gabarito) != args.sem_gabarito]
+if args.sem_gabarito:  # sem trecho de lei o modelo não é chamado, e os dois lados não têm como diferir
+    pares = [p for p in pares if candidatos[p[0]]["ids_antes"]]
 res = json.loads(args.saida.read_text(encoding="utf-8")) if args.saida.exists() else {}
 
 
@@ -109,12 +113,23 @@ try:
                        "evidencia": t.conferencia.evidencia,
                        "enviados": len(t.enviados)}  # fmt: skip
             gravar()
-        v = gabarito[chave]
+        v = gabarito.get(chave)
         print(n, nomes[codigo], subitem, "gabarito", v, "| base", r["base"]["situacao"], r["base"]["aliquota"],
               "| ajustado", r["ajustado"]["situacao"], r["ajustado"]["aliquota"], flush=True)  # fmt: skip
 finally:
     servidor.terminate()
     servidor.wait(60)
+
+if args.sem_gabarito:
+    # Sem a alíquota certa, só dá para contar onde a resposta que valeria muda.
+    vale = {c: [r[x]["aliquota"] if r[x]["situacao"] == "com evidência" else None for x in ("base", "ajustado")]
+            for c, r in res.items()}  # fmt: skip
+    print(f"{len(pares)} pares sem gabarito: com evidência, base {sum(v[0] is not None for v in vale.values())}, "
+          f"ajustado {sum(v[1] is not None for v in vale.values())}")  # fmt: skip
+    for chave, codigo, subitem in pares:
+        if vale[chave][0] != vale[chave][1]:
+            print(f"  mudou: {nomes[codigo]} {subitem}: {vale[chave][0]} -> {vale[chave][1]}")
+    raise SystemExit
 
 base = sum(certo(res[p[0]]["base"], gabarito[p[0]]) for p in pares)
 ajustado = sum(certo(res[p[0]]["ajustado"], gabarito[p[0]]) for p in pares)

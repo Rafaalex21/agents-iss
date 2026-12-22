@@ -247,25 +247,36 @@ def _numero_citado(citado: str, por_id: dict) -> str | None:
 
 _CODIGO = re.compile(r"(?<![\d.])(\d{1,2})\.(\d{2})(?![\d.])")
 _ITENS = re.compile(r"\bitens?\s+((?:\d{1,2}(?![\d.])(?:\s*(?:,|\be\b)\s*)?)+)", re.I)
+_ITEM = re.compile(r"\bitem\s+(\d{1,2})(?!\d|\.\d)", re.I)  # A48
+# A49: só depois de "subitem" ou "subitens" um número com uma casa, como 11.2, é código
+_SUBITENS = re.compile(r"\bsubite(?:m|ns)\s+((?:\d{1,2}\.\d{1,2}(?!\d|\.\d)(?:\s*(?:,|;|\be\b)\s*)*)+)", re.I)
 
 
 _EXCECAO = re.compile(r"\b(?:exceto|salvo|com\s+(?:a\s+)?exce[çc][ãa]o)\b", re.I)  # A41, A44
 
 
+def _codigos(lista: str) -> set[tuple[int, int]]:
+    achados = _CODIGO.findall(lista)
+    for m in _SUBITENS.finditer(lista):
+        achados += re.findall(r"(\d+)\.(\d+)", m.group(1))
+    return {(int(i), int(s)) for i, s in achados}
+
+
 def enumera(evidencia: str) -> bool:
     """A evidência lista dois ou mais subitens, ou itens: costuma ser o caso de uma alíquota própria."""
     lista = _EXCECAO.split(evidencia, maxsplit=1)[0]
-    return len(set(_CODIGO.findall(lista))) >= 2 or bool(_ITENS.search(lista))
+    return len(_codigos(lista)) >= 2 or bool(_ITENS.search(lista))
 
 
 def fora_da_lista(evidencia: str, subitem: str) -> bool:
     """A24: a evidência enumera subitens ou itens e não cita o subitem pedido nem o item dele."""
     lista = _EXCECAO.split(evidencia, maxsplit=1)[0]
-    codigos = {(int(i), int(s)) for i, s in _CODIGO.findall(lista)}
+    codigos = _codigos(lista)
     itens = {int(n) for m in _ITENS.finditer(lista) for n in re.findall(r"\d+", m.group(1))}
     if len(codigos) < 2 and not itens:
         return False
     item, sub = (int(x) for x in subitem.split("."))
+    itens |= {int(n) for n in _ITEM.findall(lista)}  # A48: cita o item, mas sozinho não faz da evidência uma lista
     return (item, sub) not in codigos and item not in itens
 
 

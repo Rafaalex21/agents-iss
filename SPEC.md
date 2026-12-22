@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.30.0
+versao: 0.32.0
 status: Rascunho
 atualizado: 2026-12-22
 ---
@@ -460,7 +460,8 @@ agents-iss/
 | D-33 | O Bonsai ajustado na T-28 fica guardado e não entra no uso; o modelo principal segue o Bonsai sem adaptador. O treino rodou na RX 9070 local, e não no Kaggle, com até 2.048 fichas por exemplo | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais no nível 2 (165 contra 159), mas perde 5 pares e erra mais com evidência (16 contra 10); no nível 4 empata nos acertos (172 contra 173), perde 4 pares e erra mais (19 contra 15). As perdas são em Vitória, onde o ajustado toma a alíquota reduzida e condicionada do art. 35 (2,5% para quem tem certificado de qualidade) pela regra do item 1. Com a marca da D-34 ele passa o base nos dois níveis (168 contra 159 e 176 contra 174), mas ainda perde o 8.02 de Vitória em ambos. Números do nível 4 corrigidos em 21/12/2026 (A46). A GPU local evitou a cota do Kaggle e deixou retomar do checkpoint sem limite de sessão; acima de 2.048 fichas o Windows pagina a memória da GPU e o passo passa de 17 s para 40 s | Tomada |
 | D-34 | O pedido marca também o trecho cuja alíquota só vale para o contribuinte que cumpre condições (A45) | Regra do autor: só entra o que não piora nenhum caso. Com a marca, o Bonsai sem adaptador não muda em nenhum par no nível 2 (159 certos) e ganha 1 no nível 4 (173 para 174), sem perda nem erro novo. A regra foi escrita depois de ver o erro de Vitória no gabarito e só marca um trecho nos 30 municípios, então o ganho não prova que ela generaliza | Tomada |
 | D-35 | A alíquota de uma redução que só vale sob condição (programa, imóvel, prazo do benefício) é marcada no pedido e recusada na conferência (A47) | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito nenhum acerto muda, e os erros com evidência do Bonsai sem adaptador caem de 15 para 12 no nível 4. Dos achados já gravados, a regra recusa 100 que citam as notas de Salvador, todos errados contra o gabarito, e nenhum certo. Também marca duas leis de Água Boa/MT, fora dos 30 municípios | Tomada |
-| D-36 | O adaptador do DPO (T-48) fica guardado e não entra no uso sozinho. A mistura de 75% do ajuste da T-28 com 25% do DPO é candidata a entrar só no nível 2, que é o nível em uso (D-29); até a decisão do autor, segue o Bonsai sem adaptador | Regra do autor: só entra o que não piora nenhum caso. O DPO para de cair na alíquota condicionada, mas troca a regra geral por `não encontrou` e perde 58 pares do gabarito no nível 2 e 62 no nível 4. A mistura, escolhida na validação e fora dos 30 municípios, ganha 8 pares e não perde nenhum no nível 2 (167 contra 159), com 8 erros com evidência contra 10; no nível 4 ganha 2 e perde 5, e ali não entra | Aberta |
+| D-36 | Nem o adaptador do DPO (T-48) nem a mistura de 75% do ajuste da T-28 com 25% do DPO entram no uso; os dois ficam guardados, e segue o Bonsai sem adaptador | Regra do autor: só entra o que não piora nenhum caso. O DPO sozinho troca a regra geral por `não encontrou` e perde 58 pares do gabarito no nível 2 e 62 no nível 4. A mistura chegou perto: no nível 2 ganha 8 pares do gabarito e não perde nenhum, e fora dele melhora 5 dos 206 pares com trechos, mas piora 1, o 14.01 de Porto Alegre, em que dá os 2% da manutenção de elevadores no lugar da regra geral de 5%. No nível 4 perde 5 pares do gabarito e ganha 2 | Tomada |
+| D-37 | A conferência passa a ler `item N` no singular e, depois de `subitem` ou `subitens`, o código com um dígito (`11.2` por 11.02) nas evidências que enumeram subitens (A48, A49) | Regra do autor: só entra o que não piora nenhum caso. Reconferidas as 16 execuções gravadas dos níveis 0 a 2 (6.243 respostas), nenhum par do gabarito muda, 6 respostas certas passam a valer e 11 erradas deixam de valer, todas de Fortaleza, conferidas com o art. 245 do código | Tomada |
 
 ## 14. Riscos
 
@@ -832,7 +833,24 @@ Nos 254 pares do gabarito, com os mesmos candidatos e todas as marcas em uso (A4
 
 **Mistura.** No nível 2 ganha 8 pares (Macapá 1.04, 1.05 e 1.09; Salvador 1.04, 1.07 e 8.02; Boa Vista 4.03; Porto Alegre 1.08), não perde nenhum e não cria erro novo. Não perde o 8.02 de Vitória, o par que mantinha o ajuste da T-28 fora do uso. No nível 4 ganha 2 e perde 5 (Aracaju 1.07, Boa Vista 17.06, Macapá 7.02, Vitória 11.02 e 15.01), todos para `não encontrou`.
 
-Ressalvas: o gabarito já serviu para medir várias versões, e quanto mais versões passam por ele, maior a chance de uma parecer boa por acaso; os 8 ganhos vêm de 4 municípios; e os pares da execução sem alíquota no gabarito não foram medidos com a mistura. **O DPO não entra em uso; a entrada da mistura no nível 2 depende da decisão do autor (D-36).**
+Ressalvas: o gabarito já serviu para medir várias versões, e quanto mais versões passam por ele, maior a chance de uma parecer boa por acaso; os 8 ganhos vêm de 4 municípios; e o gabarito não cobre 346 dos 600 pares.
+
+**Mistura fora do gabarito.** Desses 346 pares, 140 não têm nenhum trecho de lei coletado e o modelo nem é chamado. Nos outros 206, no nível 2, a resposta mudou em 6. Sem gabarito, cada uma foi conferida com o texto dos trechos pelo agente de desenvolvimento, sem revisão humana:
+
+| Par | Base | Mistura | O que diz a lei coletada |
+|---|---|---|---|
+| Recife 10.05 | não encontrou | 5% | Regra geral de 5% no art. 115; o trecho do item 10 remete à Lei 17.237/2006, que reduz a alíquota da intermediação e não foi coletada |
+| Recife 17.19 | não encontrou | 5% | Regra geral de 5% no art. 115 |
+| Campinas 8.02 | 2%, recusada | 5% | 2% só para ensino a distância; o resto cai na regra geral de 5% |
+| Campinas 10.05 | 2%, recusada | 5% | 2% só para vales e plataformas pela internet; o resto cai na regra geral de 5% |
+| Belo Horizonte 1.01 | 5% com evidência | 2,5%, recusada | 2,5% para o item 1: o base erra, e a mistura acerta mas é recusada pela conferência |
+| Porto Alegre 14.01 | 5% com evidência | 2% com evidência | Regra geral de 5%, e 2% só para manutenção de elevadores: a mistura erra |
+
+O erro de Porto Alegre é um tipo que os pares do DPO não cobrem: a alíquota menor não depende de condição do contribuinte, e sim de só uma parte dos serviços do subitem. **Pela regra do autor, nem o DPO nem a mistura entram em uso (D-36).**
+
+**Item no singular e subitem de um dígito na conferência (A48, A49, 22/12/2026).** A mesma leitura achou duas recusas erradas da conferência. Numa evidência que enumera subitens, ela não reconhecia `item 1`, no singular (Belo Horizonte 1.01), nem o subitem com um só dígito depois do ponto, como `11.2` por 11.02 (Fortaleza). O segundo defeito também deixava passar resposta errada: numa lista só com códigos assim (`8.1, 11.2, 11.3, 16.1 e 16.2`), a conferência não via lista nenhuma e aceitava os 2% para um subitem de fora.
+
+As 16 execuções dos níveis 0 a 2 (6.243 respostas) foram reconferidas numa cópia do banco com a regra antiga e com a nova: 6 respostas do 11.02 passam a valer, com os 2% que a lei dá, e 11 de outros subitens de Fortaleza (1.01, 1.08, 8.02, 10.05, 17.01 e 17.14) deixam de valer, porque a lei os deixa na regra geral de 5%. Nenhum par do gabarito muda, nem os 1.634 rótulos de treino com evidência. Com o Bonsai no nível 2, o efeito é de 1 par, o 11.02 de Fortaleza. O 1.01 de Belo Horizonte só ganharia com a mistura, que segue fora do uso: o 14.01 de Porto Alegre continua errado nela. As execuções do banco não foram alteradas. **A correção entra em uso (D-37).**
 
 **Critério de saída**
 

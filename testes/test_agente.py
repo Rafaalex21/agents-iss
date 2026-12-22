@@ -435,6 +435,45 @@ def test_a24_subitem_fora_da_lista_da_evidencia(par, llama, texto, aliquota, sit
     assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
 
 
+LISTA_BH = "II - 2,5% (dois e meio por cento) para os serviços inseridos no item {} e nos subitens 7.01, 7.03, 7.20 e 10.01 da Lista"
+LISTA_FORTALEZA = "I – 2% (dois por cento) sobre os serviços constantes dos subitens {} da lista de serviços do Anexo I;"
+
+
+@pytest.mark.parametrize(
+    ("texto", "aliquota", "situacao"),
+    [
+        (LISTA_BH.format("1"), 2.5, "com evidência"),
+        (LISTA_BH.format("01"), 2.5, "com evidência"),
+        (LISTA_BH.format("4"), 2.5, "sem evidência"),
+        (LISTA_BH.format("1.03"), 2.5, "sem evidência"),
+        (LISTA_BH.format("10"), 2.5, "sem evidência"),
+        ("O item 4 da tabela traz a alíquota de 2% (dois por cento) do licenciamento de programas.", 2, "com evidência"),
+    ],
+)
+def test_a48_item_no_singular_conta_como_citado(par, llama, texto, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
+
+
+@pytest.mark.parametrize(
+    ("texto", "aliquota", "situacao"),
+    [
+        (LISTA_FORTALEZA.format("8.1, 1.5, 11.3, 4.22 e 4.23"), 2, "com evidência"),
+        (LISTA_FORTALEZA.format("8.1, 11.2, 11.3, 16.1 e 16.2"), 2, "sem evidência"),
+        (LISTA_FORTALEZA.format("8.1, 1.50 e 16.2"), 2, "sem evidência"),
+        ("A alíquota do licenciamento de programas é de 2.5% (dois e meio por cento), e a multa é de 1.2 ou 3.4 UFM.", 2.5,
+         "com evidência"),
+    ],
+)  # fmt: skip
+def test_a49_subitem_com_um_digito_depois_do_ponto(par, llama, texto, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
+
+
 def pedidos_de_chat(llama):
     return llama.de("/v1/chat/completions")
 
@@ -630,7 +669,7 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("; regra geral, alíquota com condição, condição do contribuinte e redução com condição marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota de programa de incentivo nem de redução com condição e sem prazo como alíquota")
+    assert tecnicas.endswith("; regra geral, alíquota com condição, condição do contribuinte e redução com condição marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota de programa de incentivo nem de redução com condição e sem prazo como alíquota, com o item no singular e o subitem de um dígito lidos na lista")
 
 
 def test_a34_regra_geral_marcada_no_pedido(par, llama):
