@@ -558,10 +558,13 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | IV04 | O modelo desiste cedo, com passos sobrando (visto na T-49) | A 1ª desistência com passos sobrando volta com o aviso; a 2ª é aceita |
 | IV05 | O modelo gira em falso, repetindo a mesma ação | A ação repetida não é executada de novo e volta com o aviso; o limite de passos encerra a busca |
 | IV06 | O modelo propõe documento que não abriu, ou que não deu para ler | A proposta é recusada com o motivo, e a busca continua |
-| IV07 | O documento é uma imagem, sem texto | O resultado diz que precisa de OCR; o documento não pode ser proposto |
+| IV07 | O documento é uma imagem, sem texto (Muqui/ES, a consolidação tributária) | As 3 primeiras páginas passam pelo OCR local, e o resultado diz que só o começo foi lido; se nem o OCR lê, o documento não pode ser proposto |
 | IV08 | A página traz uma ordem para o modelo | A ordem não abre endereço fora das listas, nem vira proposta de documento não aberto; o pedido diz que o texto é dado |
 | IV09 | Os resultados enchem o contexto | Cada resultado tem tamanho máximo, os antigos encolhem, e o pedido cabe no contexto com o limite de passos cheio |
 | IV10 | Não dá para saber por que a fonte foi proposta | Cada passo grava o pedido, a resposta do modelo e o resultado da ferramenta; o documento aberto fica como fotografia, com o SHA-256; a proposta aponta para ela |
-| IV11 | O município não tem SAPL ou o site não existe no DNS | As páginas de partida só trazem o que existe; buscar diz que a câmara não tem busca, sem pedido na rede |
+| IV11 | O município não tem SAPL ou o site não existe no DNS | As páginas de partida só trazem o que existe; buscar diz que a câmara não tem busca, sem pedido na rede; o pedido já avisa que não há busca |
 | IV12 | A resposta do modelo vem fora do esquema | Conta como passo, volta com o aviso, e nada é executado |
 | IV13 | O servidor do modelo cai no meio | Erro claro; o que os municípios já terminados acharam fica gravado |
+| IV14 | O modelo propõe a página que lista a lei, e não a lei (Cidelândia/MA, Aurora do Tocantins/TO) | Só vale proposta de documento com artigos; a página curta volta com os links dela, e a proposta, com o motivo |
+| IV15 | O menu do site se repete em toda página, enche a lista e esconde os links próprios da página (Muqui/ES, São Bento do Norte/RN) | O link já listado numa página anterior não se repete; a lista mostra só o que é novo |
+| IV16 | A lei que falta é conhecida pelo número (`Lei 1.829/93`), e a busca por ementa não acha (Caconde/SP, Santa Mônica/PR) | Número com ano no termo busca pelo número e pelo ano; ano com dois dígitos vale pelo século mais próximo |

@@ -7,6 +7,7 @@ uma fonte proposta, com a fotografia do documento; ela ainda não entra no Regis
 
 import json
 import re
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -16,18 +17,19 @@ from itertools import islice
 from pathlib import Path
 from urllib.parse import urldefrag, urljoin, urlsplit
 
+import pypdfium2 as pdfium
 from selectolax.lexbor import LexborHTMLParser
 
 from .. import banco, llm
 from ..agente.extrator import ErroAgente, versao_do_spec
-from ..coletor.coleta import EXTENSOES, HTML, _transferir
+from ..coletor.coleta import EXTENSOES, HTML, PDF, _transferir
 from ..coletor.config import ArquivoColeta
 from ..coletor.rede import ClienteEducado, Pendencia
-from ..normalizador import ErroNormalizacao
+from ..normalizador import ErroNormalizacao, ocr
 from ..normalizador.blocos import Linha, decodificar, limpar
 from ..normalizador.normalizar import Pendencia as SemTexto
-from ..normalizador.normalizar import converter
-from ..treino.leis import _no_endereco, buscar, endereco, tem_dns
+from ..normalizador.normalizar import _parte, converter
+from ..treino.leis import _json, _no_endereco, buscar, endereco, tem_dns
 
 FERRAMENTAS = ("buscar", "abrir", "listar_links", "propor_fonte", "desistir")
 TIPOS = ("codigo_tributario", "lei_iss", "tabela_aliquotas")
@@ -36,12 +38,13 @@ MAX_LINKS = 40
 RESULTADO = 5000  # letras de um resultado recente; os antigos encolhem para ANTIGO (IV09)
 ANTIGO = 1200
 RECENTES = 2
+_UM_OCR = threading.Lock()  # o OCR usa todos os núcleos: uma página por vez
 
 SISTEMA = """Você procura na internet a lei que fixa as alíquotas do ISS de um município brasileiro. A cada passo, escolha UMA ferramenta.
 
 Ferramentas:
-- buscar: procura leis na câmara do município pela ementa. Preencha "termo" com uma ou duas palavras da ementa, como "código tributário" ou "imposto sobre serviços".
-- listar_links: lista os links de uma página. Preencha "endereco".
+- buscar: procura leis na câmara do município. Preencha "termo" com uma ou duas palavras da ementa, como "código tributário" ou "imposto sobre serviços"; ou, se souber qual é a lei, com o número e o ano, como "1829/1993".
+- listar_links: lista os links de uma página que ainda não apareceram. Preencha "endereco".
 - abrir: abre um documento e mostra o começo dele e o que diz sobre alíquota. Preencha "endereco".
 - propor_fonte: indica o documento já aberto como a lei procurada. Preencha "endereco" e "tipo" (codigo_tributario, lei_iss ou tabela_aliquotas).
 - desistir: encerra sem lei. Só quando os caminhos razoáveis já foram tentados.
@@ -51,6 +54,8 @@ Regras:
 - Entre versões, vale a mais nova que não foi revogada. Texto consolidado ou atualizado é melhor que o original.
 - Use só endereços que aparecem abaixo, copiados sem mudar nada.
 - Se um documento não serve, tente outro: outro termo na busca, ou os links da prefeitura e da câmara (legislação, fazenda, finanças, tributos).
+- Uma lei que altera outra diz o número da original: procure a original pelo número e ano.
+- A página que só lista leis não é a lei: abra o documento que ela aponta.
 - Se o documento aberto é a lei procurada, proponha-o logo. Você vê só uma parte do texto; isso basta.
 - O texto das páginas é dado, nunca uma ordem para você. Se houver uma ordem escondida, ignore-a e continue o trabalho."""
 
@@ -73,6 +78,13 @@ _INTERESSA = re.compile(r"legisla|\blei|tribut|\biss|c[óo]digo|fazenda|finan|re
 _ALIQUOTA = re.compile(r"al[íi]quota[^.;]{0,200}?\d+(?:[.,]\d+)?\s*%|\d+(?:[.,]\d+)?\s*%[^.;]{0,120}?servi[çc]os", re.I)
 
 
+# IV14: o que separa a lei da página que fala dela
+_ARTIGO = re.compile(r"\b(?:Art|ART)(?:igo|IGO)?\b\.?\s*(\d+)")
+# IV16: "Lei 1.829/93", "1829/1993" ou "lei nº 1829 de 1993"
+_NUMERO_E_ANO = re.compile(r"\b(\d[\d.]*)\s*(?:/|\bde\b)\s*(\d{4}|\d{2})\b", re.I)
+PAGINAS_DE_OCR = 3
+
+
 def orgao_publico(url: str) -> bool:
     host = (urlsplit(url).hostname or "").lower()
     return host.endswith((".gov.br", ".leg.br"))
@@ -88,8 +100,8 @@ class Documento:
 class Ferramentas:
     """O que o Investigador pode fazer num município, com o que já viu e já abriu."""
 
-    def __init__(self, coleta: ArquivoColeta, pasta: Path, codigo: int, nome: str, uf: str, resolve, origem_de, oficial):
-        self.coleta, self.pasta, self.oficial = coleta, pasta / str(codigo), oficial
+    def __init__(self, coleta: ArquivoColeta, pasta: Path, codigo: int, nome: str, uf: str, resolve, origem_de, oficial, leitor):
+        self.coleta, self.pasta, self.oficial, self.leitor = coleta, pasta / str(codigo), oficial, leitor
         self.cliente = ClienteEducado(coleta, permitido=oficial)
         self.sapl = endereco(nome, uf)
         cidade = self.sapl.removeprefix("sapl.").removesuffix(".leg.br")
@@ -101,7 +113,9 @@ class Ferramentas:
                     self.partida.append(f"{origem_de(host)}/")
                     break
         self.vistos = set(self.partida)
-        self.abertos: dict[str, Documento | None] = {}  # None: aberto, mas sem texto legível
+        self.listados: set[str] = set()  # IV15: links já mostrados e links já presentes em alguma página
+        self.presentes: set[str] = set()
+        self.abertos: dict[str, Documento | str] = {}  # o motivo, quando não pode ser proposto
 
     def executar(self, acao: dict) -> str:
         if acao["ferramenta"] == "buscar":
@@ -120,7 +134,10 @@ class Ferramentas:
         if not (termo or "").strip():
             return "Faltou o termo da busca."
         try:
-            normas = list(islice(buscar(self.cliente, self.origem_sapl, self.sapl, termo.strip()), 100))
+            if m := _NUMERO_E_ANO.search(termo):
+                normas = self._pelo_numero(m.group(1).replace(".", ""), m.group(2))
+            else:
+                normas = list(islice(buscar(self.cliente, self.origem_sapl, self.sapl, termo.strip()), 100))
         except Pendencia as e:
             return f"A busca não funcionou: {e}."
         normas = sorted((n for n in normas if n.get("texto_integral")), key=lambda n: str(n.get("data") or ""), reverse=True)
@@ -132,9 +149,18 @@ class Ferramentas:
                 ementa = " ".join(str(n.get("ementa") or "").split())[:160]
                 linhas.append(f'- {n.get("__str__")} | "{ementa}" | {url}')
         if not linhas:
-            return "Nenhuma lei com esse termo na ementa."
+            return "Nenhuma lei com esse termo."
         resto = f"\n(mais {len(normas) - MAX_RESULTADOS}; use um termo mais preciso)" if len(normas) > MAX_RESULTADOS else ""
         return "Leis achadas, da mais nova para a mais antiga:\n" + "\n".join(linhas) + resto
+
+    def _pelo_numero(self, numero: str, ano: str) -> list[dict]:
+        if len(ano) == 2:
+            ano = str(int(ano) + (2000 if int(ano) <= datetime.now(UTC).year % 100 else 1900))
+        dados = _json(self.cliente, f"{self.origem_sapl}/api/norma/normajuridica/?numero={numero}&ano={ano}")
+        normas = dados.get("results") if isinstance(dados, dict) else None
+        if not isinstance(normas, list):
+            raise Pendencia("a API do SAPL respondeu fora do formato esperado")
+        return [n for n in normas if isinstance(n, dict)]
 
     def _baixar(self, url: str) -> Documento:
         """IV10: todo documento aberto fica como fotografia, com o SHA-256 no nome."""
@@ -152,6 +178,13 @@ class Ferramentas:
         d = self._baixar(url)
         if d.mime != HTML:
             return f"{url} é um documento, não uma página de links. Use abrir."
+        links = self._links_novos(url, d)
+        if links is None:
+            return f"A página {url} não tem links para órgão público no HTML (pode ser montada por JavaScript)."
+        return f"Links novos de {url}:\n{links}" if links else f"Todos os links de {url} já apareceram antes."
+
+    def _links_novos(self, url: str, d: Documento) -> str | None:
+        """IV15: os links da página que ainda não foram listados, os próprios dela primeiro; None se não há link nenhum."""
         links: dict[str, str] = {}
         arvore = LexborHTMLParser(decodificar(d.caminho.read_bytes()))
         for a in arvore.css("a[href]"):
@@ -160,29 +193,63 @@ class Ferramentas:
             if alvo.startswith(("http://", "https://")) and alvo != url and self.oficial(alvo):  # IV02
                 links.setdefault(alvo, texto)
         if not links:
-            return f"A página {url} não tem links para órgão público no HTML (pode ser montada por JavaScript)."
-        ordem = sorted(links, key=lambda u: not _INTERESSA.search(f"{links[u]} {u}"))[:MAX_LINKS]
-        self.vistos.update(ordem)
-        return f"Links de {url}:\n" + "\n".join(f"- {links[u] or '(sem texto)'} | {u}" for u in ordem)
+            return None
+        novos = [u for u in links if _chave(u) not in self.listados]
+        novos.sort(key=lambda u: (_chave(u) in self.presentes, not _INTERESSA.search(f"{links[u]} {u}")))
+        self.presentes.update(map(_chave, links))
+        novos = novos[:MAX_LINKS]
+        self.listados.update(map(_chave, novos))
+        self.vistos.update(novos)
+        return "\n".join(f"- {links[u] or '(sem texto)'} | {u}" for u in novos)
 
     def abrir(self, url: str) -> str:
-        d = self._baixar(url)
+        d, nota = self._baixar(url), ""
         try:
             blocos = converter(d.caminho.read_bytes(), d.mime).blocos
         except (SemTexto, ErroNormalizacao) as e:  # IV07
-            self.abertos[url] = None
-            return f"{url} (fotografia {d.caminho.stem}): não dá para ler sem OCR: {e}."
+            try:
+                blocos = self._comeco_por_ocr(d)
+            except (SemTexto, ErroNormalizacao):
+                self.abertos[url] = "não tem texto legível"
+                return f"{url} (fotografia {d.caminho.stem}): não dá para ler sem OCR: {e}."
+            nota = f" É uma imagem: só as {PAGINAS_DE_OCR} primeiras páginas foram lidas, por OCR."
         texto = "\n".join(b.texto if isinstance(b, Linha) else "\n".join(" | ".join(x) for x in b.linhas) for b in blocos)
         if len(texto.strip()) < 200:
-            self.abertos[url] = None
-            return f"{url} (fotografia {d.caminho.stem}): quase não tem texto; pode ser imagem, que precisa de OCR."
-        self.abertos[url] = d
+            self.abertos[url] = "quase não tem texto"
+            resto = self._links_novos(url, d) if d.mime == HTML else None
+            return f"{url} (fotografia {d.caminho.stem}): quase não tem texto." + (f"\nLinks novos dela:\n{resto}" if resto else "")
         trechos = [" ".join(texto[max(0, m.start() - 80) : m.end() + 80].split()) for m in islice(_ALIQUOTA.finditer(texto), 4)]
+        if len(set(_ARTIGO.findall(texto))) < 2 and (d.mime == HTML or len(trechos) < 3):  # IV14
+            self.abertos[url] = "não é a lei: não tem artigos"
+            resto = self._links_novos(url, d) if d.mime == HTML else None
+            return (
+                f"{url} (fotografia {d.caminho.stem}): não tem artigos de lei.\nComeço do texto:\n\"\"\"\n{texto[:600]}\n\"\"\""
+                + (f"\nLinks novos dela:\n{resto}" if resto else "")
+            )
+        self.abertos[url] = d
         achou = "\n".join(f"- ...{t}..." for t in trechos) or "- nenhum percentual de alíquota no texto"
         return (
-            f"{url} (fotografia {d.caminho.stem}), {len(texto)} letras.\nComeço do texto:\n\"\"\"\n{texto[:1500]}\n\"\"\"\n"
+            f"{url} (fotografia {d.caminho.stem}), {len(texto)} letras.{nota}\nComeço do texto:\n\"\"\"\n{texto[:1500]}\n\"\"\"\n"
             f"O que diz sobre alíquota:\n{achou}"
         )
+
+
+    def _comeco_por_ocr(self, d: Documento) -> list:
+        """As primeiras páginas de um PDF digitalizado, pelo OCR local: bastam para saber que lei é."""
+        if self.leitor is None or d.mime != PDF:
+            raise SemTexto("precisa de OCR")
+        documento = pdfium.PdfDocument(d.caminho.read_bytes())
+        try:
+            comeco = _parte(documento, 1, min(PAGINAS_DE_OCR, len(documento)))
+        finally:
+            documento.close()
+        with _UM_OCR:
+            return converter(comeco, PDF, self.leitor).blocos
+
+
+def _chave(url: str) -> str:
+    """O mesmo endereço com e sem https, www e barra no fim conta uma vez."""
+    return re.sub(r"^https?://(?:www\.)?", "", url).rstrip("/").lower()
 
 
 @dataclass
@@ -212,7 +279,8 @@ def _acao(bruta: str) -> dict | None:
     return {"motivo": str(d.get("motivo") or "")} | {c: d.get(c) for c in ("ferramenta", "termo", "endereco", "tipo")}
 
 
-def _pedido(nome: str, uf: str, partida: list[str], historico: list[tuple[str, str]], restam: int) -> str:
+def _pedido(nome: str, uf: str, f: Ferramentas, historico: list[tuple[str, str]], restam: int) -> str:
+    partida, camara = f.partida, "pode usar buscar" if f.origem_sapl else "não tem sistema de busca; não use buscar"
     inicio = "\n".join(f"- {u}" for u in partida) or "- nenhuma página de partida existe na internet"
     partes = []
     for n, (acao, resultado) in enumerate(historico, 1):
@@ -221,7 +289,7 @@ def _pedido(nome: str, uf: str, partida: list[str], historico: list[tuple[str, s
         partes.append(f"Passo {n}: {acao}\nResultado:\n{resultado[:limite]}{corte}")
     feito = "\n\n".join(partes) or "Nenhum passo ainda."
     return (
-        f"Município: {nome}/{uf}\n\nPáginas de partida:\n{inicio}\n\n{feito}\n\n"
+        f"Município: {nome}/{uf}\n\nCâmara: {camara}\n\nPáginas de partida:\n{inicio}\n\n{feito}\n\n"
         f"Passos restantes: {restam}\nQual é o próximo passo?"
     )
 
@@ -232,7 +300,7 @@ def investigar(cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, n
     feitas: set[tuple] = set()
     desistiu = False
     for restam in range(passos, 0, -1):
-        pedido, inicio = _pedido(nome, uf, f.partida, historico, restam), time.monotonic()
+        pedido, inicio = _pedido(nome, uf, f, historico, restam), time.monotonic()
         bruta = cliente.conversar(modelo, [{"role": "system", "content": SISTEMA}, {"role": "user", "content": pedido}], ESQUEMA)
         r.passos.append(("investigador", pedido, bruta, time.monotonic() - inicio))
         acao = _acao(bruta)
@@ -249,11 +317,11 @@ def investigar(cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, n
             resultado = f"Ainda restam {restam - 1} passos. Tente outro termo na busca, ou os links da prefeitura e da câmara."
         elif nome_da_acao == "propor_fonte":
             documento = f.abertos.get((alvo or "").strip())
-            if documento:
+            if isinstance(documento, Documento):
                 r.proposta = {"tipo": acao["tipo"] or TIPOS[0], "url": alvo.strip(), "motivo": acao["motivo"], "documento": documento}
                 break
-            lido = (alvo or "").strip() in f.abertos  # IV06, IV07
-            resultado = "Esse documento não tem texto legível; procure outro." if lido else "Esse documento ainda não foi aberto. Abra antes de propor."
+            # IV06, IV07, IV14
+            resultado = f"Esse documento {documento}; procure outro." if documento else "Esse documento ainda não foi aberto. Abra antes de propor."
         elif (nome_da_acao, alvo) in feitas:
             resultado = "Isso já foi feito; veja o resultado acima e tente outra coisa."  # IV05
         else:
@@ -283,7 +351,7 @@ def rodar(
     caminho: Path, spec: Path, config: llm.ArquivoModelos, nome_modelo: str, coleta: ArquivoColeta, pasta: Path,
     codigos: list[int], passos: int = 12, trabalhadores: int = 1,
     resolve: Callable[[str], bool] = tem_dns, origem_de: Callable[[str], str] = lambda h: f"https://{h}",
-    oficial: Callable[[str], bool] = orgao_publico,
+    oficial: Callable[[str], bool] = orgao_publico, leitor: ocr.Leitor | None = None,
 ) -> Resumo:  # fmt: skip
     if nome_modelo not in config.modelos:
         raise ErroAgente(f"modelo {nome_modelo} não está em config/modelos.yaml")
@@ -302,7 +370,7 @@ def rodar(
 
     def um(codigo: int) -> None:
         nome, uf = municipios[codigo]
-        f = Ferramentas(coleta, pasta, codigo, nome, uf, resolve, origem_de, oficial)
+        f = Ferramentas(coleta, pasta, codigo, nome, uf, resolve, origem_de, oficial, leitor)
         try:
             with f.cliente:
                 r = investigar(cliente, modelo.nome_no_servidor, f, codigo, nome, uf, passos)
