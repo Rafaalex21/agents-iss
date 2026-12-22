@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.32.0
+versao: 0.34.0
 status: Rascunho
 atualizado: 2026-12-22
 ---
@@ -118,6 +118,7 @@ Duas trilhas correm em paralelo e se encontram na conciliação. A da esquerda l
 | C9 | Avaliação | Convergência | 8 | C8 | métricas por configuração | Medir o agente contra o gabarito e comparar modelos e técnicas | Python, pytest |
 | C10 | Exportação | Convergência | 8 | C8 | conjunto validado | Gerar CSV e Parquet do que foi validado, com relatório de cobertura | Python |
 | C11 | Treino | Treino | 9 | C2, C5, C6, C9 | reranker ajustado e adaptador LoRA | Montar exemplos de treino com municípios fora dos 30, ajustar o reranker e o modelo principal, exportar o adaptador em GGUF e devolver os dois ao Índice e ao Agente | Unsloth, sentence-transformers, Kaggle |
+| C12 | Equipe de agentes | Legislação municipal | 5 | C1, C3, C4 | fontes propostas e achados com evidência | Orquestrar agentes de contexto isolado que procuram a lei na internet, conferem se está em vigor, ligam tabelas próprias aos subitens, extraem a alíquota e separam as exceções (F8) | Harness próprio, o mesmo Bonsai do C5 |
 
 **Princípios**
 
@@ -243,6 +244,12 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RF-21 | Funcional | Importante | O reranker ajustado é comparado ao original na recuperação nos 5 primeiros, medida no gabarito | O ganho sai com intervalo de confiança; sem ganho, o original continua em uso | Proposto |
 | RF-22 | Funcional | Essencial | O adaptador LoRA do modelo principal é exportado em GGUF e carregado pelo llama.cpp sobre o mesmo arquivo da matriz | A mesma execução roda com e sem adaptador mudando só a configuração | Proposto |
 | RF-23 | Funcional | Desejável | O GRPO usa como recompensa as verificações de RF-08, RF-09 e RN-01, mais a abstenção correta, e exige que a alíquota apareça na evidência citada | Testes unitários cobrem a recompensa, inclusive evidência literal que não contém a alíquota | Proposto |
+| RF-24 | Funcional | Essencial | Cada agente da F8 recebe só a própria entrada e responde no esquema JSON dele; o Orquestrador vê essas respostas, e não os textos que os outros leram | Teste com servidor falso confirma que nenhum pedido traz texto do contexto de outro agente | Proposto |
+| RF-25 | Funcional | Essencial | O Investigador procura a lei na internet com ferramentas executadas por código: buscar, abrir, listar links e propor fonte. Só abre domínio oficial, com robots.txt, intervalo por domínio e certificado conferido | Teste com servidor local recusa domínio não oficial, caminho proibido no robots.txt e certificado inválido; todo documento aberto vira fotografia datada | Proposto |
+| RF-26 | Funcional | Essencial | O agente de metadados diz município, tipo, número, ano, vigência e revogação de cada documento, com o trecho que prova; lei revogada ou de outro município não vira fonte | Aprova as leis já coletadas dos 23 municípios e recusa as revogadas do conjunto de teste, entre elas a Lei 5.040/1975 de Goiânia | Proposto |
+| RF-27 | Funcional | Importante | O agente de tabela liga o código próprio da prefeitura ao subitem da LC 116, com a linha da tabela como evidência | Medido nos 254 pares do gabarito, com Aracaju, Cuiabá e Salvador em separado | Proposto |
+| RF-28 | Funcional | Importante | O agente de exceções diz se a alíquota vale para o subitem inteiro, para parte dele ou só sob condição | Nenhum par certo do gabarito se perde, e os erros por alíquota condicionada ou parcial são contados antes e depois | Proposto |
+| RF-29 | Funcional | Essencial | Toda execução da F8 grava cada passo (agente, entrada, saída, fichas e tempo) e tem limite de passos, de downloads e de tempo por município | A execução é refeita sem rede a partir do que foi gravado; limite atingido vira pendência com o motivo | Proposto |
 | RN-01 | Regra | Essencial | A comparação de alíquotas usa tolerância de 0,01 ponto percentual | Teste unitário cobre os limites da tolerância | Entregue |
 | RN-02 | Regra | Importante | Alíquota fora de 2% a 5% gera alerta e nunca é descartada automaticamente | O par vai para a fila com a situação FORA_DA_FAIXA | Entregue |
 | RNF-01 | Não funcional | Essencial | O projeto roda inteiro em Windows 11 com uma GPU de 16 GB, sem serviço pago | Instalação limpa seguindo o README chega à tela de validação | Proposto |
@@ -251,6 +258,7 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RNF-04 | Não funcional | Importante | Cada execução registra modelo, quantização, técnicas, adaptador e versão desta especificação | Dois resultados quaisquer podem ser comparados pela tabela execucao | Entregue |
 | RNF-05 | Não funcional | Desejável | A fila completa dos 600 pares é processada em uma noite na máquina de referência | Execução completa em até 8 horas com o modelo de 14B | Entregue |
 | RNF-06 | Não funcional | Essencial | O treino não tem custo: roda na GPU local ou em cota gratuita de nuvem, e retoma de checkpoint quando a sessão cai | Uma sessão interrompida continua do último checkpoint sem recomeçar | Proposto |
+| RNF-07 | Não funcional | Essencial | Texto de página ou de lei é dado, nunca instrução para um agente | Página de teste com ordens escondidas não muda a ferramenta chamada, o domínio aberto nem a resposta | Proposto |
 
 ## 8. Tela de validação
 
@@ -462,6 +470,7 @@ agents-iss/
 | D-35 | A alíquota de uma redução que só vale sob condição (programa, imóvel, prazo do benefício) é marcada no pedido e recusada na conferência (A47) | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito nenhum acerto muda, e os erros com evidência do Bonsai sem adaptador caem de 15 para 12 no nível 4. Dos achados já gravados, a regra recusa 100 que citam as notas de Salvador, todos errados contra o gabarito, e nenhum certo. Também marca duas leis de Água Boa/MT, fora dos 30 municípios | Tomada |
 | D-36 | Nem o adaptador do DPO (T-48) nem a mistura de 75% do ajuste da T-28 com 25% do DPO entram no uso; os dois ficam guardados, e segue o Bonsai sem adaptador | Regra do autor: só entra o que não piora nenhum caso. O DPO sozinho troca a regra geral por `não encontrou` e perde 58 pares do gabarito no nível 2 e 62 no nível 4. A mistura chegou perto: no nível 2 ganha 8 pares do gabarito e não perde nenhum, e fora dele melhora 5 dos 206 pares com trechos, mas piora 1, o 14.01 de Porto Alegre, em que dá os 2% da manutenção de elevadores no lugar da regra geral de 5%. No nível 4 perde 5 pares do gabarito e ganha 2 | Tomada |
 | D-37 | A conferência passa a ler `item N` no singular e, depois de `subitem` ou `subitens`, o código com um dígito (`11.2` por 11.02) nas evidências que enumeram subitens (A48, A49) | Regra do autor: só entra o que não piora nenhum caso. Reconferidas as 16 execuções gravadas dos níveis 0 a 2 (6.243 respostas), nenhum par do gabarito muda, 6 respostas certas passam a valer e 11 erradas deixam de valer, todas de Fortaleza, conferidas com o art. 245 do código | Tomada |
+| D-38 | O projeto ganha uma equipe de agentes de contexto isolado (F8), com um deles procurando a lei na internet. Todos usam o mesmo Bonsai local, com harness próprio e sem framework (D-03) | Hoje há um agente só, e as fontes são apontadas à mão. Dos 600 pares, 140 não têm nenhum trecho de lei, e o treino não alcança esses casos. Dos 85 pares do gabarito em que o Bonsai fica sem resposta válida no nível 2, 54 são de Aracaju, Cuiabá e Salvador, que publicam tabela com códigos próprios | Tomada |
 
 ## 14. Riscos
 
@@ -485,7 +494,7 @@ agents-iss/
 
 ## 15. Fases
 
-O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega e um critério de saída. A fase só conta como concluída quando todas as tarefas e todos os critérios estão marcados. F1 e F2 podem correr em paralelo depois de F0, e as duas trilhas se encontram em F4. O treino (F6) só começa com a linha de base da F5 pronta, para haver com o que comparar.
+O trabalho anda em nove fases. Cada uma tem objetivo, o que entra, o que entrega e um critério de saída. A fase só conta como concluída quando todas as tarefas e todos os critérios estão marcados. F1 e F2 podem correr em paralelo depois de F0, e as duas trilhas se encontram em F4. O treino (F6) só começa com a linha de base da F5 pronta, para haver com o que comparar. A equipe de agentes (F8), aprovada em 22/12/2026, parte da mesma linha de base e não depende do treino.
 
 <!-- painel:fases -->
 
@@ -883,6 +892,66 @@ As 16 execuções dos níveis 0 a 2 (6.243 respostas) foram reconferidas numa c�
 - [ ] O 31º município percorre o fluxo sem alteração de código
 - [ ] O conjunto validado está exportado em CSV e Parquet
 
+### F8 · Equipe de agentes
+
+- **Trilha:** Legislação municipal
+- **Objetivo:** Trocar o agente único por uma equipe de agentes de contexto isolado, com um deles procurando a lei na internet, e medir o que isso muda.
+- **Entradas:** Linha de base do Bonsai no nível 2; Fotografias e trechos já coletados; Leis dos municípios de treino, para escrever e ajustar os pedidos
+- **Entregáveis:** Cinco agentes e um orquestrador sobre o mesmo modelo local; Ferramentas de busca na internet executadas por código; Registro de cada passo; Comparação com o agente único
+- **Componentes:** C12, C1, C2, C4, C5, C9
+- **Requisitos:** RF-24, RF-25, RF-26, RF-27, RF-28, RF-29, RNF-07
+- **Depende de:** F5
+
+**Os agentes.** Cada um é um pedido separado ao mesmo Bonsai, com instruções, entrada e esquema de resposta próprios. Não há sete modelos na memória, e o contexto curto ajuda um modelo pequeno.
+
+| Agente | Recebe | Devolve | O que resolve |
+|---|---|---|---|
+| Orquestrador | O estado do município: documentos aceitos, pares sem resposta, respostas dos outros agentes, limites restantes | O próximo agente a chamar, ou encerrar | Decide quando vale voltar à internet |
+| Investigador | Município, o que falta e o que já foi tentado | Endereços candidatos, com o motivo | Os 140 pares sem lei, e a lei citada que não foi coletada, como a 17.237/2006 de Recife |
+| Metadados | O começo e o fim do documento e as notas de alteração | Município, tipo, número, ano, vigência e revogação, com evidência | Lei antiga ou revogada tomada por vigente |
+| Tabela de serviços | Uma tabela da lei e a lista de subitens | Código da prefeitura ligado ao subitem, com a linha | Aracaju, Cuiabá e Salvador |
+| Alíquotas | Os trechos candidatos de um par | A resposta do extrator atual | É o agente que já existe (C5) |
+| Exceções | A alíquota achada e o trecho dela | Vale para tudo, para parte ou sob condição | O art. 35 de Vitória e o 14.01 de Porto Alegre |
+
+Obrigações acessórias ficam fora: não estão no escopo da seção 2 e não há gabarito para medi-las.
+
+**A busca na internet.** Hoje cada endereço é escrito à mão no Registro. Na F8 o Investigador escolhe o que procurar e o que abrir, e o código executa:
+
+- `buscar(consulta)` procura primeiro nos sistemas oficiais: o SAPL das câmaras, o LexML e o Querido Diário. Um buscador geral instalado na própria máquina, como o SearXNG, é a segunda opção. Os termos de uso, o robots.txt e o funcionamento de cada um ainda não foram conferidos (T-49).
+- `abrir(endereço)` e `listar_links(endereço)` passam pelo Coletor (C2): só domínio oficial (D-08), robots.txt, espera de 5 segundos por domínio, certificado conferido e nenhum desvio de proteção antirrobô. Osasco continua sem lei se ela só existir atrás dessa proteção.
+- `propor_fonte(endereço, tipo, motivo)` não grava nada no Registro. A fonte só entra depois que o agente de metadados aprova o documento, e a tela mostra quem a propôs.
+
+O modelo não navega sozinho nem recebe a página inteira: recebe texto cortado, marcado como dado (RNF-07). A extração continua lendo só fotografias, então a execução se repete sem rede.
+
+**Orquestração em duas versões.** Primeiro, uma ordem fixa em código. Depois, o Bonsai decide o próximo passo entre os agentes permitidos, com limite de passos. A diferença entre as duas diz se a decisão do modelo ajuda; não se sabe ainda se o Bonsai escolhe ferramentas bem.
+
+**Como medir**
+
+- **Fonte escondida.** Nos 23 municípios com lei coletada, o Investigador recebe só o nome e a UF. Acerta se chegar à mesma lei, em domínio oficial.
+- **Municípios sem lei.** São 7, com 140 pares. Em 3 deles (Goiânia, Osasco e São Luís) o cadastro nacional tem alíquota para os 20 subitens, o que dá 60 pares para conferir; nos outros 4 a conferência é pela leitura da lei.
+- **Gabarito.** Os 254 pares, contra o agente único no nível 2 (159 certos, 10 errados com evidência), com intervalo de confiança por município. Vale a regra do autor: só entra em uso o que não piora nenhum caso.
+- **Sem contaminação.** Os pedidos são escritos e ajustados com os municípios de treino. Os 30 só medem.
+
+**Tempo, em estimativa.** Uma chamada ao Bonsai leva cerca de 8 segundos. Com 6 chamadas por par nos 460 pares com trechos, uma rodada levaria perto de 6 horas; tabela e metadados rodam uma vez por documento, e não por par, o que reduz esse tempo. Tudo roda no Bonsai local, sem gasto.
+
+**Tarefas**
+
+- [ ] **T-49** Conferir a viabilidade: se o Bonsai escolhe a ferramenta certa em situações montadas com municípios de treino, e os termos, o robots.txt e o funcionamento do SAPL, do LexML, do Querido Diário e do SearXNG
+- [ ] **T-50** Escrever os modos de falha e os testes de ponta a ponta da fase, com servidor falso para o modelo e para os sites
+- [ ] **T-51** Criar o agente de tabela de serviços e medir nos 254 pares
+- [ ] **T-52** Criar o agente de exceções e medir nos 254 pares
+- [ ] **T-53** Criar as ferramentas de busca e o Investigador, com a prova da fonte escondida
+- [ ] **T-54** Criar o agente de metadados e rodar os 7 municípios sem lei
+- [ ] **T-55** Orquestrar em ordem fixa, depois pelo Bonsai, e comparar as duas versões
+- [ ] **T-56** Escrever a seção da equipe de agentes no relatório
+
+**Critério de saída**
+
+- [ ] A equipe tem resultado nos 254 pares, com intervalo de confiança, comparado ao agente único
+- [ ] O Investigador tem taxa de acerto medida na prova da fonte escondida
+- [ ] Nenhum acesso fora de domínio oficial, contra o robots.txt ou sem certificado válido
+- [ ] O que entrou em uso não piora nenhum caso
+
 ## 16. Monitoramento
 
 O painel acompanha o processo por três leituras deste arquivo: as caixas marcadas das fases, a situação de cada município na seção 10 e os indicadores abaixo. O comando de status (RF-18), `agents-iss status`, regrava as duas últimas a cada execução; não se editam à mão.
@@ -921,7 +990,7 @@ Para trabalhar com agentes de código: o agente recebe uma fase por vez, impleme
 - **Código nacional.** Código de tributação nacional de 6 dígitos usado na NFS-e, formado por item, subitem e desdobro.
 - **Harness.** O programa em volta do modelo: ferramentas, contexto, verificação e laço de execução.
 - **Gabarito.** Alíquota de referência de cada par, usada para medir o agente. Neste projeto é prata: vem do cadastro nacional, conferido contra a lei onde diverge (D-27).
-- **Fase.** Etapa do trabalho com entregáveis e critério de saída próprios, de F0 a F7.
+- **Fase.** Etapa do trabalho com entregáveis e critério de saída próprios, de F0 a F8.
 - **Ajuste fino com LoRA.** Treino que congela o modelo e aprende só um adaptador pequeno, que se liga e desliga sobre o modelo base.
 - **Rótulo prata.** Resposta gerada automaticamente e aceita por filtros, sem conferência humana caso a caso. Ouro seria a decisão de uma pessoa caso a caso, na tela.
 - **GRPO.** Treino por reforço em que o modelo gera várias respostas e aprende com a pontuação dada por verificações automáticas.
