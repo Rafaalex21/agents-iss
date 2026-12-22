@@ -179,7 +179,9 @@ CREATE TABLE IF NOT EXISTS proposta (
   motivo        TEXT,
   sha256        TEXT NOT NULL,
   tipo_mime     TEXT NOT NULL,
-  caminho_local TEXT NOT NULL
+  caminho_local TEXT NOT NULL,
+  situacao      TEXT NOT NULL DEFAULT 'proposta' CHECK (situacao IN ('proposta', 'aceita', 'recusada')),
+  conferencia   TEXT  -- por que foi aceita ou recusada
 );
 -- B07: a busca pega os trechos do município pela fonte e pelo documento, e as partes do artigo pela ordem
 CREATE INDEX IF NOT EXISTS documento_fonte ON documento (fonte_id);
@@ -215,7 +217,7 @@ def esquema_atual(con: sqlite3.Connection) -> bool:
         and bool(_colunas(con, "gabarito"))
         and "origem_id" in _colunas(con, "execucao")
         and bool(_colunas(con, "passo"))
-        and bool(_colunas(con, "proposta"))
+        and "conferencia" in _colunas(con, "proposta")
     )
 
 
@@ -236,6 +238,10 @@ def _atualizar_esquema(con: sqlite3.Connection) -> None:
     execucao = _colunas(con, "execucao")
     if execucao and "origem_id" not in execucao:
         con.execute("ALTER TABLE execucao ADD COLUMN origem_id INTEGER REFERENCES execucao(id)")
+    proposta = _colunas(con, "proposta")
+    if proposta and "conferencia" not in proposta:
+        con.execute("ALTER TABLE proposta ADD COLUMN situacao TEXT NOT NULL DEFAULT 'proposta'")
+        con.execute("ALTER TABLE proposta ADD COLUMN conferencia TEXT")
     achado = _colunas(con, "achado")
     if achado and "situacao" not in achado:
         if con.execute("SELECT COUNT(*) FROM achado").fetchone()[0]:

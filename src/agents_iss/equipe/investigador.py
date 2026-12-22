@@ -101,17 +101,19 @@ class Documento:
 class Ferramentas:
     """O que o Investigador pode fazer num município, com o que já viu e já abriu."""
 
-    def __init__(self, coleta: ArquivoColeta, pasta: Path, codigo: int, nome: str, uf: str, resolve, origem_de, oficial, leitor):
+    def __init__(self, coleta: ArquivoColeta, pasta: Path, codigo: int, nome: str, uf: str, resolve, origem_de, oficial, leitor,
+                 paginas: list[str] = ()):  # fmt: skip
         self.coleta, self.pasta, self.oficial, self.leitor = coleta, pasta / str(codigo), oficial, leitor
         self.cliente = ClienteEducado(coleta, permitido=oficial)
         self.sapl = endereco(nome, uf)
         cidade = self.sapl.removeprefix("sapl.").removesuffix(".leg.br")
         self.origem_sapl = origem_de(self.sapl) if resolve(self.sapl) else None
-        self.partida = []  # IV11: só o que existe no DNS
+        self.partida = list(paginas)  # IV18: as do Registro; depois, as do endereço padrão que existem no DNS (IV11)
         for fim in ("gov.br", "leg.br"):
             for host in (f"www.{cidade}.{fim}", f"{cidade}.{fim}"):
                 if resolve(host):
-                    self.partida.append(f"{origem_de(host)}/")
+                    if (pagina := f"{origem_de(host)}/") not in self.partida:
+                        self.partida.append(pagina)
                     break
         self.vistos = set(self.partida)
         self.listados: set[str] = set()  # IV15: links já mostrados e links já presentes em alguma página
@@ -210,17 +212,11 @@ class Ferramentas:
         return "\n".join(linhas) + (f"\nFaltam {faltam} links; use listar_links de novo nesta página para ver os seguintes." if faltam else "")
 
     def abrir(self, url: str) -> str:
-        d, nota = self._baixar(url), ""
-        try:
-            blocos = converter(d.caminho.read_bytes(), d.mime).blocos
-        except (SemTexto, ErroNormalizacao) as e:  # IV07
-            try:
-                blocos = self._comeco_por_ocr(d)
-            except (SemTexto, ErroNormalizacao):
-                self.abertos[url] = "não tem texto legível"
-                return f"{url} (fotografia {d.caminho.stem}): não dá para ler sem OCR: {e}."
-            nota = f" É uma imagem: só as {PAGINAS_DE_OCR} primeiras páginas foram lidas, por OCR."
-        texto = "\n".join(b.texto if isinstance(b, Linha) else "\n".join(" | ".join(x) for x in b.linhas) for b in blocos)
+        d = self._baixar(url)
+        texto, nota = texto_de(d, self.leitor)
+        if texto is None:  # IV07
+            self.abertos[url] = "não tem texto legível"
+            return f"{url} (fotografia {d.caminho.stem}): não dá para ler sem OCR: {nota}."
         if len(texto.strip()) < 200:
             self.abertos[url] = "quase não tem texto"
             resto = self._links_novos(url, d) if d.mime == HTML else None
@@ -241,18 +237,31 @@ class Ferramentas:
         )
 
 
-    def _comeco_por_ocr(self, d: Documento) -> list:
-        """As primeiras páginas de um PDF digitalizado, pelo OCR local: bastam para saber que lei é."""
-        if self.leitor is None or d.mime != PDF:
-            raise SemTexto("precisa de OCR")
-        documento = pdfium.PdfDocument(d.caminho.read_bytes())
-        try:
-            comeco = _parte(documento, 1, min(PAGINAS_DE_OCR, len(documento)))
-        finally:
-            documento.close()
-        with _UM_OCR:
-            return converter(comeco, PDF, self.leitor).blocos
+def _comeco_por_ocr(d: Documento, leitor: ocr.Leitor | None) -> list:
+    """As primeiras páginas de um PDF digitalizado, pelo OCR local: bastam para saber que lei é."""
+    if leitor is None or d.mime != PDF:
+        raise SemTexto("precisa de OCR")
+    documento = pdfium.PdfDocument(d.caminho.read_bytes())
+    try:
+        comeco = _parte(documento, 1, min(PAGINAS_DE_OCR, len(documento)))
+    finally:
+        documento.close()
+    with _UM_OCR:
+        return converter(comeco, PDF, leitor).blocos
 
+
+def texto_de(d: Documento, leitor: ocr.Leitor | None) -> tuple[str | None, str]:
+    """O texto do documento e uma nota sobre a leitura; None com o motivo, quando nem o OCR lê."""
+    nota = ""
+    try:
+        blocos = converter(d.caminho.read_bytes(), d.mime).blocos
+    except (SemTexto, ErroNormalizacao) as e:
+        try:
+            blocos = _comeco_por_ocr(d, leitor)
+        except (SemTexto, ErroNormalizacao):
+            return None, str(e)
+        nota = f" É uma imagem: só as {PAGINAS_DE_OCR} primeiras páginas foram lidas, por OCR."
+    return "\n".join(b.texto if isinstance(b, Linha) else "\n".join(" | ".join(x) for x in b.linhas) for b in blocos), nota
 
 def _chave(url: str) -> str:
     """O mesmo endereço com e sem https, www e barra no fim conta uma vez."""
@@ -362,6 +371,7 @@ def rodar(
     codigos: list[int], passos: int = 20, trabalhadores: int = 1,
     resolve: Callable[[str], bool] = tem_dns, origem_de: Callable[[str], str] = lambda h: f"https://{h}",
     oficial: Callable[[str], bool] = orgao_publico, leitor: ocr.Leitor | None = None,
+    paginas: dict[int, list[str]] | None = None,
 ) -> Resumo:  # fmt: skip
     if nome_modelo not in config.modelos:
         raise ErroAgente(f"modelo {nome_modelo} não está em config/modelos.yaml")
@@ -380,7 +390,7 @@ def rodar(
 
     def um(codigo: int) -> None:
         nome, uf = municipios[codigo]
-        f = Ferramentas(coleta, pasta, codigo, nome, uf, resolve, origem_de, oficial, leitor)
+        f = Ferramentas(coleta, pasta, codigo, nome, uf, resolve, origem_de, oficial, leitor, (paginas or {}).get(codigo, []))
         try:
             with f.cliente:
                 r = investigar(cliente, modelo.nome_no_servidor, f, codigo, nome, uf, passos)

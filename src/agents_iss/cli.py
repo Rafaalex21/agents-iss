@@ -15,7 +15,7 @@ from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
 from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
 from .coletor import config as coleta_config
-from .equipe import investigador
+from .equipe import investigador, metadados
 from .equipe import tabela as agente_de_tabela
 from .nfse import ErroNfse, api, download, extrato
 from .nfse import carga as nfse_carga
@@ -460,10 +460,24 @@ def _equipe_investigar(args: argparse.Namespace) -> int:
     resumo = investigador.rodar(
         args.banco, args.spec, config, args.modelo, coleta_config.carregar(args.config), args.fotografias,
         args.municipio, args.passos, args.ao_mesmo_tempo, leitor=ocr.Leitor(ocr.carregar(args.config)),
+        paginas={m.codigo_ibge: m.paginas for m in carga.carregar(args.config).municipios},
     )  # fmt: skip
     for linha in resumo.linhas:
         print(linha)
     print(f"Execução {resumo.execucao_id}: {_contagem(resumo.propostas, 'fonte proposta', 'fontes propostas')}.")
+    return 0
+
+
+def _equipe_metadados(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    resumo = metadados.rodar(
+        args.banco, config, args.modelo, coleta_config.carregar(args.config), args.execucao,
+        leitor=ocr.Leitor(ocr.carregar(args.config)),
+    )  # fmt: skip
+    for linha in resumo.linhas:
+        print(linha)
+    print(f"{_contagem(resumo.aceitas, 'fonte aceita', 'fontes aceitas')}: confira e escreva em config/municipios.yaml.")
     return 0
 
 
@@ -700,6 +714,13 @@ def _analisador() -> argparse.ArgumentParser:
     procura.add_argument("--config", type=Path, default=Path("config"))
     procura.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     procura.set_defaults(rodar=_equipe_investigar)
+
+    confere = agentes.add_parser("metadados", help="confere as fontes propostas: que lei é, de onde, se vale (RF-26)")
+    confere.add_argument("--execucao", type=int, required=True, help="a execução do Investigador")
+    confere.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
+    confere.add_argument("--config", type=Path, default=Path("config"))
+    confere.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    confere.set_defaults(rodar=_equipe_metadados)
 
     parar = comandos.add_parser("pausar", help="pede que extrair ou matriz parem depois do par em curso")
     parar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)

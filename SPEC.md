@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.38.0
+versao: 0.39.0
 status: Rascunho
 atualizado: 2026-12-22
 ---
@@ -148,7 +148,7 @@ Banco único em SQLite, arquivo `dados/agents_iss.db`.
 | validacao | id, codigo_ibge, subitem_lc116, decisao, aliquota_final, base_legal_final, nota, validado_em | id |
 | execucao | id, iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec, origem_id | id |
 | passo | id, execucao_id, codigo_ibge, agente, entrada, saida, segundos | id |
-| proposta | id, execucao_id, codigo_ibge, tipo, url, motivo, sha256, tipo_mime, caminho_local | id |
+| proposta | id, execucao_id, codigo_ibge, tipo, url, motivo, sha256, tipo_mime, caminho_local, situacao, conferencia | id |
 | exemplo_treino | id, codigo_ibge, subitem_lc116, origem, prompt, resposta, filtros, execucao_id | id |
 
 A entidade `exemplo_treino` só é criada na fase F6. O campo `origem` vale `prata` (rótulo automático que passou nos filtros de RF-20) ou `negativo` (par montado para ensinar a abstenção). O campo `adaptador_sha256` fica vazio nas execuções com o modelo base. O campo `origem_id` aponta a execução de que uma reconferência copiou as respostas (`agents-iss reconferir`), ou de que um agente da equipe partiu (`agents-iss equipe`), e fica vazio nas demais. `passo` guarda cada chamada de um agente da equipe: o pedido inteiro e a resposta como veio (RF-29). `proposta` guarda a fonte que o Investigador achou, com a fotografia; ela só entra no Registro depois de conferida.
@@ -247,7 +247,7 @@ Vale a primeira regra da tabela que se aplica ao par, nesta ordem: SEM_EVIDENCIA
 | RF-22 | Funcional | Essencial | O adaptador LoRA do modelo principal é exportado em GGUF e carregado pelo llama.cpp sobre o mesmo arquivo da matriz | A mesma execução roda com e sem adaptador mudando só a configuração | Proposto |
 | RF-23 | Funcional | Desejável | O GRPO usa como recompensa as verificações de RF-08, RF-09 e RN-01, mais a abstenção correta, e exige que a alíquota apareça na evidência citada | Testes unitários cobrem a recompensa, inclusive evidência literal que não contém a alíquota | Descartado (D-39) |
 | RF-24 | Funcional | Essencial | Cada agente da F8 recebe só a própria entrada e responde no esquema JSON dele; o Orquestrador vê essas respostas, e não os textos que os outros leram | Teste com servidor falso confirma que nenhum pedido traz texto do contexto de outro agente | Proposto |
-| RF-25 | Funcional | Essencial | O Investigador procura a lei na internet com ferramentas executadas por código: buscar, abrir, listar links e propor fonte. Só abre domínio oficial, com robots.txt, intervalo por domínio e certificado conferido | Teste com servidor local recusa domínio não oficial, caminho proibido no robots.txt e certificado inválido; todo documento aberto vira fotografia datada | Proposto |
+| RF-25 | Funcional | Essencial | O Investigador procura a lei na internet com ferramentas executadas por código: buscar, abrir, listar links e propor fonte. Só abre domínio oficial, com robots.txt, intervalo por domínio e certificado conferido | Teste com servidor local recusa domínio não oficial, caminho proibido no robots.txt e certificado inválido; todo documento aberto vira fotografia datada | Entregue |
 | RF-26 | Funcional | Essencial | O agente de metadados diz município, tipo, número, ano, vigência e revogação de cada documento, com o trecho que prova; lei revogada ou de outro município não vira fonte | Aprova as leis já coletadas dos 23 municípios e recusa as revogadas do conjunto de teste, entre elas a Lei 5.040/1975 de Goiânia | Proposto |
 | RF-27 | Funcional | Importante | O agente de tabela liga o código próprio da prefeitura ao subitem da LC 116, com a linha da tabela como evidência | Medido nos 254 pares do gabarito, com Aracaju, Cuiabá e Salvador em separado | Entregue |
 | RF-28 | Funcional | Importante | O agente de exceções diz se a alíquota vale para o subitem inteiro, para parte dele ou só sob condição | Nenhum par certo do gabarito se perde, e os erros por alíquota condicionada ou parcial são contados antes e depois | Proposto |
@@ -951,10 +951,10 @@ O modelo não navega sozinho nem recebe a página inteira: recebe texto cortado,
 **Tarefas**
 
 - [x] **T-49** Conferir a viabilidade: se o Bonsai escolhe a ferramenta certa em situações montadas com municípios de treino, e os termos, o robots.txt e o funcionamento do SAPL, do LexML, do Querido Diário e do SearXNG
-- [ ] **T-50** Escrever os modos de falha e os testes de ponta a ponta da fase, com servidor falso para o modelo e para os sites (feito para o agente de tabela: EQ01 a EQ14)
+- [ ] **T-50** Escrever os modos de falha e os testes de ponta a ponta da fase, com servidor falso para o modelo e para os sites (feito para o agente de tabela, EQ01 a EQ14, e para o Investigador, IV01 a IV17)
 - [x] **T-51** Criar o agente de tabela de serviços e medir nos 254 pares
 - [ ] **T-52** Criar o agente de exceções e medir nos 254 pares
-- [ ] **T-53** Criar as ferramentas de busca e o Investigador, com a prova da fonte escondida
+- [x] **T-53** Criar as ferramentas de busca e o Investigador, com a prova da fonte escondida
 - [ ] **T-54** Criar o agente de metadados e rodar os 7 municípios sem lei
 - [ ] **T-55** Orquestrar em ordem fixa, depois pelo Bonsai, e comparar as duas versões
 - [ ] **T-56** Escrever a seção da equipe de agentes no relatório
@@ -991,10 +991,30 @@ O histórico das situações é escrito, e não vem de busca real; a prova na in
 
 São 20 ganhos, 19 em Aracaju e 1 em Salvador, sem perda nem erro novo. A leitura levou 35 segundos para as 4 cidades com tabela e par sem resposta. Ressalvas: o ganho vem quase todo de uma cidade, e por isso o intervalo encosta em zero; e a regra que recusa a linha `Outros` (EQ14) foi escrita depois de ver um erro de Cuiabá no próprio gabarito, embora não mude nada no treino. **O agente entra em uso (D-40).**
 
+**Investigador (T-53, 22/12/2026).** `agents-iss equipe investigar`: a cada passo, até 20 por município, o Bonsai escolhe entre buscar na câmara, listar links, abrir, propor e desistir, e o código executa pelo Coletor. O documento aberto vira fotografia, e o digitalizado tem as 3 primeiras páginas lidas pelo OCR local.
+
+- **Ajuste fora do gabarito.** Em 14 municípios, 6 de treino com SAPL e 8 sorteados sem SAPL, três rodadas mostraram que o modelo navega bem e que as ferramentas atrapalhavam: menu repetido, lista cortada, página de índice tomada por lei, busca sem número e ano (IV14 a IV17). No fim, chegou ao texto de uma lei tributária do município em 7 dos 14.
+- **Prova da fonte escondida.** Rodada uma vez, com tudo congelado, só com o nome e a UF. Durou 27 minutos.
+
+| 23 municípios com lei conhecida | Quantos | Quais |
+|---|---|---|
+| Chegou à mesma lei | 4 | Rio Branco, Boa Vista, João Pessoa e Salvador (este numa consolidação mais nova que a nossa) |
+| Propôs outra lei do município, a conferir | 2 | Barueri (LC 118/2002) e Porto Velho (LC 369/2009) |
+| Propôs código antigo, já substituído | 2 | Fortaleza (1972) e Natal (1968) |
+| Abriu o documento que temos, e a trava o recusou com razão: a lista de serviços não traz alíquota | 1 | Campo Grande |
+| Não propôs nada | 14 | Aracaju, Belo Horizonte, Campinas, Cuiabá, Curitiba, Florianópolis, Macapá, Manaus, Palmas, Porto Alegre, Recife, Rio de Janeiro, São Paulo e Vitória |
+
+A taxa é de 4 em 23 (17%), abaixo da vista no ajuste (7 em 14). As capitais fogem do endereço padrão: o Rio de Janeiro não tem página de partida nenhuma, e a de Belo Horizonte e as de Florianópolis não abrem. Outras proíbem o robô ou respondem 403 (Curitiba, Palmas, Vitória), ou só mostram as leis por formulário de busca ou JavaScript (São Paulo, Recife, Cuiabá, Porto Alegre).
+
+- **Municípios sem lei.** Dos 7, achou a de Goiânia: a Lei Complementar 344/2021, a que faltava desde a coleta de 30/11/2026. Ela ainda não entrou no Registro: falta o agente de metadados (T-54).
+- **Acessos.** Nenhum pedido saiu para fora de `.gov.br` e `.leg.br`, contra o robots.txt ou sem certificado válido; a trava está no código e nos testes (IV01 a IV03).
+
+O que a prova pede agora: a página oficial de partida escrita no Registro, para as cidades fora do padrão, e a conferência de vigência, que recusaria os códigos de 1968 e 1972. Como essas falhas foram vistas nos 30, uma nova medida neles deixa de ser cega.
+
 **Critério de saída**
 
 - [ ] A equipe tem resultado nos 254 pares, com intervalo de confiança, comparado ao agente único
-- [ ] O Investigador tem taxa de acerto medida na prova da fonte escondida
+- [x] O Investigador tem taxa de acerto medida na prova da fonte escondida
 - [ ] Nenhum acesso fora de domínio oficial, contra o robots.txt ou sem certificado válido
 - [ ] O que entrou em uso não piora nenhum caso
 

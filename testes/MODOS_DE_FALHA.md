@@ -569,3 +569,19 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | IV15 | O menu do site se repete em toda página, enche a lista e esconde os links próprios da página (Muqui/ES, São Bento do Norte/RN) | O link já listado numa página anterior não se repete; a lista mostra só o que é novo |
 | IV16 | A lei que falta é conhecida pelo número (`Lei 1.829/93`), e a busca por ementa não acha (Caconde/SP, Santa Mônica/PR) | Número com ano no termo busca pelo número e pelo ano; ano com dois dígitos vale pelo século mais próximo |
 | IV17 | A página tem mais links do que cabem num resultado, e o resto some (Santa Fé do Araguaia/TO, a lista de leis da câmara) | O resultado diz quantos faltam, e listar a mesma página de novo mostra os seguintes |
+| IV18 | A cidade foge do endereço padrão, e a busca não tem por onde começar (Rio de Janeiro, Belo Horizonte) | O Registro traz as páginas oficiais da cidade em `paginas`, e elas vêm antes das do padrão; página fora de `.gov.br` e `.leg.br` é recusada na leitura do Registro |
+
+## F8 · Agente de metadados (RF-24, RF-26, RNF-07, T-50, T-54)
+
+`agents-iss equipe metadados --execucao N` confere as fontes que o Investigador propôs na execução N. O modelo recebe o começo, o fim e as notas de alteração do documento, e as ementas da câmara sobre código tributário; diz que lei é, de onde e se está em vigor. O código decide: `aceita` ou `recusada`, com o motivo. A aceita ainda é escrita no Registro por uma pessoa.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| MT01 | A lei é de outro município e entra no projeto | Recusada se o município lido no documento não é o pedido, sem contar acento, maiúscula e "município de" |
+| MT02 | Lei que só altera artigos, ou de outro assunto, entra como a lei do ISS | Só passam código tributário, lei do ISS e tabela de alíquotas |
+| MT03 | O código foi trocado por outro, e o texto antigo não diz (Natal, 1968; Fortaleza, 1972) | As ementas da câmara vão ao pedido; revogada ou substituída é recusada, com o que a substituiu |
+| MT04 | O modelo inventa o que o documento é | A evidência tem de estar no texto do documento, pela conferência tolerante; se não está, recusada |
+| MT05 | Texto original anterior à LC 116/2003, sem alteração posterior, passa por atual | Lei de antes de 2003 só passa se o texto cita lei de 2003 em diante: a lista de serviços de hoje nasceu ali |
+| MT06 | O documento é digitalizado | Usa as mesmas 3 primeiras páginas por OCR do Investigador; sem texto, recusada com o motivo |
+| MT07 | A resposta vem fora do esquema, ou o modelo cai | Fora do esquema, a proposta continua `proposta`; servidor fora do ar dá erro claro, e as já conferidas ficam gravadas |
+| MT08 | A conferência não deixa rastro | O pedido e a resposta ficam em `passo`, e a decisão com o motivo, na proposta; rodar de novo só confere as que faltam |

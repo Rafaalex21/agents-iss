@@ -1,4 +1,4 @@
-"""F8 · Investigador (RF-24, RF-25, RF-29, RNF-07): modos IV01 a IV17 de MODOS_DE_FALHA.md.
+"""F8 · Investigador (RF-24, RF-25, RF-29, RNF-07): modos IV01 a IV18 de MODOS_DE_FALHA.md.
 
 Os sites são servidores nesta máquina, no lugar dos endereços públicos, e anotam cada pedido que recebem. O modelo é o
 llama-swap falso do conftest: cada item de `respostas` é uma ação.
@@ -76,12 +76,12 @@ def cidade(rede, com_banco, llama):
         def __init__(self):
             self.camara, self.site, self.rede = camara, site, rede
 
-        def investigar(self, *acoes, codigos=(RIO_BRANCO,), passos=12, leitor=None):
+        def investigar(self, *acoes, codigos=(RIO_BRANCO,), passos=12, leitor=None, paginas=None):
             llama.respostas += acoes
             return investigador.rodar(
                 com_banco.banco, com_banco.spec, llm.carregar(com_banco.pasta / "config"), "qwen3-14b", CONFIG,
                 com_banco.pasta / "fotografias", list(codigos), passos=passos,
-                resolve=lambda h: h in rede.sites, origem_de=rede.origem, oficial=rede.oficial, leitor=leitor,
+                resolve=lambda h: h in rede.sites, origem_de=rede.origem, oficial=rede.oficial, leitor=leitor, paginas=paginas,
             )  # fmt: skip
 
         def corpos(self) -> list[dict]:
@@ -228,6 +228,23 @@ def test_iv17_o_resto_dos_links_vem_na_chamada_seguinte(cidade):
     assert "/lei/0\n" in a and "/lei/99" not in a and "Faltam" in a
     vistos = {n for n in range(100) if any(f"/lei/{n}\n" in p + "\n" for p in (a, b, c))}
     assert vistos == set(range(100))
+
+
+def test_iv18_as_paginas_do_registro_vem_primeiro(cidade):
+    fazenda = cidade.rede.site("fazenda.riobranco.ac.gov.br")
+    fazenda.rotas["/"] = (200, pagina(("/ctm", "Código Tributário")), "text/html")
+    inicio = f"{fazenda.origem}/"
+    cidade.investigar(acao("listar_links", endereco=inicio), acao("desistir"), passos=2, paginas={RIO_BRANCO: [inicio]})
+    primeiro, segundo = cidade.pedidos()
+    assert primeiro.index(inicio) < primeiro.index(cidade.inicio)
+    assert "/ctm" in segundo
+
+
+def test_iv18_pagina_que_nao_e_de_orgao_publico_e_recusada(projeto):
+    texto = (projeto.pasta / "config" / "municipios.yaml").read_text(encoding="utf-8")
+    projeto.gravar("municipios.yaml", texto.replace("    fontes: []\n", "    paginas: ['https://prefeitura.rio/']\n    fontes: []\n", 1))
+    r = projeto.rodar("registro", "validar")
+    assert r.returncode == 1 and "órgão público" in r.stderr + r.stdout
 
 
 @pytest.mark.parametrize("termo", ["1829/1993", "Lei 1.829/93", "lei nº 1829 de 1993"])
