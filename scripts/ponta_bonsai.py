@@ -3,6 +3,7 @@
 Uso, com o llama-swap sem modelos na GPU:
   .venv/Scripts/python scripts/ponta_bonsai.py SAIDA.json --adaptador ADAPTADOR.gguf [--nivel 2|3|4]
       [--candidatos-de dados/treino/reranker/ponta.json]
+  Mistura de adaptadores: --adaptador A.gguf B.gguf --escalas 0.75 0.25
 
 Sobe um llama-server próprio na porta 8091, com os mesmos parâmetros do perfil do Bonsai no llama-swap mais
 `--lora`, e muda só a escala do adaptador por pedido: 0 é o Bonsai base, 1 é o ajustado. Os candidatos são os do
@@ -30,27 +31,31 @@ NOME = "bonsai-lora"
 
 a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 a.add_argument("saida", type=Path)
-a.add_argument("--adaptador", type=Path, required=True)
+a.add_argument("--adaptador", type=Path, nargs="+", required=True)
+a.add_argument("--escalas", type=float, nargs="+", help="a escala de cada adaptador no lado ajustado; sem ela, 1")
 a.add_argument("--nivel", type=int, default=2, choices=(2, 3, 4))
 a.add_argument("--candidatos-de", type=Path, default=Path("dados/treino/reranker/ponta.json"))
 args = a.parse_args()
+args.escalas = args.escalas or [1.0] * len(args.adaptador)
+if len(args.escalas) != len(args.adaptador):
+    raise SystemExit("--escalas pede um número por adaptador")
 
 
 class Cliente(llm.Cliente):
     """O cliente do projeto, com a escala do adaptador em cada pedido de conversa."""
 
-    escala = 0.0
+    escalas = [0.0] * len(args.adaptador)
 
     def _post(self, caminho, corpo, modelo):
         if caminho == "/v1/chat/completions":
-            corpo = {**corpo, "lora": [{"id": 0, "scale": self.escala}]}
+            corpo = {**corpo, "lora": [{"id": i, "scale": e} for i, e in enumerate(self.escalas)]}
         return super()._post(caminho, corpo, modelo)
 
 
 def subir() -> subprocess.Popen:
     log = args.saida.with_suffix(".servidor.log").open("w", encoding="utf-8")
     p = subprocess.Popen(
-        [str(SERVIDOR), "--host", "127.0.0.1", "--port", str(PORTA), "-m", str(BASE), "--lora", str(args.adaptador),
+        [str(SERVIDOR), "--host", "127.0.0.1", "--port", str(PORTA), "-m", str(BASE), "--lora", ",".join(map(str, args.adaptador)),
          "-c", "16384", "-np", "1", "-ngl", "99", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja"],
         stdout=log, stderr=subprocess.STDOUT,
     )  # fmt: skip
@@ -94,10 +99,10 @@ try:
     for n, (chave, codigo, subitem) in enumerate(pares, 1):
         r = res.setdefault(chave, {})
         enviados = extrator._candidatos_gravados(con, ",".join(map(str, candidatos[chave]["ids_antes"])))
-        for lado, escala in (("base", 0.0), ("ajustado", 1.0)):
+        for lado, escalas in (("base", [0.0] * len(args.adaptador)), ("ajustado", args.escalas)):
             if lado in r:
                 continue
-            cliente.escala = escala
+            cliente.escalas = escalas
             t = extrator._responder(cliente, NOME, nomes[codigo], subitem, descricoes[subitem], enviados, args.nivel)
             r[lado] = {"situacao": t.conferencia.situacao, "aliquota": (t.dados or {}).get("aliquota_percentual"),
                        "trecho": t.conferencia.trecho_id, "motivo": t.conferencia.motivo,

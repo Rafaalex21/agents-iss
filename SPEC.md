@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.29.0
+versao: 0.30.0
 status: Rascunho
-atualizado: 2026-12-21
+atualizado: 2026-12-22
 ---
 
 # Agents ISS
@@ -460,6 +460,7 @@ agents-iss/
 | D-33 | O Bonsai ajustado na T-28 fica guardado e não entra no uso; o modelo principal segue o Bonsai sem adaptador. O treino rodou na RX 9070 local, e não no Kaggle, com até 2.048 fichas por exemplo | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais no nível 2 (165 contra 159), mas perde 5 pares e erra mais com evidência (16 contra 10); no nível 4 empata nos acertos (172 contra 173), perde 4 pares e erra mais (19 contra 15). As perdas são em Vitória, onde o ajustado toma a alíquota reduzida e condicionada do art. 35 (2,5% para quem tem certificado de qualidade) pela regra do item 1. Com a marca da D-34 ele passa o base nos dois níveis (168 contra 159 e 176 contra 174), mas ainda perde o 8.02 de Vitória em ambos. Números do nível 4 corrigidos em 21/12/2026 (A46). A GPU local evitou a cota do Kaggle e deixou retomar do checkpoint sem limite de sessão; acima de 2.048 fichas o Windows pagina a memória da GPU e o passo passa de 17 s para 40 s | Tomada |
 | D-34 | O pedido marca também o trecho cuja alíquota só vale para o contribuinte que cumpre condições (A45) | Regra do autor: só entra o que não piora nenhum caso. Com a marca, o Bonsai sem adaptador não muda em nenhum par no nível 2 (159 certos) e ganha 1 no nível 4 (173 para 174), sem perda nem erro novo. A regra foi escrita depois de ver o erro de Vitória no gabarito e só marca um trecho nos 30 municípios, então o ganho não prova que ela generaliza | Tomada |
 | D-35 | A alíquota de uma redução que só vale sob condição (programa, imóvel, prazo do benefício) é marcada no pedido e recusada na conferência (A47) | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito nenhum acerto muda, e os erros com evidência do Bonsai sem adaptador caem de 15 para 12 no nível 4. Dos achados já gravados, a regra recusa 100 que citam as notas de Salvador, todos errados contra o gabarito, e nenhum certo. Também marca duas leis de Água Boa/MT, fora dos 30 municípios | Tomada |
+| D-36 | O adaptador do DPO (T-48) fica guardado e não entra no uso sozinho. A mistura de 75% do ajuste da T-28 com 25% do DPO é candidata a entrar só no nível 2, que é o nível em uso (D-29); até a decisão do autor, segue o Bonsai sem adaptador | Regra do autor: só entra o que não piora nenhum caso. O DPO para de cair na alíquota condicionada, mas troca a regra geral por `não encontrou` e perde 58 pares do gabarito no nível 2 e 62 no nível 4. A mistura, escolhida na validação e fora dos 30 municípios, ganha 8 pares e não perde nenhum no nível 2 (167 contra 159), com 8 erros com evidência contra 10; no nível 4 ganha 2 e perde 5, e ali não entra | Aberta |
 
 ## 14. Riscos
 
@@ -652,7 +653,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-26** Conferir à mão uma amostra de 50 exemplos prata
 - [x] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
 - [x] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
-- [ ] **T-48** Treinar o Bonsai ajustado por preferência (DPO) com pares de alíquota condicionada e comparar com o base e com o da T-28
+- [x] **T-48** Treinar o Bonsai ajustado por preferência (DPO) com pares de alíquota condicionada e comparar com o base e com o da T-28
 - [ ] **T-29** Rodar GRPO sobre o Bonsai ajustado, ou registrar no relatório por que ficou de fora
 - [ ] **T-30** Rodar as execuções do eixo de treino e escrever a seção de treino do relatório
 
@@ -799,7 +800,39 @@ A regra saiu de erros vistos no gabarito, como a A45. As respostas erradas viram
 - São 480 pares de 129 municípios: 400 de treino e 80 de validação, com a mesma divisão por município da T-28. Em 360 o artigo dá uma alíquota com condição, e a certa é a resposta sem ele. Em 120 ele dá a alíquota do subitem sem condição, e a certa é a dele, para o modelo não aprender a rejeitar todo artigo que destoa.
 - São 27 redações, e as 6 da validação não aparecem no treino. Nenhuma repete 8 palavras seguidas de um trecho dos 30 municípios. Elas foram escritas depois de vistos os erros de Vitória e Salvador, então o gabarito não é um teste cego para esse fenômeno.
 - Antes do DPO, o Bonsai ajustado cai na alíquota condicionada em 96 dos 300 pares de treino e em 10 dos 60 de validação; o sem adaptador, em 8 dos 60 de validação. Os dois acertam todos os pares sem condição. Num piloto com 126 pares com condição, o erro do ajustado se concentrou nas duas redações em que a condição fica em outro parágrafo (15 de 21). Em 100 pares a resposta errada é a do próprio modelo.
-- `scripts/treinar_bonsai.py preferir` parte do adaptador da T-28, que é também a referência (beta 0,1, taxa 2e-5, 4 pares por passo). O gradiente é feito com uma resposta por vez na memória e bate com o da perda inteira num modelo pequeno (diferença de 2e-7). Testes curtos na RX 9070, com 6 e 8 pares, cobriram pausa, retomada e recusa de referência trocada. Pela medição deles, 2 épocas levam cerca de 7 horas e 20 minutos.
+- `scripts/treinar_bonsai.py preferir` parte do adaptador da T-28, que é também a referência (beta 0,1, taxa 2e-5, 4 pares por passo). O gradiente é feito com uma resposta por vez na memória e bate com o da perda inteira num modelo pequeno (diferença de 2e-7). Testes curtos na RX 9070, com 6 e 8 pares, cobriram pausa, retomada e recusa de referência trocada. A estimativa por eles era de 7 horas e 20 minutos para 2 épocas; o treino levou perto de 12 horas de GPU.
+
+**Resultado do treino por preferência (T-48, 22/12/2026).**
+
+- Treino: 2 épocas nos 400 pares, perto de 12 horas de GPU, sem custo. Um trecho rodou lento porque o teto de memória não voltava ao inicial depois de um grupo longo, já corrigido (D12). Na validação, a perda foi de 0,693 para 0,0079 na 1ª época e 0,0047 na 2ª, e o modelo passou a preferir a resposta certa em 96,7% dos pares com condição (58,3% antes).
+- Adaptador: `agents-iss-bonsai-27b-dpo.gguf`, da 2ª época. llama.cpp e PyTorch dão a mesma 1ª ficha em 18 de 18 posições (Z02).
+- Fora dos 30 municípios, `scripts/medir_adaptadores.py` gera as respostas da validação do ajuste (152 pedidos) e da validação dos contrastes (80). As duas épocas dão a mesma alíquota nos 232 pedidos: a 2ª não acrescentou nada. O llama-server soma adaptadores com pesos, então entraram também duas misturas do ajuste com o DPO.
+
+| Validação, respostas certas | Base | Ajuste (T-28) | DPO | Mistura 75/25 | Mistura 50/50 |
+|---|---|---|---|---|---|
+| Alíquota pela regra geral ou pelo item (76) | 74 | 76 | 63 | 76 | 71 |
+| Alíquota com o subitem citado (48) | 46 | 48 | 47 | 48 | 48 |
+| Sem alíquota nos trechos (28) | 28 | 27 | 28 | 28 | 28 |
+| Contraste com condição (60) | 51 | 50 | 58 | 56 | 59 |
+| Quedas na alíquota condicionada, nesses 60 | 8 | 10 | 0 | 3 | 1 |
+| Contraste sem condição (20) | 20 | 20 | 20 | 20 | 20 |
+
+A mistura de 75% do ajuste com 25% do DPO foi escolhida por esta tabela, antes de ir ao gabarito, por ser a que não perde nada para o ajuste. Os rótulos da validação do ajuste vêm do próprio Bonsai, o que favorece o base e o ajuste.
+
+Nos 254 pares do gabarito, com os mesmos candidatos e todas as marcas em uso (A45 a A47):
+
+| Nível | Resposta | Base | Ajuste (T-28) | DPO | Mistura 75/25 | DPO menos base (IC de 95%) | Mistura menos base (IC de 95%) |
+|---|---|---|---|---|---|---|---|
+| 2 | Alíquota certa com evidência | 159 | 168 | 108 | 167 | -20,1 pontos (-39,0 a -4,7) | +3,1 pontos (+0,4 a +6,3) |
+| 2 | Alíquota errada com evidência | 10 | 10 | 11 | 8 | +0,4 ponto (-0,8 a +1,6) | -0,8 ponto (-2,0 a 0,0) |
+| 4 | Alíquota certa com evidência | 174 | 176 | 112 | 171 | -24,4 pontos (-39,4 a -11,7) | -1,2 ponto (-3,5 a +0,8) |
+| 4 | Alíquota errada com evidência | 12 | 11 | 12 | 10 | 0,0 ponto (-1,6 a +1,6) | -0,8 ponto (-2,0 a 0,0) |
+
+**DPO.** Perde 58 pares do base no nível 2 e 62 no nível 4, quase todos da regra geral ("demais serviços"), que viram `não encontrou`: 109 no nível 2, contra 71 do base. A causa provável está nos pares de treino: em nenhum a regra geral vence `não encontrou`, e em 50 ela é a resposta errada. Isso ainda não foi provado com um treino novo. A validação só de contrastes marcava 96,7% e não via o estrago; ele aparece na validação do ajuste (76 para 63), que passa a ser medida antes de escolher um adaptador (D13).
+
+**Mistura.** No nível 2 ganha 8 pares (Macapá 1.04, 1.05 e 1.09; Salvador 1.04, 1.07 e 8.02; Boa Vista 4.03; Porto Alegre 1.08), não perde nenhum e não cria erro novo. Não perde o 8.02 de Vitória, o par que mantinha o ajuste da T-28 fora do uso. No nível 4 ganha 2 e perde 5 (Aracaju 1.07, Boa Vista 17.06, Macapá 7.02, Vitória 11.02 e 15.01), todos para `não encontrou`.
+
+Ressalvas: o gabarito já serviu para medir várias versões, e quanto mais versões passam por ele, maior a chance de uma parecer boa por acaso; os 8 ganhos vêm de 4 municípios; e os pares da execução sem alíquota no gabarito não foram medidos com a mistura. **O DPO não entra em uso; a entrada da mistura no nível 2 depende da decisão do autor (D-36).**
 
 **Critério de saída**
 
