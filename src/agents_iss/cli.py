@@ -15,6 +15,8 @@ from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
 from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
 from .coletor import config as coleta_config
+from .equipe import investigador
+from .equipe import tabela as agente_de_tabela
 from .nfse import ErroNfse, api, download, extrato
 from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
@@ -439,6 +441,32 @@ def _reconferir(args: argparse.Namespace) -> int:
     return 0
 
 
+def _equipe_tabela(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    with travar(args.banco, f"agents-iss equipe tabela --execucao {args.execucao}"):
+        resumo = agente_de_tabela.rodar(args.banco, args.spec, config, args.execucao)
+    print(
+        f"Execução {resumo.execucao_id}: {_contagem(resumo.preenchidos, 'par', 'pares')} da execução {args.execucao} "
+        f"com alíquota achada na tabela da lei; tabela lida em {_contagem(len(resumo.municipios), 'município', 'municípios')}"
+        + (f" ({', '.join(resumo.municipios)})." if resumo.municipios else ".")
+    )
+    return 0
+
+
+def _equipe_investigar(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    resumo = investigador.rodar(
+        args.banco, args.spec, config, args.modelo, coleta_config.carregar(args.config), args.fotografias,
+        args.municipio, args.passos, args.ao_mesmo_tempo,
+    )  # fmt: skip
+    for linha in resumo.linhas:
+        print(linha)
+    print(f"Execução {resumo.execucao_id}: {_contagem(resumo.propostas, 'fonte proposta', 'fontes propostas')}.")
+    return 0
+
+
 def _pausar(args: argparse.Namespace) -> int:
     pedido = arquivo_de_pausa(args.banco)
     pedido.parent.mkdir(parents=True, exist_ok=True)
@@ -652,6 +680,26 @@ def _analisador() -> argparse.ArgumentParser:
     reconferencia.add_argument("--spec", type=Path, default=Path("SPEC.md"))
     reconferencia.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     reconferencia.set_defaults(rodar=_reconferir)
+
+    equipe = comandos.add_parser("equipe", help="equipe de agentes sobre uma execução pronta (F8)")
+    agentes = equipe.add_subparsers(dest="agente", metavar="agente", required=True)
+    de_tabela = agentes.add_parser("tabela", help="lê a tabela anexa do ISS para os pares sem evidência (RF-27)")
+    de_tabela.add_argument("--execucao", type=int, required=True, help="a execução do agente de alíquotas")
+    de_tabela.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    de_tabela.add_argument("--config", type=Path, default=Path("config"))
+    de_tabela.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    de_tabela.set_defaults(rodar=_equipe_tabela)
+
+    procura = agentes.add_parser("investigar", help="procura na internet a lei do ISS de um município (RF-25)")
+    procura.add_argument("--municipio", type=int, action="append", required=True, help="código IBGE; repetível")
+    procura.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
+    procura.add_argument("--passos", type=int, default=12, help="limite por município")
+    procura.add_argument("--ao-mesmo-tempo", type=int, default=4, help="municípios em paralelo, um site por tarefa")
+    procura.add_argument("--fotografias", type=Path, default=coleta.PASTA_PADRAO)
+    procura.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    procura.add_argument("--config", type=Path, default=Path("config"))
+    procura.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    procura.set_defaults(rodar=_equipe_investigar)
 
     parar = comandos.add_parser("pausar", help="pede que extrair ou matriz parem depois do par em curso")
     parar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)

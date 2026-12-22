@@ -123,7 +123,7 @@ A precisão ficou no mesmo lugar (81,3% no 4B, 84,4% no 14B). Nos níveis 0 e 1 
 
 Com a conferência tolerante, o 14B no nível 2 ainda acerta 11,4 pontos a mais que o 4B [+5,1; +17,3]. A diferença entre os modelos encolheu à metade, mas continua de pé.
 
-Os níveis 3 e 4 guardam só a amostra escolhida pela votação, e a votação depende das outras amostras; por isso não podem ser reconferidos e precisam rodar de novo com `agents-iss matriz` (T-43). Até lá, as linhas dos níveis 3 e 4 nas tabelas acima são da conferência literal.
+Os níveis 3 e 4 guardam só a amostra escolhida pela votação, e a votação depende das outras amostras; por isso não podem ser reconferidos. Rodar de novo não vale a pena: os dois modelos saíram de uso quando o Bonsai virou o principal (D-29). Por isso, as linhas dos níveis 3 e 4 nas tabelas acima são da conferência literal.
 
 ## Funil do recall
 
@@ -156,7 +156,7 @@ Por município, no 14B:
 | Cuiabá, Salvador | 0/20 | lei sem a alíquota (12 e 17) |
 
 O que a leitura manual confirmou nos casos de "lei sem a alíquota":
-- **Cuiabá e Aracaju:** a lei coletada remete a tabelas de alíquotas anexas que não estão na fotografia.
+- **Cuiabá e Aracaju:** a lei coletada remete a uma tabela de alíquotas anexa. Correção de 22/12/2026: este relatório dizia que a tabela não estava na fotografia, e ela está. Em Aracaju saiu do PDF como texto corrido e não chegava aos candidatos; em Cuiabá, a linha geral traz `(...)` no lugar do percentual (T-51 do SPEC).
 - **Salvador:** a tabela de alíquotas usa códigos próprios do município (`Código 26-C`, `10.0`), não os subitens da LC 116; nem o modelo nem a procura no texto ligam um ao outro.
 - **Florianópolis:** a lei coletada não cita os subitens 1.0x nem os 2% do cadastro para informática; o mais provável é a redução estar numa lei posterior, não coletada.
 
@@ -178,7 +178,7 @@ Na execução 19 (14B nível 2 reconferido), os 254 pares do gabarito ficam assi
 
 - **27 pares (os três primeiros grupos):** o modelo tinha o que precisava. As observações mostram o padrão: o 14B vê a regra geral e escreve que ela "não é alíquota específica" do subitem, embora o pedido diga que a regra geral vale quando a lei não cita o subitem. Em Natal, por exemplo, o art. 74 (`cinco por cento (5%) [...] para os demais serviços`) estava entre os candidatos de 1.01, e o modelo respondeu que não encontrou.
 - **14 pares ambíguos:** o número aparece em índice de lei, em redução condicionada ou em outro contexto; não dá para dizer que o modelo deveria ter achado.
-- **22 pares sem a alíquota nos candidatos:** em Cuiabá (8) e Aracaju (10), a lei coletada remete a tabelas de alíquotas anexas que não estão na fotografia; o problema é da coleta, e a abstenção está certa diante do que foi coletado. Em Palmas (3) e Boa Vista (1), a regra geral existe na lei coletada, mas o Índice não a enviou. A recuperação de 100% nas tabelas acima não pegou isso porque só mede os pares em que alguma execução achou a evidência.
+- **22 pares sem a alíquota nos candidatos:** em Cuiabá (8) e Aracaju (10), a lei coletada remete a uma tabela anexa que não chegou aos candidatos (ver a correção acima); a abstenção está certa diante do que o modelo recebeu. Em Palmas (3) e Boa Vista (1), a regra geral existe na lei coletada, mas o Índice não a enviou. A recuperação de 100% nas tabelas acima não pegou isso porque só mede os pares em que alguma execução achou a evidência.
 - **Aplicar a regra geral automaticamente não resolve:** dos 31 `não encontrou` com uma regra geral numérica entre os candidatos, só 17 trazem a alíquota do gabarito. A correção precisa passar pelo modelo (pedido mais claro sobre a regra geral, ou uma segunda pergunta só sobre ela), não por uma regra fixa.
 
 **Evidência em duas partes.** Das recusas `evidência não contém a alíquota`, 23 do 14B e 24 do 4B tinham a alíquota certa: o modelo citou a descrição do subitem e tirou o número de outro trecho. Se a evidência pudesse ter duas partes (a que identifica o subitem e a que traz a alíquota):
@@ -223,6 +223,12 @@ Funil do recall por nível:
 - **Nível 0.** Sem gramática, o Bonsai se abstém muito (43 pares, 19 deles em Vitória), mas o que entrega quase sempre está certo.
 - **Custo dos níveis 3 e 4.** Somam 4 pontos ao nível 2 pelo dobro do tempo. O nível 1 chega perto deles em metade do tempo, mas sem evidência literal garantida (97,9%).
 - **Próximo ganho.** Está na coleta e no índice, não no modelo: as tabelas anexas de Cuiabá e Aracaju, a lei consolidada de Florianópolis e os candidatos de Natal e Palmas.
+
+## GRPO: por que ficou de fora
+
+O GRPO sorteia várias respostas para o mesmo pedido e aprende comparando as que tiram nota alta com as que tiram nota baixa. Antes de treinar, `scripts/variar_respostas.py` mediu em quantos pedidos de treino as notas diferem, com 4 respostas para cada um de 300 pedidos, no Bonsai ajustado por LoRA. Deram notas diferentes 17 pedidos. Projetado para os 1.222 pedidos de treino, são cerca de 7%.
+
+Na alíquota condicionada, onde o modelo mais erra, em cerca de um terço dos pedidos as 4 respostas saem erradas, e não há uma certa para comparar. Com cerca de 4 horas e meia de GPU por passada, em estimativa, o treino ficou de fora (D-39 do SPEC). É uma medida de viabilidade: o GRPO não foi rodado, e o ganho que ele daria não é conhecido.
 
 ## Limites
 

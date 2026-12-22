@@ -169,11 +169,12 @@ for papel, montar, sistema, esquema in (
                           "mensagens": [{"role": "system", "content": sistema}, {"role": "user", "content": f"Município: {l['nome']}/{l['uf']}\n\n{historico}\n\nQual é o próximo passo?"}]})  # fmt: skip
 
 res = json.loads(args.saida.read_text(encoding="utf-8")) if args.saida.exists() else {}
-cliente = llm.Cliente(llm.carregar(Path("config")))
+config = llm.carregar(Path("config"))
+cliente, servido = llm.Cliente(config), config.modelos[args.modelo].nome_no_servidor
 inicio, novas = time.time(), 0
 for c in casos:
     if c["chave"] not in res:
-        res[c["chave"]] = json.loads(cliente.conversar(args.modelo, c["mensagens"], c["esquema"]))
+        res[c["chave"]] = json.loads(cliente.conversar(servido, c["mensagens"], c["esquema"]))
         novas += 1
         args.saida.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
 print(f"{len(leis)} leis de treino legíveis; {len(casos)} casos, {novas} novos em {time.time() - inicio:.0f} s")

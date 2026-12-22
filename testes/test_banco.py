@@ -15,6 +15,8 @@ ENTIDADES = {
     "conciliacao": "codigo_ibge subitem_lc116 achado_id aliquota_lei aliquota_nfse situacao prioridade",
     "validacao": "id codigo_ibge subitem_lc116 decisao aliquota_final base_legal_final nota validado_em",
     "execucao": "id iniciado_em modelo quantizacao tecnicas adaptador_sha256 versao_spec origem_id",
+    "passo": "id execucao_id codigo_ibge agente entrada saida segundos",
+    "proposta": "id execucao_id codigo_ibge tipo url motivo sha256 tipo_mime caminho_local",
     "gabarito": "codigo_ibge subitem_lc116 aliquota origem motivo",
 }
 CHAVES = {

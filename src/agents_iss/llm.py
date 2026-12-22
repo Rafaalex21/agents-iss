@@ -171,6 +171,7 @@ class Cliente:
         esquema: dict | None,
         temperatura: float | None = None,
         semente: int | None = None,
+        max_tokens: int | None = None,
     ) -> str:
         """Conteúdo da resposta; com esquema, restrita a ele pela gramática do llama.cpp."""
         g = self.config.geracao
@@ -179,7 +180,7 @@ class Cliente:
             "messages": mensagens,
             "temperature": g.temperatura if temperatura is None else temperatura,
             "seed": g.semente if semente is None else semente,
-            "max_tokens": g.max_tokens,
+            "max_tokens": max_tokens or g.max_tokens,
             "chat_template_kwargs": {"enable_thinking": False},
         }
         if esquema is not None:

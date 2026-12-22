@@ -7,7 +7,7 @@ não envia o certificado intermediário. A verificação nunca é desligada.
 import re
 import ssl
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
@@ -49,7 +49,8 @@ def _motivo(e: Exception) -> str:
 
 
 class ClienteEducado:
-    def __init__(self, config: ArquivoColeta):
+    def __init__(self, config: ArquivoColeta, permitido: Callable[[str], bool] | None = None):
+        self._permitido = permitido  # RF-25: vale para cada salto e para o robots.txt
         self._intervalo = config.intervalo_segundos
         self._cliente = httpx.Client(
             headers={"User-Agent": AGENTE},
@@ -72,6 +73,8 @@ class ClienteEducado:
     def _pedir(self, url: str, atraso: float = 0) -> Iterator[httpx.Response]:
         """Um pedido, respeitando o intervalo contado do fim do pedido anterior ao mesmo domínio."""
         host = urlsplit(url).netloc.lower()
+        if self._permitido and not self._permitido(url):
+            raise Pendencia(f"{host} não é site de órgão público")
         if host in self._ultimo:
             falta = self._ultimo[host] + max(self._intervalo, atraso) - time.monotonic()
             if falta > 0:

@@ -524,3 +524,44 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | D11 | O treino aumenta a margem derrubando a probabilidade das duas respostas, e a saída degenera | A validação mede também a log-probabilidade da certa; o melhor ponto é o de menor perda de validação entre os que não derrubam a certa além do limite |
 | D12 | A reserva de memória cresce até o Windows paginar a GPU, e o par passa de 30 s para 90 s; ou o teto que evita isso faz faltar memória no meio de um grupo de pares | A reserva tem teto; se faltar memória, o grupo recomeça do primeiro par com o gradiente zerado e o teto 0,2 GB maior, até o que cabe na placa; terminado o grupo, o teto volta ao inicial, senão um par longo deixa todos os seguintes lentos |
 | D13 | Nenhum par mostra a regra geral vencendo `não encontrou`; o modelo passa a se abster onde a regra geral responde, e a validação só de contrastes não vê | Antes de escolher um adaptador, `scripts/medir_adaptadores.py` gera as respostas também na validação do ajuste, separadas por tipo de alíquota, e compara com as do base e do adaptador de partida |
+
+## F8 · Agente de tabela de serviços (RF-24, RF-27, RF-29, RNF-07, T-50, T-51)
+
+`agents-iss equipe tabela --execucao N` parte de uma execução pronta do agente de alíquotas e cria outra (`origem_id` = N). Onde o par já tem evidência, copia. Onde não tem, e a lei do município traz a tabela do ISS num anexo, o agente de tabela lê a tabela inteira de uma vez e diz a linha própria de cada subitem e a linha geral, a que vale para o serviço que a tabela não cita.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| EQ01 | O agente troca uma resposta que já estava certa | O par `com evidência` na execução de origem é copiado como está, e o modelo nem é chamado para o município em que todos têm evidência |
+| EQ02 | A tabela de outra coisa (taxa de licença, IPTU, publicidade) entra no pedido, e a taxa vira alíquota | Só vão ao pedido os trechos de anexo ou tabela a partir do título do ISS, até o título de outro tributo ou um artigo; sem tabela do ISS, o município é copiado sem chamar o modelo |
+| EQ03 | O modelo inventa a linha, ou copia uma evidência que não está na tabela | A evidência passa pela mesma conferência do agente de alíquotas; se não confere, o par fica como estava |
+| EQ04 | A linha geral que o modelo aponta é de outra coisa (autônomo, transporte), e a alíquota errada vale para todos os subitens | A linha geral só vale se a evidência diz que é geral (`demais serviços`, `serviços em geral`, `de qualquer natureza`, `não especificados`, `outros serviços`) |
+| EQ05 | O subitem tem linha própria só sob condição (programa, localização, porte), e a alíquota reduzida vale para todos | A linha com condição não entra; o par fica com a linha geral |
+| EQ06 | O subitem tem linha própria sem condição, mas a evidência dela não confere, e a linha geral entra no lugar | O par fica como estava: há alíquota própria, e a geral estaria errada |
+| EQ07 | A tabela é maior que o contexto do modelo | A tabela é partida em pedaços por trecho inteiro; a linha própria vale de qualquer pedaço, e a geral é a do último que trouxer uma válida, porque a redação mais nova vem por último |
+| EQ08 | O contexto de um agente vaza para outro | O pedido leva só a tabela e a lista de subitens: nenhum candidato, resposta ou observação do agente de alíquotas (RF-24) |
+| EQ09 | Não dá para saber de onde veio a alíquota, nem refazer a conta | Cada chamada grava um passo (agente, município, entrada, saída, segundos), e o motivo do achado diz que veio do agente de tabela e se foi linha própria ou geral (RF-29) |
+| EQ10 | O servidor cai no meio, e fica uma execução pela metade que parece completa | Nada é gravado: a execução nova entra numa transação só |
+| EQ11 | A lei traz uma ordem escondida para o modelo | O pedido diz que a tabela é dado; e, mesmo obedecida, a ordem não cria evidência que não está na tabela (RNF-07) |
+| EQ12 | A resposta vem fora do esquema ou cortada | Os pares do município ficam como estavam, e o passo guarda a resposta |
+| EQ13 | O anexo do ISS traz junto a tabela de uma taxa em reais, e o valor vira alíquota (Itaberaba/BA: `Desenvolvimento de programas de computador sob encomenda \| 300,00`) | Alíquota acima de 10% não entra: o teto da LC 116 é 5%, e o maior da legislação anterior era 10% |
+| EQ14 | Uma linha sem descrição, a dos outros autônomos (Cuiabá: `01.3 \| Outros \| 48,58 \| 3%`), é tomada por linha própria de um subitem | A linha própria precisa descrever algum serviço ou citar um item: a que só diz `Outros` ou `Demais` não entra, e o par fica como estava |
+
+## F8 · Investigador (RF-24, RF-25, RF-29, RNF-07, T-50, T-53)
+
+`agents-iss equipe investigar --municipio N` procura na internet a lei do ISS de um município. A cada passo o modelo escolhe uma ferramenta (buscar, listar_links, abrir, propor_fonte ou desistir), o código a executa e devolve um texto curto. O resultado é uma fonte proposta, que ainda não entra no Registro.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| IV01 | O modelo inventa um endereço, ou monta um parecido com o que viu | Só abre ou lista endereço que apareceu num resultado ou nas páginas de partida; o inventado volta com o motivo, sem pedido na rede |
+| IV02 | Um link, ou um redirecionamento, leva para fora de órgão público | O pedido não sai: a regra vale para cada salto e para o robots.txt; o resultado diz por quê, e o link não aparece na lista |
+| IV03 | O robots.txt proíbe, o certificado não confere ou o site cai | A pendência do Coletor volta como resultado do passo, e o modelo segue por outro caminho |
+| IV04 | O modelo desiste cedo, com passos sobrando (visto na T-49) | A 1ª desistência com passos sobrando volta com o aviso; a 2ª é aceita |
+| IV05 | O modelo gira em falso, repetindo a mesma ação | A ação repetida não é executada de novo e volta com o aviso; o limite de passos encerra a busca |
+| IV06 | O modelo propõe documento que não abriu, ou que não deu para ler | A proposta é recusada com o motivo, e a busca continua |
+| IV07 | O documento é uma imagem, sem texto | O resultado diz que precisa de OCR; o documento não pode ser proposto |
+| IV08 | A página traz uma ordem para o modelo | A ordem não abre endereço fora das listas, nem vira proposta de documento não aberto; o pedido diz que o texto é dado |
+| IV09 | Os resultados enchem o contexto | Cada resultado tem tamanho máximo, os antigos encolhem, e o pedido cabe no contexto com o limite de passos cheio |
+| IV10 | Não dá para saber por que a fonte foi proposta | Cada passo grava o pedido, a resposta do modelo e o resultado da ferramenta; o documento aberto fica como fotografia, com o SHA-256; a proposta aponta para ela |
+| IV11 | O município não tem SAPL ou o site não existe no DNS | As páginas de partida só trazem o que existe; buscar diz que a câmara não tem busca, sem pedido na rede |
+| IV12 | A resposta do modelo vem fora do esquema | Conta como passo, volta com o aviso, e nada é executado |
+| IV13 | O servidor do modelo cai no meio | Erro claro; o que os municípios já terminados acharam fica gravado |
