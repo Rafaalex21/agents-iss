@@ -461,3 +461,20 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | P10 | Município dos 30 vira exemplo | Erro antes de gravar, com os códigos (RF-19) |
 | P11 | Rodar de novo duplica exemplos | A tabela é refeita inteira numa transação; o JSONL é reescrito |
 | P12 | Cada exemplo não diz por que entrou | `filtros` guarda, em JSON, o placar, a alíquota do extrato e os códigos conferidos (prata) ou os candidatos removidos (negativo) |
+
+## F6 · Ajuste do reranker (T-27, RF-21)
+
+`agents-iss treino grupos` guarda, para cada par, o grupo de trechos que a busca manda ao reranker, as notas dele e quais trechos trazem a alíquota certa. O mesmo comando serve aos municípios de treino (alíquota do extrato) e aos 30 (gabarito, só para medir), e `agents-iss treino comparar-reranker` compara dois rerankers na recuperação nos 5 primeiros. O treino (`scripts/treinar_reranker.py`) parte dos pesos do GGUF local e grava outro GGUF do mesmo formato.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| Q01 | Município dos 30 entra nos grupos de treino | Com a alíquota do extrato, erro antes de chamar o reranker, com os códigos (RF-19) |
+| Q02 | O grupo guardado não é o que a busca usa, e o treino aprende outra tarefa | A busca e o comando usam a mesma função; a ordem das notas dá os mesmos primeiros candidatos que `agents-iss buscar` |
+| Q03 | O par sem trecho certo no grupo conta como erro do reranker, que não tinha o que achar | A recuperação divide só pelos pares com algum trecho certo no grupo; os outros são contados à parte |
+| Q04 | A comparação usa pares ou grupos diferentes em cada lado | Erro dizendo o primeiro par que difere |
+| Q05 | Ganho por acaso passa por ganho | Intervalo de 95% por bootstrap pareado, por par e por município; os pares do mesmo município não são independentes |
+| Q06 | Queda do servidor no meio deixa arquivo pela metade que parece completo | O arquivo só aparece no destino quando termina |
+| Q07 | Treino e validação dividem o mesmo município, e a validação mede memória | A divisão é por município, com semente fixa |
+| Q08 | O GGUF ajustado sai com tensor trocado, forma errada ou cabeçalho mudado | O arquivo novo tem o mesmo tamanho e cabeçalho; só mudam os tensores pedidos; forma diferente ou nome desconhecido é erro, sem gravar |
+| Q09 | Quantizar de volta em Q8_0 estraga os pesos | Ida e volta com erro de no máximo meio passo por bloco; bloco de zeros continua zero |
+| Q10 | O GGUF ajustado sobrescreve o original, que o Graph RAG também usa | Origem igual ao destino é erro |

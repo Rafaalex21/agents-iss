@@ -1,9 +1,9 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.22.0
+versao: 0.24.0
 status: Rascunho
-atualizado: 2026-12-18
+atualizado: 2026-12-20
 ---
 
 # Agents ISS
@@ -456,6 +456,7 @@ agents-iss/
 | D-29 | O modelo principal da extração é o Ternary Bonsai 2.5 27B (Q2_0), no nível 2. O Qwen3 4B e o 14B continuam na matriz e no eixo de treino | No teste de 11/12/2026, com os mesmos 600 pares, o recall foi de 61,4% no Bonsai, 68,9% no Qwen 4 35B-A3B e 57,9% no Qwen3 14B. Corrigido o cabeçalho da tabela de Salvador, e rodada de novo só essa cidade, a estimativa fica em 66,9%, 69,3% e 61,8%. O Bonsai fica 6 pares atrás do Qwen 4, mas leva 63 minutos em vez de 2h24 e não enche a RAM | Tomada |
 | D-30 | O eixo de treino ajusta o modelo principal, o Ternary Bonsai 2.5 27B, e não mais o Qwen3 4B. Os rótulos prata vêm do próprio Bonsai no nível 4, filtrados por RF-20, e a comparação é com o Bonsai sem ajuste, nos níveis 2 e 4 | A pergunta passa a ser quanto o treino melhora o modelo que o projeto usa (D-29), e não quanto aproxima um modelo pequeno de um grande. No funil de 12/12/2026, o Bonsai perde no modelo de 8 a 18 dos 254 pares a partir do nível 1; o resto se perde na coleta e nos candidatos, onde o reranker ajustado pode render mais. O treino do Bonsai tem obstáculos que o do 4B não tinha: só os pesos ternários em GGUF são públicos (o repositório em BF16 respondeu 401 em 14/12/2026), os pesos ficam numa base com rotação de Hadamard, a atenção é híbrida (base Qwen3.8-27B) e um 27B em QLoRA pode não caber numa T4 de 15 GB. Por isso a F6 começa verificando se o treino é viável (T-47) | Tomada |
 | D-31 | Os trechos não ganham um grafo de citações; ganham uma ligação só: o artigo que fixa as alíquotas do ISS remetendo a um anexo entra como último candidato, o de melhor nota do reranker e com as partes dele, se nenhum já estiver lá (I13 a I18). O resto do esforço vai para ler as tabelas anexas com códigos próprios, aceitar alíquota em coluna de tabela sem o sinal de % e achar melhor a regra geral | Em 17/12/2026 foram sorteados, com semente fixa, 30 dos 91 pares que a execução 32 (14B, nível 2) não conferiu e que têm alíquota no gabarito. Em 20 a alíquota está numa tabela anexa com códigos do próprio município (Salvador, Cuiabá, Aracaju), em 4 numa regra geral fora dos candidatos, em 5 o trecho certo já estava nos candidatos e em 1 a busca não trouxe o item. Com o Bonsai no nível 2 nos 30 pares, até 6 trechos ligados por citação (art. N, Tabela ou Anexo N, o artigo de alíquota que cita a lista anexa e a tabela que ele cita) conferiram 5 contra 3 sem elas; os 2 ganhos vieram só do artigo de alíquota (Vitória, art. 25; Palmas, art. 57), e nas tabelas anexas o ganho foi zero, porque falta saber qual linha corresponde ao subitem. Medida de ponta a ponta antes de adotar (I17), a ligação só do artigo de alíquota mudou os candidatos de 84 dos 600 pares: nenhum par que conferia com o gabarito ou com o extrato deixou de conferir, nenhum par passou a uma alíquota errada, 5 passaram a conferir com o gabarito (Porto Velho, 15.01; Palmas, 1.06, 1.07, 4.03 e 15.01) e 10 de Manaus passaram a 5% pelo art. 28 do código de 1983, mantido pelo art. 8º da Lei 714/2003, sem gabarito nem alíquota no extrato para conferir. O tempo do modelo nesses 84 pares foi de 546 s para 469 s | Tomada |
+| D-32 | O reranker original continua em uso; o ajustado na T-27 fica guardado e não entra na busca | Regra do autor: só entra o que não piora nenhum caso. Nos 254 pares do gabarito o ajustado acerta mais (174 contra 159 no nível 2, 192 contra 177 no nível 4), mas perde 7 e 14 pares que o original acertava e dá mais alíquota errada com evidência (17 contra 10 e 23 contra 15). O trecho certo continuava entre os candidatos em todas as perdas, então o limite está na leitura do modelo. Vale medir de novo com o Bonsai ajustado (T-28) | Tomada |
 
 ## 14. Riscos
 
@@ -646,7 +647,7 @@ O trabalho anda em oito fases. Cada uma tem objetivo, o que entra, o que entrega
 - [x] **T-24** Coletar leis de ISS de municípios fora dos 30, de origem oficial que permita o uso em treino
 - [x] **T-25** Gerar os rótulos prata com o Bonsai no nível 4, aplicar os filtros de RF-20 e montar os exemplos de abstenção
 - [x] **T-26** Conferir à mão uma amostra de 50 exemplos prata
-- [ ] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
+- [x] **T-27** Ajustar o reranker e comparar com o original na recuperação nos 5 primeiros
 - [ ] **T-28** Ajustar o Bonsai com LoRA, no Kaggle ou na GPU local conforme T-47, e exportar o adaptador em GGUF
 - [ ] **T-29** Rodar GRPO sobre o Bonsai ajustado, ou registrar no relatório por que ficou de fora
 - [ ] **T-30** Rodar as execuções do eixo de treino e escrever a seção de treino do relatório
@@ -716,6 +717,35 @@ A descoberta levou 2h07 e a coleta, em 8 processos paralelos, 1h32. Cerca de 1 e
 Tamanho dos exemplos em fichas do Bonsai (pedido e resposta, sem o modelo de conversa): mediana 1.741, 90% até 4.134, máximo 16.300. Cabem 804 (60%) em 2.048 fichas, 1.096 (81%) em 3.072 e 1.206 (90%) em 4.096. Como o treino na T4 cabe com 3.072 fichas (T-47), a T-28 precisa decidir entre deixar de fora os exemplos maiores ou cortar candidatos do fim, como o extrator faz quando o pedido estoura o contexto. Em 4 das 1.078 prata a base legal traz comentário do modelo em inglês ("implied by…"); a conferência da T-26 deve olhar esse campo.
 
 **Conferência dos rótulos prata (T-26, 18/12/2026).** Amostra de 50 dos 1.078 prata, sorteada com semente 26 por `scripts/amostra_prata.py`, conferida pelo agente de desenvolvimento, sem revisão humana. Detalhe em `dados/relatorios/conferencia-prata.md`. Conta como certo o rótulo cujo trecho citado fixa aquela alíquota para o subitem, pelo próprio subitem, pelo item ou pela regra geral. **49 de 50 certos (98%)**, ou 48 (96%) contando como erro um caso duvidoso: em Caetité/BA a regra geral dá 4% a autônomo, micro e pequena empresa e 5% às demais, e o rótulo traz 5% sem a condição. O erro é Monte Santo de Minas/MG, 1.08: a evidência é um artigo que lista 2%, 3% e 5% sem dizer qual vale para o subitem. A meta de RF-20 (95%) é atingida. A base legal escrita pelo modelo, que não entra no acerto, falha em 10 dos 50: 4 atribuem a lei municipal à LC 116/2003, e 6 são vagas ou trazem o número do trecho no lugar da lei. A T-28 deve tirar a base legal da resposta de treino ou refazê-la a partir do documento e do rótulo do trecho.
+
+**Ajuste do reranker (T-27, 20/12/2026).** O Qwen3-Reranker-0.6B foi ajustado com LoRA na GPU local, sem gasto, por `scripts/treinar_reranker.py`: 1.196 pares de 88 municípios para treinar e 220 pares de outros 16 para escolher a época, nenhum dos 30. Trecho certo é o que traz a alíquota certa e cita o subitem, o item ou a regra geral. O critério é automático e é o mesmo no treino e na medida de recuperação, o que favorece o ajustado.
+
+Recuperação no gabarito, nos 152 pares de 12 municípios com trecho certo no grupo que vai ao reranker, sem contar as partes do artigo e a regra geral que a busca acrescenta depois:
+
+| Trecho certo | Original | Só a fusão | Ajustado |
+|---|---|---|---|
+| Nos 5 primeiros | 89 (58,6%) | 120 (78,9%) | 150 (98,7%) |
+| Em 1º lugar | 38 (25,0%) | 46 (30,3%) | 124 (81,6%) |
+
+A diferença nos 5 primeiros é de +40,1 pontos, com intervalo de 95% de +17,0 a +63,0 por município. O original fica abaixo da fusão sozinha.
+
+De ponta a ponta, com o Bonsai no nível 2 nos 254 pares do gabarito (13 municípios), por `scripts/ponta_reranker.py`:
+
+| Resposta | Original | Ajustado | Diferença | IC de 95% por município |
+|---|---|---|---|---|
+| Alíquota certa com evidência | 159 (62,6%) | 174 (68,5%) | +5,9 pontos | +0,4 a +12,5 |
+| Alíquota errada com evidência | 10 (3,9%) | 17 (6,7%) | +2,8 pontos | +0,4 a +5,5 |
+
+São 22 pares ganhos, 7 deles em Natal, e 7 perdidos: Salvador 1.06, 1.08, 1.09 e 4.03, Florianópolis 1.01 e 1.04 e Vitória 1.02. Nos 7, o trecho citado na resposta certa continuava entre os candidatos do ajustado: mudaram a ordem e os vizinhos, e o modelo leu outra linha ou não respondeu. O ganho de recuperação, portanto, só em parte vira acerto, e vem com mais erros que parecem conferidos.
+
+Repetido no nível 4, com os mesmos candidatos e os mesmos 254 pares:
+
+| Resposta | Original | Ajustado | Diferença | IC de 95% por município |
+|---|---|---|---|---|
+| Alíquota certa com evidência | 177 (69,7%) | 192 (75,6%) | +5,9 pontos | -1,6 a +15,4 |
+| Alíquota errada com evidência | 15 (5,9%) | 23 (9,1%) | +3,1 pontos | 0,0 a +7,5 |
+
+São 29 pares ganhos, quase todos em Aracaju, Natal e Salvador, e 14 perdidos: 8 em Salvador, 2 em Boa Vista, 2 em Florianópolis, 1 em Aracaju e 1 em Vitória. As 7 perdas do nível 2 se repetem, e nas 14 o trecho da resposta certa continuava entre os candidatos. A votação aceita alíquota com uma só amostra válida entre 3; exigir 2 ou mais ainda deixa 8 perdas. **O original continua em uso (D-32).**
 
 **Critério de saída**
 

@@ -19,6 +19,7 @@ from .nfse import config as nfse_config
 from .normalizador import ErroNormalizacao, normalizar, ocr
 from .registro import carga, ibge
 from .treino import leis, rotulos
+from .treino import reranker as ajuste_reranker
 
 
 def _contagem(n: int, singular: str, plural: str) -> str:
@@ -199,6 +200,42 @@ def _rotular(args: argparse.Namespace) -> int:
     for motivo, n in sorted(r.recusas.items(), key=lambda x: -x[1]):
         print(f"  fora da prata: {motivo}: {n}")
     print(f"Exemplos em {args.jsonl.as_posix()}.")
+    return 0
+
+
+def _grupos(args: argparse.Namespace) -> int:
+    """Grupos de trechos e notas do reranker por par, para treinar (extrato) ou medir (gabarito) (T-27)."""
+    if not args.banco.is_file():
+        raise ajuste_reranker.ErroReranker(f"o banco {args.banco.as_posix()} não existe")
+    config = llm.carregar(args.config)
+    if args.reranker:
+        config = config.model_copy(update={"reranker": llm.Reranker(modelo=args.reranker)})
+    excluir = {m.codigo_ibge for m in carga.carregar(args.config).municipios}
+
+    def avisar(feitos: int, total: int) -> None:
+        if feitos % 100 == 0:
+            print(f"{feitos} de {total} pares", flush=True)
+
+    r = ajuste_reranker.gravar_grupos(args.banco, llm.Cliente(config), args.fonte, excluir, args.saida, avisar)
+    print(f"{r['pares']} pares com lei; alíquota certa na lei em {r['com_certo_na_lei']} e no grupo em "
+          f"{r['com_certo_no_grupo']}. Grupos em {args.saida.as_posix()}.")  # fmt: skip
+    return 0
+
+
+def _comparar_reranker(args: argparse.Namespace) -> int:
+    r = ajuste_reranker.comparar(*(ajuste_reranker.ler_grupos(c) for c in (args.a, args.b)), args.k)
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False))
+        return 0
+    print(f"Recuperação nos {r['k']} primeiros, {r['pares']} pares de {r['municipios']} municípios "
+          f"({r['sem_certo_no_grupo']} fora, sem trecho certo no grupo)")  # fmt: skip
+    for nome, lado in (("A", r["a"]), ("B", r["b"])):
+        print(f"  {nome}: {lado['certos']} ({lado['valor']:.1%}, IC {lado['ic'][0]:.1%} a {lado['ic'][1]:.1%})")
+    print(f"  só a fusão: {r['fusao']['certos']} ({r['fusao']['valor']:.1%})")
+    d = r["diferenca"]
+    print(f"  B - A: {d['valor']:+.1%}; ganhou {d['ganhou']}, perdeu {d['perdeu']}")
+    for como in ("par", "municipio"):
+        print(f"    IC por {como}: {d['ic_por_' + como][0]:+.1%} a {d['ic_por_' + como][1]:+.1%}")
     return 0
 
 
@@ -622,6 +659,19 @@ def _analisador() -> argparse.ArgumentParser:
     rotular.add_argument("--registro", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
     rotular.add_argument("--jsonl", type=Path, default=Path("dados") / "treino" / "exemplos.jsonl")
     rotular.set_defaults(rodar=_rotular)
+    grupos = sub.add_parser("grupos", help="guarda os trechos que vão ao reranker e as notas dele, por par (T-27)")
+    grupos.add_argument("--fonte", choices=("extrato", "gabarito"), required=True, help="de onde vem a alíquota certa")
+    grupos.add_argument("--banco", type=Path, required=True)
+    grupos.add_argument("--config", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
+    grupos.add_argument("--reranker", help="nome no servidor; padrão: o de config/modelos.yaml")
+    grupos.add_argument("--saida", type=Path, required=True)
+    grupos.set_defaults(rodar=_grupos)
+    comparar_rr = sub.add_parser("comparar-reranker", help="recuperação nos k primeiros de dois arquivos de grupos")
+    comparar_rr.add_argument("a", type=Path)
+    comparar_rr.add_argument("b", type=Path)
+    comparar_rr.add_argument("--k", type=int, default=5)
+    comparar_rr.add_argument("--json", action="store_true")
+    comparar_rr.set_defaults(rodar=_comparar_reranker)
 
     atualizar = comandos.add_parser("status", help="grava no SPEC.md a situação dos municípios e os indicadores")
     atualizar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
@@ -641,7 +691,7 @@ def main(argv: list[str] | None = None) -> int:
     except (
         ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
         ErroConciliacao, gabarito.ErroGabarito, metricas.ErroAvaliacao,
-        llm.ErroServidor, leis.ErroDescoberta, rotulos.ErroRotulos,
+        llm.ErroServidor, leis.ErroDescoberta, rotulos.ErroRotulos, ajuste_reranker.ErroReranker,
     ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)
     return 1
