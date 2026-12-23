@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.43.0
+versao: 0.44.0
 status: Rascunho
 atualizado: 2026-12-23
 ---
@@ -1152,7 +1152,13 @@ Com a conferência corrigida, o nível 4 dá +3,9 pontos de certas sobre o níve
 
 **A conferência corrigida entra em uso (D-45), e a equipe sobe para o nível 4 (D-46).** A decisão do autor pesou os 10 acertos a mais contra o erro de Manaus 7.02 e o dobro de tempo de GPU no agente de alíquotas.
 
-Partindo de uma execução de nível menor, o Orquestrador relê no nível 4 só os pares sem evidência (OR16). Nos 600 pares isso dá o mesmo que rodar tudo no nível 4, porque nenhum par que já tinha evidência no nível 2, com a conferência corrigida, muda. Uma execução do agente de alíquotas anterior à D-45 precisa passar antes por `agents-iss reconferir`. O Orquestrador no nível 4 foi conferido nos testes, com modelo falso; os números acima vêm dos agentes rodados um a um.
+Partindo de uma execução de nível menor, o Orquestrador relê no nível 4 só os pares sem evidência (OR16). Nos 600 pares isso dá o mesmo que rodar tudo no nível 4, porque nenhum par que já tinha evidência no nível 2, com a conferência corrigida, muda. Uma execução do agente de alíquotas anterior à D-45 precisa passar antes por `agents-iss reconferir`.
+
+**O Orquestrador no nível 4, com o Bonsai (23/12/2026).** Os números acima vêm dos agentes rodados um a um. Depois o Orquestrador rodou os 30 municípios com o modelo de verdade, partindo da execução 6 de nível 2, passada pela conferência nova (15) e pelo agente de exceções (16). O resultado é a execução 17 de `dados/f8n6/agents_iss.db`: 207 certos, 3 errados e 391 dos 600 pares com alíquota.
+
+- **Mesmo resultado.** Nos 600 pares, a alíquota e a situação são iguais às dos agentes rodados um a um. Em 77 a frase citada como evidência é outra, porque o Orquestrador mantém a resposta do nível 2 que já tinha evidência.
+- **Menos leitura.** O agente de alíquotas leu 158 pares, os 138 sem evidência e os 20 de Goiânia, em vez dos 480 com trechos de lei. O Orquestrador levou 59 minutos, mais 14 do agente de exceções na partida.
+- **Busca.** O Investigador fez uma busca para cada uma das 6 cidades sem lei (Belém, Brasília, Maceió, Osasco, São Luís e Teresina) e não achou nenhuma.
 
 **Critério de saída**
 

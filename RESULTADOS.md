@@ -305,7 +305,7 @@ O intervalo reamostra municípios, e não pares, e por isso é largo: quase todo
 
 Os níveis 3 e 4 sorteiam três respostas e ficam com a que passa na conferência. Se a conferência tem uma brecha, três sorteios a encontram mais vezes que um. Havia duas: ela aceitava a regra geral ("5% para os demais serviços") mesmo quando outro inciso do mesmo artigo dava alíquota própria ao item, e aceitava o número de um parágrafo (`§ 5°`) como se fosse a alíquota. Fechá-las tirou 3 dos 6 erros da equipe em uso, sem recusar nenhuma das 1.222 alíquotas certas do treino.
 
-Com a correção, o nível 4 ganha 10 pares (+3,9 pontos, IC de 95%: +0,8 a +7,8) e não acrescenta erro no gabarito. Fora dele há um erro novo, Manaus 7.02, numa lei que ainda usa a lista antiga de serviços. A equipe passou a usar o nível 4. **A lição: amostrar mais só vale o quanto vale o verificador.**
+Com a correção, o nível 4 ganha 10 pares (+3,9 pontos, IC de 95%: +0,8 a +7,8) e não acrescenta erro no gabarito. Fora dele há um erro novo, Manaus 7.02, numa lei que ainda usa a lista antiga de serviços. A equipe passou a usar o nível 4, e o Orquestrador, rodado de ponta a ponta com o Bonsai nos 30 municípios, deu a mesma alíquota dos agentes rodados um a um em todos os 600 pares. **A lição: amostrar mais só vale o quanto vale o verificador.**
 
 **O modelo deve decidir a ordem do trabalho?** Aqui, não. Partindo só do nome dos 30 municípios, a ordem fixa em código e o Bonsai decidindo chegaram ao mesmo resultado no gabarito (60 certos, 9 errados). O Bonsai fez 81 buscas contra 35, em cerca de 3h05 contra 1h55. O que rendeu foi outra coisa: passar à busca seguinte o motivo da recusa. Com ele, a equipe saiu de códigos revogados para a lei em vigor em Fortaleza e Porto Velho.
 
