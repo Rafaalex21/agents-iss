@@ -88,6 +88,12 @@ def test_mt01_nome_escrito_de_outro_jeito_e_o_mesmo(proposta):
     assert proposta.decisoes()[0][0] == "aceita"
 
 
+def test_mt03_substituida_sem_dizer_por_qual_nao_recusa(proposta):
+    proposta.criar()
+    proposta.conferir(leitura(vigencia="revogada_ou_substituida", substituida_por=None))
+    assert proposta.decisoes()[0][0] == "aceita"
+
+
 def test_mt05_lei_antiga_com_alteracao_nova_passa(proposta):
     antiga = [x.replace("2017", "1989") for x in CODIGO]
     proposta.criar([*antiga, "Art. 91. (Redação dada pela Lei Complementar nº 257, de 26 de dezembro de 2024)"])
@@ -134,3 +140,31 @@ def test_mt08_rastro_e_retomada(proposta):
     with proposta.projeto.sql() as con:
         ((agente, entrada, saida),) = con.execute("SELECT agente, entrada, saida FROM passo").fetchall()
     assert agente == "metadados" and "Rio Branco" in entrada and json.loads(saida)["ano"] == 2017
+
+
+@pytest.mark.parametrize(
+    ("campos", "situacao"),
+    [
+        ({"assunto": "tabela_de_aliquotas", "numero": None, "ano": None}, "recusada"),
+        ({"assunto": "tabela_de_aliquotas", "numero": None, "ano": 2024}, "aceita"),
+        ({"assunto": "codigo_tributario", "numero": None, "ano": None}, "aceita"),  # Mostardas/RS: o código inteiro, sem a capa
+    ],
+)
+def test_mt09_tabela_solta_sem_numero_nem_ano(proposta, campos, situacao):
+    proposta.criar()
+    proposta.conferir(leitura(vigencia="sem_indicio", **campos))
+    assert proposta.decisoes()[0][0] == situacao
+
+
+def test_mt10_a_camara_fora_do_ar_e_tentada_de_novo(proposta, monkeypatch):
+    tentativas = []
+
+    def buscar(self, termo):
+        tentativas.append(termo)
+        return "A busca não funcionou: erro 502." if len(tentativas) < 3 else "- Lei nº 9 | \"instituído pela Lei nº 3.882/1989\""
+
+    monkeypatch.setattr(metadados.Ferramentas, "buscar", buscar)
+    monkeypatch.setattr(metadados, "ESPERA_DA_CAMARA", 0)
+    proposta.criar()
+    proposta.conferir(leitura())
+    assert len(tentativas) == 3 and "3.882/1989" in proposta.pedidos()[0]

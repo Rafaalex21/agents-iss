@@ -41,7 +41,10 @@ flowchart LR
 | F2 · Collection | Law snapshots split into labelled passages, with local OCR | Done |
 | F3 · Extraction | Search index and agent with grammar-constrained output | Done |
 | F4 · Reconciliation and reference set | Reconciler, optional review screen and silver reference set | Done |
-| F5–F7 | Evaluation, training, publication | Planned |
+| F5 · Evaluation | Experiment matrix over five harness levels, with confidence intervals | Done |
+| F6 · Training | Reranker and main model fine-tuned at no cost and compared with the originals; neither is in use | Done |
+| F7 · Publication | Export, documentation and release | Planned |
+| F8 · Agent team | Five agents and an orchestrator on the same local model | Done |
 
 ## Quick start (Windows, PowerShell)
 
@@ -131,6 +134,16 @@ Run the agent over the pairs and record one finding per pair, linked to a run in
 ```
 
 `--municipio` and `--subitem` (both repeatable) limit the run to some pairs.
+
+### Agent team
+
+Five agents with separate prompts and separate context share the same local model: one reads the rates, one reads annex tables that use the city's own codes, one removes rates that only apply under a condition, one searches government websites for a missing law, and one checks which law a document is and whether it is still in force. An orchestrator runs them in rounds and, when a law turns out to be replaced, sends the name of the new one back to the search. Code runs every tool and has the last word: only `.gov.br` and `.leg.br` pages are opened, `robots.txt` is respected, and nothing enters without a literal quote from the law.
+
+```powershell
+.venv\Scripts\agents-iss equipe orquestrar --modelo bonsai-27b --partir-de 6
+```
+
+`--partir-de` takes the run whose rates should be kept; pairs that already have evidence are never changed. Each agent also has its own command: `equipe tabela`, `equipe excecoes`, `equipe investigar` and `equipe metadados`. Laws found this way stay in the working database until someone writes them in `config/municipios.yaml`.
 
 ### Reconciliation
 

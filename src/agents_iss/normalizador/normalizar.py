@@ -170,6 +170,29 @@ def _gravar_paginas(con: sqlite3.Connection, documento: int, paginas: list[ocr.P
     )
 
 
+def _copiar_leitura(con: sqlite3.Connection, ident: int, sha256: str, caminho: Path) -> int:
+    """O12: os trechos do mesmo arquivo já lido por OCR em outro documento; 0 se não há."""
+    gemeo = con.execute(
+        "SELECT id, pendencia FROM documento d WHERE sha256 = ? AND id <> ? "
+        "AND EXISTS (SELECT 1 FROM ocr_pagina WHERE documento_id = d.id) AND EXISTS (SELECT 1 FROM trecho WHERE documento_id = d.id) "
+        "ORDER BY id DESC LIMIT 1",
+        (sha256, ident),
+    ).fetchone()
+    if gemeo is None or not caminho.is_file() or hashlib.sha256(caminho.read_bytes()).hexdigest() != sha256:
+        return 0
+    con.execute(
+        "INSERT INTO ocr_pagina (documento_id, pagina, confianca, cobertura, situacao) "
+        "SELECT ?, pagina, confianca, cobertura, situacao FROM ocr_pagina WHERE documento_id = ?",
+        (ident, gemeo[0]),
+    )
+    con.execute("UPDATE documento SET pendencia = ? WHERE id = ?", (gemeo[1], ident))
+    return con.execute(
+        "INSERT INTO trecho (documento_id, ordem, rotulo, texto, paginas_ocr) "
+        "SELECT ?, ordem, rotulo, texto, paginas_ocr FROM trecho WHERE documento_id = ? ORDER BY ordem",
+        (ident, gemeo[0]),
+    ).rowcount
+
+
 def _normalizar_um(
     con: sqlite3.Connection, linha: tuple, refazer: bool, leitor: ocr.Leitor | None
 ) -> tuple[str, str]:
@@ -183,6 +206,8 @@ def _normalizar_um(
     ).fetchone()
     if citado:
         return "erro", "há achado que cita um trecho deste documento; os trechos foram preservados"
+    if not refazer and (copiados := _copiar_leitura(con, ident, sha256, Path(caminho))):
+        return "normalizado", f"{copiados} trechos, da leitura já feita do mesmo arquivo"
     try:
         trechos, conversao = _trechos_de(sha256, mime, Path(caminho), leitor)
     except (ErroNormalizacao, OSError) as e:

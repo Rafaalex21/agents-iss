@@ -9,6 +9,7 @@ import json
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -84,6 +85,14 @@ _ARTIGO = re.compile(r"\b(?:Art|ART)(?:igo|IGO)?\b\.?\s*(\d+)")
 # IV16: "Lei 1.829/93", "1829/1993" ou "lei nº 1829 de 1993"
 _NUMERO_E_ANO = re.compile(r"\b(\d[\d.]*)\s*(?:/|\bde\b)\s*(\d{4}|\d{2})\b", re.I)
 PAGINAS_DE_OCR = 3
+MINUTOS = 30  # IV19: limite de cada busca
+MAX_TENTADO = 30
+TENTATIVAS = 3  # IV21
+_PASSAGEIRA = re.compile(r"\berro 50[234]\b|tempo limite", re.I)
+SEM_RESPOSTA, NAO_ABRIU = "A busca não funcionou", "Não deu para abrir"
+NAO_DEU = (SEM_RESPOSTA, NAO_ABRIU)
+NAO_APARECEU = "Esse endereço não apareceu nos resultados. Copie um endereço da lista, sem mudar nada."
+SOBRE_ALIQUOTA = "O que diz sobre alíquota:"  # só o documento com artigos de lei traz esta parte
 
 
 def orgao_publico(url: str) -> bool:
@@ -125,11 +134,11 @@ class Ferramentas:
             return self.buscar(acao["termo"])
         url = (acao["endereco"] or "").strip()
         if url not in self.vistos:  # IV01
-            return "Esse endereço não apareceu nos resultados. Copie um endereço da lista, sem mudar nada."
+            return NAO_APARECEU
         try:
             return self.abrir(url) if acao["ferramenta"] == "abrir" else self.listar_links(url)
         except Pendencia as e:  # IV02, IV03
-            return f"Não deu para abrir {url}: {e}."
+            return f"{NAO_ABRIU} {url}: {e}."
 
     def buscar(self, termo: str | None) -> str:
         if self.origem_sapl is None:
@@ -142,7 +151,7 @@ class Ferramentas:
             else:
                 normas = list(islice(buscar(self.cliente, self.origem_sapl, self.sapl, termo.strip()), 100))
         except Pendencia as e:
-            return f"A busca não funcionou: {e}."
+            return f"{SEM_RESPOSTA}: {e}."
         normas = sorted((n for n in normas if n.get("texto_integral")), key=lambda n: str(n.get("data") or ""), reverse=True)
         linhas = []
         for n in normas[:MAX_RESULTADOS]:
@@ -233,7 +242,7 @@ class Ferramentas:
         achou = "\n".join(f"- ...{t}..." for t in trechos) or "- nenhum percentual de alíquota no texto"
         return (
             f"{url} (fotografia {d.caminho.stem}), {len(texto)} letras.{nota}\nComeço do texto:\n\"\"\"\n{texto[:1500]}\n\"\"\"\n"
-            f"O que diz sobre alíquota:\n{achou}"
+            f"{SOBRE_ALIQUOTA}\n{achou}"
         )
 
 
@@ -282,7 +291,7 @@ class Resumo:
     linhas: list[str] = field(default_factory=list)
 
 
-def _acao(bruta: str) -> dict | None:
+def ler_acao(bruta: str) -> dict | None:
     """IV12: a ação no esquema, ou None."""
     try:
         d = json.loads(bruta)
@@ -295,7 +304,18 @@ def _acao(bruta: str) -> dict | None:
     return {"motivo": str(d.get("motivo") or "")} | {c: d.get(c) for c in ("ferramenta", "termo", "endereco", "tipo")}
 
 
-def _pedido(nome: str, uf: str, f: Ferramentas, historico: list[tuple[str, str]], restam: int) -> str:
+@dataclass
+class Pista:
+    """O que o Orquestrador já sabe ao pedir outra busca (OR03, OR13): o que procurar, os endereços que não servem, com o
+    motivo, e o que as buscas anteriores já fizeram."""
+
+    texto: str | None = None
+    fora: dict[str, str] = field(default_factory=dict)
+    tentado: list[str] = field(default_factory=list)
+    vistos: set[str] = field(default_factory=set)  # os endereços de `tentado`, que podem ser abertos de novo
+
+
+def _pedido(nome: str, uf: str, f: Ferramentas, historico: list[tuple[str, str]], restam: int, pista: Pista) -> str:
     partida, camara = f.partida, "pode usar buscar" if f.origem_sapl else "não tem sistema de busca; não use buscar"
     inicio = "\n".join(f"- {u}" for u in partida) or "- nenhuma página de partida existe na internet"
     partes = []
@@ -304,24 +324,36 @@ def _pedido(nome: str, uf: str, f: Ferramentas, historico: list[tuple[str, str]]
         corte = "\n(cortado)" if len(resultado) > limite else ""
         partes.append(f"Passo {n}: {acao}\nResultado:\n{resultado[:limite]}{corte}")
     feito = "\n\n".join(partes) or "Nenhum passo ainda."
+    sabe = f"O que já se sabe: {pista.texto}\n\n" if pista.texto else ""
+    if pista.fora:
+        sabe += "Documentos que não servem, não os proponha:\n" + "".join(f"- {u}: {m}\n" for u, m in pista.fora.items()) + "\n"
+    if pista.tentado:
+        feitos = "".join(f"- {x}\n" for x in pista.tentado[-MAX_TENTADO:])
+        sabe += f"Já feito nas buscas anteriores, sem achar a lei; repita só se for o caminho para algo novo:\n{feitos}\n"
     return (
-        f"Município: {nome}/{uf}\n\nCâmara: {camara}\n\nPáginas de partida:\n{inicio}\n\n{feito}\n\n"
+        f"Município: {nome}/{uf}\n\nCâmara: {camara}\n\nPáginas de partida:\n{inicio}\n\n{sabe}{feito}\n\n"
         f"Passos restantes: {restam}\nQual é o próximo passo?"
     )
 
 
-def investigar(cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, nome: str, uf: str, passos: int) -> Resultado:
-    r = Resultado(codigo)
+def investigar(
+    cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, nome: str, uf: str, passos: int,
+    pista: Pista | None = None, minutos: float = MINUTOS,
+) -> Resultado:  # fmt: skip
+    r, pista, comeco = Resultado(codigo), pista or Pista(), time.monotonic()
     historico: list[tuple[str, str]] = []
     feitas: set[tuple] = set()
+    falhas: Counter = Counter()
     desistiu = repetiu = False
     for restam in range(passos, 0, -1):
-        pedido, inicio = _pedido(nome, uf, f, historico, restam), time.monotonic()
+        if time.monotonic() - comeco > minutos * 60:  # IV19
+            break
+        pedido, inicio = _pedido(nome, uf, f, historico, restam, pista), time.monotonic()
         bruta = cliente.conversar(modelo, [{"role": "system", "content": SISTEMA}, {"role": "user", "content": pedido}], ESQUEMA,
                                    *((TEMPERATURA_NA_REPETICAO, restam) if repetiu else ()))  # fmt: skip
         repetiu = False
         r.passos.append(("investigador", pedido, bruta, time.monotonic() - inicio))
-        acao = _acao(bruta)
+        acao = ler_acao(bruta)
         if acao is None:
             historico.append(("resposta ilegível", "Não entendi a resposta. Escolha uma das ferramentas."))
             continue
@@ -334,7 +366,8 @@ def investigar(cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, n
             desistiu = True  # IV04
             resultado = f"Ainda restam {restam - 1} passos. Tente outro termo na busca, ou os links da prefeitura e da câmara."
         elif nome_da_acao == "propor_fonte":
-            documento = f.abertos.get((alvo or "").strip())
+            pedido_em = (alvo or "").strip()
+            documento = pista.fora.get(pedido_em) or f.abertos.get(pedido_em)  # OR03
             if isinstance(documento, Documento):
                 r.proposta = {"tipo": acao["tipo"] or TIPOS[0], "url": alvo.strip(), "motivo": acao["motivo"], "documento": documento}
                 break
@@ -344,7 +377,13 @@ def investigar(cliente: llm.Cliente, modelo: str, f: Ferramentas, codigo: int, n
             resultado, repetiu = "Isso já foi feito; veja o resultado acima e tente outra coisa.", True  # IV05
         else:
             resultado = f.executar(acao)
-            if "\nFaltam " not in resultado:  # IV17: a página com links por mostrar pode ser listada de novo
+            if resultado.startswith(NAO_DEU) and _PASSAGEIRA.search(resultado):  # IV21
+                falhas[nome_da_acao, alvo] += 1
+            passageira = 0 < falhas[nome_da_acao, alvo] < TENTATIVAS and resultado.startswith(NAO_DEU)
+            if passageira:
+                f.cliente.esquecer_bloqueios()
+                resultado += " Pode ser uma falha passageira do site; tente de novo."
+            if "\nFaltam " not in resultado and resultado != NAO_APARECEU and not passageira:  # IV17, IV20, IV21: podem ser refeitas
                 feitas.add((nome_da_acao, alvo))
             r.passos.append(("ferramenta", json.dumps(acao, ensure_ascii=False), resultado, time.monotonic() - inicio))
         historico.append((f"{nome_da_acao} {alvo or ''}".strip(), resultado))
@@ -371,7 +410,7 @@ def rodar(
     codigos: list[int], passos: int = 20, trabalhadores: int = 1,
     resolve: Callable[[str], bool] = tem_dns, origem_de: Callable[[str], str] = lambda h: f"https://{h}",
     oficial: Callable[[str], bool] = orgao_publico, leitor: ocr.Leitor | None = None,
-    paginas: dict[int, list[str]] | None = None,
+    paginas: dict[int, list[str]] | None = None, pistas: dict[int, Pista] | None = None, minutos: float = MINUTOS,
 ) -> Resumo:  # fmt: skip
     if nome_modelo not in config.modelos:
         raise ErroAgente(f"modelo {nome_modelo} não está em config/modelos.yaml")
@@ -391,9 +430,11 @@ def rodar(
     def um(codigo: int) -> None:
         nome, uf = municipios[codigo]
         f = Ferramentas(coleta, pasta, codigo, nome, uf, resolve, origem_de, oficial, leitor, (paginas or {}).get(codigo, []))
+        if pistas and codigo in pistas:
+            f.vistos |= pistas[codigo].vistos  # OR14
         try:
             with f.cliente:
-                r = investigar(cliente, modelo.nome_no_servidor, f, codigo, nome, uf, passos)
+                r = investigar(cliente, modelo.nome_no_servidor, f, codigo, nome, uf, passos, (pistas or {}).get(codigo), minutos)
         except llm.ErroServidor as e:  # IV13
             falhas.append(f"{nome}/{uf}: {e}")
             return

@@ -124,6 +124,10 @@ class ClienteEducado:
             self._regras[origem] = self._ler_regras(origem)
         return self._regras[origem]
 
+    def esquecer_bloqueios(self) -> None:
+        """O robots.txt que não pôde ser lido é pedido de novo na próxima vez; até lá, o domínio segue bloqueado."""
+        self._regras = {origem: r for origem, r in self._regras.items() if not r.bloqueio}
+
     def treino_proibido(self, url: str) -> str | None:
         """Por que o conteúdo da URL não pode virar exemplo de treino; None se pode (RF-19, L05)."""
         try:

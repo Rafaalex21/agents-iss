@@ -123,7 +123,7 @@ def _via_vetor(con: sqlite3.Connection, vetor: np.ndarray, ids: list[int], limit
     return [linhas[k][0] for k in ordem[:limite]]
 
 
-def _partes_do_artigo(con: sqlite3.Connection, trecho_id: int) -> list[int]:
+def partes_do_artigo(con: sqlite3.Connection, trecho_id: int) -> list[int]:
     """I11: o trecho e as partes contíguas do mesmo documento com o mesmo rótulo, em ordem."""
     documento, ordem, rotulo = con.execute(
         "SELECT documento_id, ordem, rotulo FROM trecho WHERE id = ?", (trecho_id,)
@@ -164,7 +164,7 @@ def _artigo_de_aliquota(
         return []
     notas = cliente.reordenar(pergunta, [trechos[i][1] for i in artigos])
     melhor = min(zip(artigos, notas, strict=True), key=lambda par: (-par[1], par[0]))[0]
-    return [j for j in _partes_do_artigo(con, melhor) if j not in final]
+    return [j for j in partes_do_artigo(con, melhor) if j not in final]
 
 
 @dataclass(frozen=True)
@@ -220,7 +220,7 @@ def buscar(con: sqlite3.Connection, cliente: llm.Cliente, codigo: int, subitem: 
     ordem = ordenar(grupo.ids, nota, grupo.rrf)
     final: list[int] = []
     for i in ordem[: config.busca.candidatos]:
-        for j in _partes_do_artigo(con, i):
+        for j in partes_do_artigo(con, i):
             if j not in final:
                 final.append(j)
                 nota.setdefault(j, nota[i])  # parte fora do grupo do reranker leva a nota da escolhida

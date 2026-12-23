@@ -5,11 +5,12 @@ Uso, com o llama-swap sem modelos na GPU:
       [--candidatos-de dados/treino/reranker/ponta.json]
   Mistura de adaptadores: --adaptador A.gguf B.gguf --escalas 0.75 0.25
   --sem-gabarito roda os outros pares e lista onde os dois lados diferem; ali não há como dizer qual está certo.
+  --banco BANCO --execucao N [N ...] roda todos os pares com trechos, com os candidatos que essas execuções enviaram (T-30).
 
 Sobe um llama-server próprio na porta 8091, com os mesmos parâmetros do perfil do Bonsai no llama-swap mais
 `--lora`, e muda só a escala do adaptador por pedido: 0 é o Bonsai base, 1 é o ajustado. Os candidatos são os do
 reranker em uso (`ids_antes` da comparação da T-27), então os dois lados recebem pedidos idênticos. Só lê
-dados/agents_iss.db. Grava a cada par e retoma de onde parou.
+dados/agents_iss.db, ou o `--banco`. Grava a cada par e retoma de onde parou.
 """
 
 import argparse
@@ -37,6 +38,8 @@ a.add_argument("--escalas", type=float, nargs="+", help="a escala de cada adapta
 a.add_argument("--nivel", type=int, default=2, choices=(2, 3, 4))
 a.add_argument("--candidatos-de", type=Path, default=Path("dados/treino/reranker/ponta.json"))
 a.add_argument("--sem-gabarito", action="store_true", help="os pares que não estão no gabarito, em vez dos que estão")
+a.add_argument("--banco", type=Path, default=Path("dados/agents_iss.db"))
+a.add_argument("--execucao", type=int, nargs="+", help="tira os pares e os candidatos destas execuções, em vez de --candidatos-de")
 args = a.parse_args()
 args.escalas = args.escalas or [1.0] * len(args.adaptador)
 if len(args.escalas) != len(args.adaptador):
@@ -76,14 +79,24 @@ def subir() -> subprocess.Popen:
 
 config = llm.carregar(Path("config"))
 config = config.model_copy(update={"servidor": f"http://127.0.0.1:{PORTA}"})
-con = sqlite3.connect("file:dados/agents_iss.db?mode=ro", uri=True)
+con = sqlite3.connect(f"file:{args.banco.as_posix()}?mode=ro", uri=True)
 nomes = dict(con.execute("SELECT codigo_ibge, nome || '/' || uf FROM municipio"))
 descricoes = dict(con.execute("SELECT subitem_lc116, descricao FROM servico"))
 gabarito = {f"{c} {s}": v for c, s, v in con.execute("SELECT codigo_ibge, subitem_lc116, aliquota FROM gabarito")}
-candidatos = json.loads(args.candidatos_de.read_text(encoding="utf-8"))
-pares = [(f"{c} {s}", c, s) for c, s in extrator._pares(con, [], []) if (f"{c} {s}" in gabarito) != args.sem_gabarito]
-if args.sem_gabarito:  # sem trecho de lei o modelo não é chamado, e os dois lados não têm como diferir
-    pares = [p for p in pares if candidatos[p[0]]["ids_antes"]]
+if args.execucao:
+    marcas = ",".join("?" * len(args.execucao))
+    candidatos = {
+        f"{c} {s}": {"ids_antes": [int(i) for i in ids.split(",")]}
+        for c, s, ids in con.execute(
+            f"SELECT codigo_ibge, subitem_lc116, candidatos FROM achado WHERE execucao_id IN ({marcas}) AND candidatos <> ''", args.execucao
+        )
+    }
+    pares = [(f"{c} {s}", c, s) for c, s in extrator._pares(con, [], []) if f"{c} {s}" in candidatos]
+else:
+    candidatos = json.loads(args.candidatos_de.read_text(encoding="utf-8"))
+    pares = [(f"{c} {s}", c, s) for c, s in extrator._pares(con, [], []) if (f"{c} {s}" in gabarito) != args.sem_gabarito]
+    if args.sem_gabarito:  # sem trecho de lei o modelo não é chamado, e os dois lados não têm como diferir
+        pares = [p for p in pares if candidatos[p[0]]["ids_antes"]]
 res = json.loads(args.saida.read_text(encoding="utf-8")) if args.saida.exists() else {}
 
 
@@ -131,6 +144,7 @@ if args.sem_gabarito:
             print(f"  mudou: {nomes[codigo]} {subitem}: {vale[chave][0]} -> {vale[chave][1]}")
     raise SystemExit
 
+pares = [p for p in pares if p[0] in gabarito]
 base = sum(certo(res[p[0]]["base"], gabarito[p[0]]) for p in pares)
 ajustado = sum(certo(res[p[0]]["ajustado"], gabarito[p[0]]) for p in pares)
 ganhou = [p for p in pares if certo(res[p[0]]["ajustado"], gabarito[p[0]]) and not certo(res[p[0]]["base"], gabarito[p[0]])]

@@ -83,6 +83,24 @@ def esquema(subitens: list[str]) -> dict:
     }  # fmt: skip
 
 
+COLUNAS = (
+    "codigo_ibge", "subitem_lc116", "aliquota", "base_legal", "vigencia_inicio", "evidencia", "trecho_id", "confianca",
+    "situacao", "motivo", "resposta", "candidatos",
+)  # fmt: skip
+
+
+def achados_de(con: sqlite3.Connection, execucao: int) -> list[dict]:
+    linhas = con.execute(f"SELECT {', '.join(COLUNAS)} FROM achado WHERE execucao_id = ? ORDER BY id", (execucao,))
+    return [dict(zip(COLUNAS, x)) for x in linhas]
+
+
+def gravar_achado(con: sqlite3.Connection, a: dict, execucao: int) -> None:
+    con.execute(
+        f"INSERT INTO achado ({', '.join(COLUNAS)}, execucao_id) VALUES ({', '.join('?' * (len(COLUNAS) + 1))})",
+        (*(a.get(c) for c in COLUNAS), execucao),
+    )
+
+
 @dataclass
 class Resumo:
     execucao_id: int = 0
@@ -196,34 +214,47 @@ def decidir(leituras: list[tuple[list[Candidato], str]], subitens: list[str]) ->
     return saida
 
 
-def _tecnicas(velhas: str) -> str:
+def ler_tabelas(
+    cliente: llm.Cliente, modelo: str, tabelas: dict[int, list[Candidato]], faltam: dict[int, list[str]],
+    nomes: dict[int, str], servicos: dict[str, str],
+) -> tuple[dict[tuple[int, str], dict], list[tuple]]:  # fmt: skip
+    """O achado de cada par que a tabela responde, e um passo por chamada ao modelo."""
+    novos, passos = {}, []
+    for codigo, trechos in tabelas.items():
+        pedidos = {s: servicos[s] for s in faltam[codigo]}
+        leituras = []
+        for pedaco in pedacos(trechos):
+            conversa, inicio = mensagens(nomes[codigo], pedidos, pedaco), time.monotonic()
+            bruta = cliente.conversar(modelo, conversa, esquema(list(pedidos)), max_tokens=MAX_FICHAS)
+            leituras.append((pedaco, bruta))
+            passos.append((codigo, "tabela", json.dumps(conversa, ensure_ascii=False), bruta, time.monotonic() - inicio))
+        novos |= {(codigo, s): a for s, a in decidir(leituras, faltam[codigo]).items()}
+    return novos, passos
+
+
+def com_agente(tecnicas: str, agente: str) -> str:
+    """As técnicas da execução com mais um agente, antes da conferência, que fecha o texto."""
     fim = f"; {CONFERENCIA}"
-    base = velhas.removesuffix(fim)
-    return f"{base}; agente de tabela nos pares sem evidência{fim if base != velhas else ''}"
+    base = tecnicas.removesuffix(fim)
+    return f"{base}; {agente}{fim if base != tecnicas else ''}"
+
+
+def modelo_da_execucao(con: sqlite3.Connection, config: llm.ArquivoModelos, execucao: int) -> tuple[tuple, llm.Modelo]:
+    """(modelo, quantização, técnicas, adaptador) da execução e o modelo dela em config/modelos.yaml."""
+    linha = con.execute("SELECT modelo, quantizacao, tecnicas, adaptador_sha256 FROM execucao WHERE id = ?", (execucao,)).fetchone()
+    if linha is None:
+        raise ErroAgente(f"execução {execucao} não existe")
+    modelo = next((m for m in config.modelos.values() if (m.arquivo, m.adaptador_sha256) == (linha[0], linha[3])), None)
+    if modelo is None:
+        raise ErroAgente(f"o modelo da execução {execucao} ({linha[0]}) não está em config/modelos.yaml")
+    return linha, modelo
 
 
 def rodar(caminho: Path, spec: Path, config: llm.ArquivoModelos, origem: int) -> Resumo:
     resumo = Resumo()
     with banco.conectar(caminho) as con:
-        linha = con.execute(
-            "SELECT modelo, quantizacao, tecnicas, adaptador_sha256 FROM execucao WHERE id = ?", (origem,)
-        ).fetchone()
-        if linha is None:
-            raise ErroAgente(f"execução {origem} não existe")
-        modelo = next(
-            (m for m in config.modelos.values() if (m.arquivo, m.adaptador_sha256) == (linha[0], linha[3])), None
-        )
-        if modelo is None:
-            raise ErroAgente(f"o modelo da execução {origem} ({linha[0]}) não está em config/modelos.yaml")
-        colunas = (
-            "codigo_ibge, subitem_lc116, aliquota, base_legal, vigencia_inicio, evidencia, trecho_id, confianca, "
-            "situacao, motivo, resposta, candidatos"
-        )
-        nomes_das_colunas = colunas.split(", ")
-        achados = [
-            dict(zip(nomes_das_colunas, x))
-            for x in con.execute(f"SELECT {colunas} FROM achado WHERE execucao_id = ? ORDER BY id", (origem,))
-        ]
+        linha, modelo = modelo_da_execucao(con, config, origem)
+        achados = achados_de(con, origem)
         nomes = dict(con.execute("SELECT codigo_ibge, nome || '/' || uf FROM municipio"))
         servicos = dict(con.execute("SELECT subitem_lc116, descricao FROM servico"))
         faltam: dict[int, list[str]] = {}
@@ -232,23 +263,14 @@ def rodar(caminho: Path, spec: Path, config: llm.ArquivoModelos, origem: int) ->
                 faltam.setdefault(a["codigo_ibge"], []).append(a["subitem_lc116"])
         tabelas = {c: t for c in faltam if (t := tabela_do_iss(con, c))}
 
-    cliente, passos, novos = llm.Cliente(config), [], {}
-    for codigo, trechos in tabelas.items():
-        pedidos = {s: servicos[s] for s in faltam[codigo]}
-        leituras = []
-        for pedaco in pedacos(trechos):
-            conversa, inicio = mensagens(nomes[codigo], pedidos, pedaco), time.monotonic()
-            bruta = cliente.conversar(modelo.nome_no_servidor, conversa, esquema(list(pedidos)), max_tokens=MAX_FICHAS)
-            leituras.append((pedaco, bruta))
-            passos.append((codigo, "tabela", json.dumps(conversa, ensure_ascii=False), bruta, time.monotonic() - inicio))
-        novos |= {(codigo, s): a for s, a in decidir(leituras, faltam[codigo]).items()}
-        resumo.municipios.append(nomes[codigo])
+    novos, passos = ler_tabelas(llm.Cliente(config), modelo.nome_no_servidor, tabelas, faltam, nomes, servicos)
+    resumo.municipios = [nomes[c] for c in tabelas]
 
     with banco.conectar(caminho) as con:  # EQ10: tudo ou nada
         resumo.execucao_id = con.execute(
             "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec, origem_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (datetime.now(UTC).isoformat(timespec="seconds"), linha[0], linha[1], _tecnicas(linha[2]), linha[3],
+            (datetime.now(UTC).isoformat(timespec="seconds"), linha[0], linha[1], com_agente(linha[2], "agente de tabela nos pares sem evidência"), linha[3],
              versao_do_spec(spec), origem),
         ).lastrowid  # fmt: skip
         con.executemany(
@@ -260,8 +282,5 @@ def rodar(caminho: Path, spec: Path, config: llm.ArquivoModelos, origem: int) ->
             if novo:
                 a = {**a, "base_legal": None, "vigencia_inicio": None, **novo}
                 resumo.preenchidos += 1
-            con.execute(
-                f"INSERT INTO achado ({colunas}, execucao_id) VALUES ({', '.join('?' * (len(a) + 1))})",
-                (*(a[c] for c in nomes_das_colunas), resumo.execucao_id),
-            )
+            gravar_achado(con, a, resumo.execucao_id)
     return resumo

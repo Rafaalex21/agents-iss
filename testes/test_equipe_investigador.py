@@ -321,3 +321,59 @@ def test_iv13_servidor_do_modelo_cai(cidade):
 def test_iv_comando_recusa_municipio_desconhecido(com_banco, llama):
     r = com_banco.rodar("equipe", "investigar", "--municipio", "999", "--modelo", "qwen3-14b")
     assert r.returncode == 1 and "999" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_iv19_limite_de_tempo_encerra_a_busca(cidade, llama):
+    llama.respostas += [acao("buscar", termo="tribut")]
+    p = cidade.projeto
+    investigador.rodar(
+        p.banco, p.spec, llm.carregar(p.pasta / "config"), "qwen3-14b", CONFIG, p.pasta / "fotografias", [RIO_BRANCO],
+        resolve=lambda h: h in cidade.rede.sites, origem_de=cidade.rede.origem, oficial=cidade.rede.oficial, minutos=-1,
+    )  # fmt: skip
+    assert cidade.pedidos() == [] and propostas(p) == []
+
+
+def test_iv20_endereco_pedido_cedo_demais_pode_ser_aberto_depois(cidade):
+    cidade.investigar(
+        acao("abrir", endereco=cidade.lei), acao("buscar", termo="tribut"), acao("abrir", endereco=cidade.lei),
+        acao("propor_fonte", endereco=cidade.lei, tipo="codigo_tributario"),
+    )  # fmt: skip
+    assert "não apareceu" in cidade.pedidos()[1]
+    assert [p[2] for p in propostas(cidade.projeto)] == [cidade.lei]
+
+
+def test_iv21_falha_passageira_pode_ser_tentada_de_novo(cidade):
+    caminho = urlsplit(cidade.lei).path
+    certo = cidade.camara.rotas[caminho]
+    cidade.camara.rotas[caminho] = (503, b"", "text/html")
+
+    def volta(_corpo):
+        cidade.camara.rotas[caminho] = certo
+        return acao("abrir", endereco=cidade.lei)
+
+    cidade.investigar(
+        acao("buscar", termo="tribut"), acao("abrir", endereco=cidade.lei), volta,
+        acao("propor_fonte", endereco=cidade.lei, tipo="codigo_tributario"),
+    )  # fmt: skip
+    assert "503" in cidade.pedidos()[2] and "tente de novo" in cidade.pedidos()[2]
+    assert [p[2] for p in propostas(cidade.projeto)] == [cidade.lei]
+
+
+def test_iv21_so_tres_tentativas(cidade):
+    caminho = urlsplit(cidade.lei).path
+    cidade.camara.rotas[caminho] = (503, b"", "text/html")
+    cidade.investigar(acao("buscar", termo="tribut"), *[acao("abrir", endereco=cidade.lei)] * 5, passos=6)
+    assert cidade.camara.caminhos.count(caminho) == 3
+
+
+def test_iv21_robots_fora_do_ar_e_lido_de_novo(cidade):
+    cidade.camara.rotas["/robots.txt"] = (503, b"", "text/plain")
+
+    def volta(_corpo):
+        assert cidade.camara.caminhos == ["/robots.txt"]  # sem as regras, nada mais é pedido
+        cidade.camara.rotas["/robots.txt"] = (200, b"User-agent: *\nAllow: /", "text/plain")
+        return acao("buscar", termo="tribut")
+
+    cidade.investigar(acao("buscar", termo="tribut"), volta, acao("abrir", endereco=cidade.lei),
+                      acao("propor_fonte", endereco=cidade.lei, tipo="codigo_tributario"))  # fmt: skip
+    assert [p[2] for p in propostas(cidade.projeto)] == [cidade.lei]

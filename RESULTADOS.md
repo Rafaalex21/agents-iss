@@ -224,11 +224,81 @@ Funil do recall por nível:
 - **Custo dos níveis 3 e 4.** Somam 4 pontos ao nível 2 pelo dobro do tempo. O nível 1 chega perto deles em metade do tempo, mas sem evidência literal garantida (97,9%).
 - **Próximo ganho.** Está na coleta e no índice, não no modelo: as tabelas anexas de Cuiabá e Aracaju, a lei consolidada de Florianópolis e os candidatos de Natal e Palmas.
 
-## GRPO: por que ficou de fora
+## Eixo de treino (F6)
+
+A pergunta era quanto um ajuste fino sem custo melhora o Bonsai 27B e quanto do harness ele dispensa. **O treino funcionou, mas rendeu pouco, e o modelo sem adaptador continua em uso.** Todo o treino rodou na GPU local, com leis de municípios fora dos 30 e nenhum gasto.
+
+| Treino | O que mudou no gabarito | Entrou em uso? |
+|---|---|---|
+| Reranker ajustado (LoRA) | Trecho certo nos 5 primeiros sobe de 58,6% para 98,7%; certos de 159 para 174 no nível 2, e errados de 10 para 17 | Não: perde 7 pares e erra mais (D-32) |
+| Bonsai ajustado (LoRA) | Tabela abaixo | Não (D-33, D-44) |
+| Bonsai por preferência (DPO) | Deixa de cair na alíquota condicionada, mas troca a regra geral por `não encontrou` e perde 58 pares no nível 2 | Não (D-36) |
+| GRPO | Não foi rodado | Não (D-39) |
+
+As linhas do reranker e do DPO são de 20 e 22/12/2026, com a coleta daquela data, em que o base acertava 159 pares. Não se comparam em número absoluto com a tabela a seguir, que usa a coleta e os candidatos do agente único de 22/12/2026.
+
+### Bonsai ajustado contra o base
+
+O ajuste usou 822 exemplos com rótulos gerados pelo próprio Bonsai no nível 4 e filtrados contra o cadastro nacional. A comparação usa o mesmo servidor e os mesmos pedidos, ligando e desligando o adaptador, nos 254 pares do gabarito. O IC de 95% reamostra os 13 municípios, e não os pares, e por isso difere do usado na matriz.
+
+| Resposta | Base, nível 2 | Ajustado, nível 2 | Base, nível 4 | Ajustado, nível 4 |
+|---|---|---|---|---|
+| Alíquota certa com evidência | 177 (69,7%) | 181 (71,3%) | 189 (74,4%) | 191 (75,2%) |
+| Alíquota errada com evidência | 10 (3,9%) | 10 (3,9%) | 12 (4,7%) | 10 (3,9%) |
+| Sem resposta válida | 67 | 63 | 53 | 53 |
+
+| Comparação | Certas (IC de 95%) | Erradas (IC de 95%) |
+|---|---|---|
+| Ajustado menos base, nível 2 | +1,6 ponto (-3,1 a +6,2) | 0,0 ponto (0,0 a 0,0) |
+| Ajustado menos base, nível 4 | +0,8 ponto (0,0 a +2,0) | -0,8 ponto (-2,4 a 0,0) |
+| Base no nível 4 menos base no nível 2 | +4,7 pontos (+1,6 a +8,5) | +0,8 ponto (0,0 a +2,4) |
+| Ajustado no nível 2 menos base no nível 4 | -3,1 pontos (-6,7 a 0,0) | -0,8 ponto (-2,4 a 0,0) |
+
+- **O harness rendeu mais que o treino.** Subir do nível 2 para o 4 dá 12 acertos sem treinar nada; o ajuste dá 4 no nível 2 e 2 no nível 4. O ajustado no nível 2 não alcança o base no nível 4.
+- **Os dois corrigem quase os mesmos casos.** Dos 8 pares que o ajuste ganha no nível 2, o base recupera 7 no nível 4. Em 4 deles a alíquota já estava certa e o que faltava era copiar bem a evidência.
+- **Onde o treino não chega.** As maiores perdas são lei sem a alíquota certa (40 pares) e alíquota fora dos candidatos (17 a 19). As duas são de coleta e de busca, e foi nelas que a equipe de agentes ganhou.
+- **Por que ficou de fora.** No nível 2 perde 4 pares de Salvador. No nível 4 não perde nenhum do gabarito, mas fora dele erra Campinas 10.05 e deixa de responder São Paulo 10.05, que o base acerta.
+
+Por situação da conciliação, o ganho fica onde lei e cadastro não divergem, como era de esperar de rótulos filtrados pela concordância entre os dois:
+
+| Lei e cadastro | Pares | Base, nível 2 | Ajustado, nível 2 | Base, nível 4 | Ajustado, nível 4 |
+|---|---|---|---|---|---|
+| Sem divergência apontada (gabarito do cadastro) | 234 | 165 certos, 4 errados | 169 e 4 | 177 e 6 | 179 e 4 |
+| Divergem (gabarito conferido na lei) | 20 | 12 e 6 | 12 e 6 | 12 e 6 | 12 e 6 |
+
+### GRPO: por que ficou de fora
 
 O GRPO sorteia várias respostas para o mesmo pedido e aprende comparando as que tiram nota alta com as que tiram nota baixa. Antes de treinar, `scripts/variar_respostas.py` mediu em quantos pedidos de treino as notas diferem, com 4 respostas para cada um de 300 pedidos, no Bonsai ajustado por LoRA. Deram notas diferentes 17 pedidos. Projetado para os 1.222 pedidos de treino, são cerca de 7%.
 
 Na alíquota condicionada, onde o modelo mais erra, em cerca de um terço dos pedidos as 4 respostas saem erradas, e não há uma certa para comparar. Com cerca de 4 horas e meia de GPU por passada, em estimativa, o treino ficou de fora (D-39 do SPEC). É uma medida de viabilidade: o GRPO não foi rodado, e o ganho que ele daria não é conhecido.
+
+## Equipe de agentes
+
+O agente único lê os trechos que a busca lhe entrega. A equipe divide o trabalho entre cinco agentes e um orquestrador, todos pedidos separados ao mesmo Bonsai 27B no nível 2, cada um com instruções e contexto próprios. O código executa as ferramentas e decide o que entra.
+
+| Agente | O que faz | O que se mediu |
+|---|---|---|
+| Alíquotas | Lê os trechos e responde a alíquota de cada par | 177 de 254 pares certos, 10 errados |
+| Tabela | Lê a tabela anexa com códigos próprios da prefeitura | +20 certos, 19 em Aracaju, nenhum erro novo |
+| Exceções | Relê o artigo e tira a alíquota que só vale sob condição | -4 errados, todos de Vitória; não mexeu em nenhuma das 1.224 certas do treino |
+| Investigador | Procura a lei em sites de órgão público | 4 de 23 leis conhecidas na prova da fonte escondida; achou a de Goiânia, que faltava |
+| Metadados | Diz que lei é, de quem é e se está em vigor | Recusou 30 de 30 leis de outra cidade e 21 de 22 que só alteram outra; aceitou 24 das 28 que o projeto já tinha |
+
+Contra o agente único, nos mesmos 254 pares:
+
+| | Agente único | Equipe | Diferença (IC de 95%) |
+|---|---|---|---|
+| Certos com evidência | 177 (69,7%) | 197 (77,6%) | +7,9 pontos (0,0 a +23,2) |
+| Errados com evidência | 10 | 6 | -1,6 ponto (-4,7 a 0,0) |
+| Sem resposta válida | 67 | 51 | -16 |
+
+O intervalo reamostra municípios, e não pares, e por isso é largo: quase todo o ganho vem de uma cidade.
+
+**O modelo deve decidir a ordem do trabalho?** Aqui, não. Partindo só do nome dos 30 municípios, a ordem fixa em código e o Bonsai decidindo chegaram ao mesmo resultado no gabarito (60 certos, 9 errados). O Bonsai fez 81 buscas contra 35, em cerca de 3h05 contra 1h55. O que rendeu foi outra coisa: passar à busca seguinte o motivo da recusa. Com ele, a equipe saiu de códigos revogados para a lei em vigor em Fortaleza e Porto Velho.
+
+**Partir só do nome ainda rende pouco.** A equipe achou lei em 9 das 30 cidades. As outras publicam a lei atrás de JavaScript, de formulário de busca ou de um robots.txt que proíbe o robô, e a equipe respeita os três.
+
+**Cuidados ao ler os números.** A prova da fonte escondida foi cega. As medidas seguintes nos 30 municípios não foram, porque várias regras nasceram de erros vistos neles; cada regra assim está marcada na fase F8 do SPEC. As conferências no treino usam municípios que não entram no gabarito.
 
 ## Limites
 
@@ -247,6 +317,20 @@ Na alíquota condicionada, onde o modelo mais erra, em cerca de um terço dos pe
 .venv\Scripts\python scripts\perdas.py 19 perdas19.json
 .venv\Scripts\agents-iss reconferir
 .venv\Scripts\agents-iss avaliar --comparar 13 22
+```
+
+O eixo de treino, com o llama-swap sem modelos na GPU (`$b` é o banco com as execuções do agente único, e N os números delas):
+
+```powershell
+.venv\Scripts\python scripts\ponta_bonsai.py t30-n2.json --adaptador agents-iss-bonsai-27b-lora.gguf --nivel 2 --banco $b --execucao N
+.venv\Scripts\python scripts\ponta_bonsai.py t30-n4.json --adaptador agents-iss-bonsai-27b-lora.gguf --nivel 4 --banco $b --execucao N
+```
+
+A equipe de agentes, a partir da execução N do agente de alíquotas:
+
+```powershell
+.venv\Scripts\agents-iss equipe orquestrar --modelo bonsai-27b --partir-de N
+.venv\Scripts\python scripts\medir_excecoes.py dados\f8exc\treino.json --certas 9999 --erradas 9999
 ```
 
 Os números das execuções criadas por `reconferir` dependem da ordem em que foram rodadas; os daqui são os do banco deste relatório.

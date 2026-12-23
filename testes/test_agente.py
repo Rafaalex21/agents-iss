@@ -10,6 +10,8 @@ import pytest
 import yaml
 from conftest import resposta
 
+from agents_iss import llm
+
 RIO_BRANCO, MACAPA = 1200401, 1600303
 LEI = "Art. 10. A alíquota do imposto é de 5% para os serviços do subitem 1.05, licenciamento de programas."
 OUTRO = "Art. 11. Os demais serviços pagam a alíquota de 2% sobre o preço do serviço."
@@ -979,3 +981,14 @@ def test_a43_duas_partes_com_a_regra_geral_continua_valendo(par, llama):
     assert par.projeto.rodar("indexar").returncode == 0
     achado = rodar_um(par, llama, encontrou(par, evidencia="21.01 | Programação de computadores", aliquota=2))
     assert (achado["situacao"], achado["trecho_id"]) == ("com evidência", par.outro)
+
+
+def test_i19_o_502_passageiro_e_tentado_de_novo(par, llama, monkeypatch):
+    monkeypatch.setattr(llm, "ESPERA_DO_502", 0)
+    cliente = llm.Cliente(llm.carregar(par.projeto.pasta / "config"))
+    llama.respostas += [(502, ""), (502, ""), "respondeu"]
+    assert cliente.conversar("m", [{"role": "user", "content": "x"}], None) == "respondeu"
+    llama.respostas += [(502, "")] * 3
+    with pytest.raises(llm.ErroServidor, match="502"):
+        cliente.conversar("m", [{"role": "user", "content": "x"}], None)
+    assert llama.respostas == []

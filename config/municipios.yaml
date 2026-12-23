@@ -82,10 +82,9 @@ municipios:
     uf: GO
     grupo: Capital
     fontes:
+      # achada pelo Investigador e aceita pelo agente de metadados em 22/12/2026 (T-54)
       - tipo: codigo_tributario
-        url: "https://www.goiania.go.gov.br/download/financas/novoctm.pdf"
-        ativa: false
-        motivo: "o arquivo é o código antigo (Lei 5.040/1975), revogado pela Lei Complementar 344/2021; falta apontar o texto vigente (conferido em 30/11/2026)"
+        url: "https://www.goiania.go.gov.br/html/gabinete_civil/sileg/dados/legis/2021/lc_20210930_000000344.html"
   - codigo_ibge: 2111300
     nome: São Luís
     uf: MA

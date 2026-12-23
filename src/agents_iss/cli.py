@@ -15,7 +15,7 @@ from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
 from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
 from .coletor import config as coleta_config
-from .equipe import investigador, metadados
+from .equipe import excecoes, investigador, metadados, orquestrador
 from .equipe import tabela as agente_de_tabela
 from .nfse import ErroNfse, api, download, extrato
 from .nfse import carga as nfse_carga
@@ -454,6 +454,19 @@ def _equipe_tabela(args: argparse.Namespace) -> int:
     return 0
 
 
+def _equipe_excecoes(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    with travar(args.banco, f"agents-iss equipe excecoes --execucao {args.execucao}"):
+        r = excecoes.rodar(args.banco, args.spec, config, args.execucao)
+    print(
+        f"Execução {r.execucao_id}: {_contagem(r.conferidas, 'alíquota conferida', 'alíquotas conferidas')} da execução "
+        f"{args.execucao}; {_contagem(r.trocadas, 'trocada', 'trocadas')} pela que vale sem condição e "
+        f"{_contagem(r.tiradas, 'tirada', 'tiradas')} por só valer sob condição."
+    )
+    return 0
+
+
 def _equipe_investigar(args: argparse.Namespace) -> int:
     config = llm.carregar(args.config)
     _banco_pronto(args.banco)
@@ -478,6 +491,28 @@ def _equipe_metadados(args: argparse.Namespace) -> int:
     for linha in resumo.linhas:
         print(linha)
     print(f"{_contagem(resumo.aceitas, 'fonte aceita', 'fontes aceitas')}: confira e escreva em config/municipios.yaml.")
+    return 0
+
+
+def _equipe_orquestrar(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    registro = carga.carregar(args.config).municipios
+    with travar(args.banco, f"agents-iss equipe orquestrar --decisao {args.decisao}"):
+        resumo = orquestrador.rodar(
+            args.banco, args.spec, config, args.modelo, coleta_config.carregar(args.config), args.fotografias,
+            args.relatorios, ocr.carregar(args.config), args.municipio or [m.codigo_ibge for m in registro], args.decisao,
+            args.partir_de, args.aproveitar, args.rodadas, args.ao_mesmo_tempo,
+            paginas={m.codigo_ibge: m.paginas for m in registro},
+            avisar=lambda texto: print(texto, file=sys.stderr, flush=True),
+        )  # fmt: skip
+    for linha in resumo.linhas:
+        print(linha)
+    print(f"Execução {resumo.execucao_id}: {resumo.com_evidencia} de {_contagem(resumo.pares, 'par', 'pares')} com alíquota.")
+    if resumo.novas:
+        print("Leis novas, só neste banco: confira e escreva em config/municipios.yaml.")
+        for linha in resumo.novas:
+            print(f"  {linha}")
     return 0
 
 
@@ -704,6 +739,13 @@ def _analisador() -> argparse.ArgumentParser:
     de_tabela.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     de_tabela.set_defaults(rodar=_equipe_tabela)
 
+    das_excecoes = agentes.add_parser("excecoes", help="tira ou troca a alíquota que só vale sob condição (RF-28)")
+    das_excecoes.add_argument("--execucao", type=int, required=True, help="a execução com as alíquotas")
+    das_excecoes.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    das_excecoes.add_argument("--config", type=Path, default=Path("config"))
+    das_excecoes.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    das_excecoes.set_defaults(rodar=_equipe_excecoes)
+
     procura = agentes.add_parser("investigar", help="procura na internet a lei do ISS de um município (RF-25)")
     procura.add_argument("--municipio", type=int, action="append", required=True, help="código IBGE; repetível")
     procura.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
@@ -721,6 +763,21 @@ def _analisador() -> argparse.ArgumentParser:
     confere.add_argument("--config", type=Path, default=Path("config"))
     confere.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     confere.set_defaults(rodar=_equipe_metadados)
+
+    chefe = agentes.add_parser("orquestrar", help="leva cada município da busca da lei até a alíquota (RF-24, RF-29)")
+    chefe.add_argument("--municipio", type=int, action="append", help="código IBGE; repetível; padrão: todos do Registro")
+    chefe.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
+    chefe.add_argument("--decisao", choices=orquestrador.DECISOES, default="fixa", help="quem escolhe o próximo agente")
+    chefe.add_argument("--partir-de", type=int, help="execução com as alíquotas que já se tem")
+    chefe.add_argument("--aproveitar", type=int, action="append", default=[], help="execução do Investigador já feita; repetível")
+    chefe.add_argument("--rodadas", type=int, default=orquestrador.RODADAS, help="limite de decisões por município")
+    chefe.add_argument("--ao-mesmo-tempo", type=int, default=4, help="buscas em paralelo, um site por tarefa")
+    chefe.add_argument("--fotografias", type=Path, default=coleta.PASTA_PADRAO)
+    chefe.add_argument("--relatorios", type=Path, default=Path("dados") / "relatorios")
+    chefe.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    chefe.add_argument("--config", type=Path, default=Path("config"))
+    chefe.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    chefe.set_defaults(rodar=_equipe_orquestrar)
 
     parar = comandos.add_parser("pausar", help="pede que extrair ou matriz parem depois do par em curso")
     parar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)

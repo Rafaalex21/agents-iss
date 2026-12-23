@@ -223,6 +223,7 @@ O RapidOCR lê; o Tesseract confere. Só páginas sem camada de texto passam pel
 | O09 | Página digitalizada torta junta linhas vizinhas da tabela | Endireitada antes da leitura; linhas preservadas |
 | O10 | A confiança de cada página se perde | Cada página lida por OCR fica no banco com confiança, cobertura e situação |
 | O11 | config/ocr.yaml errado faz o OCR rodar com valores inválidos | Falha apontando arquivo e campo |
+| O12 | O mesmo arquivo, já lido por OCR em outra fonte ou coleta, passa de novo pelo OCR, a uns 9 segundos por página | Os trechos, as páginas e a pendência da primeira leitura são copiados; com `--refazer`, lê de novo |
 
 ## F2 · Relatório de cobertura
 
@@ -257,6 +258,7 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | I16 | Município com vários artigos de alíquota (Salvador tem cinco) enche o pedido com todos | Entra um só, o de melhor nota; empate pelo id do trecho |
 | I17 | O artigo a mais desvia a resposta de um par que já saía certo: a alíquota especial de um inciso (2% do transporte coletivo) vai para outro subitem | Medido de ponta a ponta antes de adotar: nos 600 pares, com o Bonsai no nível 2, nenhum par que conferia com o gabarito ou com o extrato da NFS-e deixa de conferir |
 | I18 | O artigo a mais estoura o contexto do modelo | Ele vai no fim da lista, que é por onde o extrator corta quando o pedido não cabe (pedido maior que o contexto); o par não falha por causa dele |
+| I19 | O llama-swap perde a conexão com um modelo e responde 502 uma vez, e uma rodada de uma hora cai (22/12/2026) | O 502 é tentado de novo, até 3 vezes no total; se continua, vale como servidor fora do ar |
 
 ## F3 · Agente extrator (RF-08, RF-09, RNF-04)
 
@@ -570,6 +572,9 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | IV16 | A lei que falta é conhecida pelo número (`Lei 1.829/93`), e a busca por ementa não acha (Caconde/SP, Santa Mônica/PR) | Número com ano no termo busca pelo número e pelo ano; ano com dois dígitos vale pelo século mais próximo |
 | IV17 | A página tem mais links do que cabem num resultado, e o resto some (Santa Fé do Araguaia/TO, a lista de leis da câmara) | O resultado diz quantos faltam, e listar a mesma página de novo mostra os seguintes |
 | IV18 | A cidade foge do endereço padrão, e a busca não tem por onde começar (Rio de Janeiro, Belo Horizonte) | O Registro traz as páginas oficiais da cidade em `paginas`, e elas vêm antes das do padrão; página fora de `.gov.br` e `.leg.br` é recusada na leitura do Registro |
+| IV19 | A câmara pede 60 segundos entre pedidos, e um município segura a equipe por tempo sem fim | Cada busca tem limite de tempo; ao passar dele, termina sem proposta |
+| IV20 | O endereço pedido antes de aparecer é recusado e fica marcado como já feito; quando aparece na lista, é bloqueado, e a busca gira em falso (Argirita/MG, Aurora do Tocantins/TO) | A recusa por endereço que não apareceu não conta como ação feita |
+| IV21 | O site responde 502 ou 503 por um momento, a tentativa fica marcada como já feita, e o endereço certo não pode mais ser aberto (Fortaleza, LC 159/2013) | A falha passageira do servidor pode ser tentada de novo, até 3 vezes por endereço ou termo, e o resultado diz isso; o robots.txt que falhou é lido de novo antes, e sem ele nada é pedido |
 
 ## F8 · Agente de metadados (RF-24, RF-26, RNF-07, T-50, T-54)
 
@@ -579,9 +584,50 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 |----|------------------|-----------------------|
 | MT01 | A lei é de outro município e entra no projeto | Recusada se o município lido no documento não é o pedido, sem contar acento, maiúscula e "município de" |
 | MT02 | Lei que só altera artigos, ou de outro assunto, entra como a lei do ISS | Só passam código tributário, lei do ISS e tabela de alíquotas |
-| MT03 | O código foi trocado por outro, e o texto antigo não diz (Natal, 1968; Fortaleza, 1972) | As ementas da câmara vão ao pedido; revogada ou substituída é recusada, com o que a substituiu |
+| MT03 | O código foi trocado por outro, e o texto antigo não diz (Natal, 1968; Fortaleza, 1972) | As ementas da câmara vão ao pedido; revogada ou substituída é recusada, com o que a substituiu. Se o modelo não diz qual lei tomou o lugar, não vale como prova (Campinas, Lei 12.392/2005) |
 | MT04 | O modelo inventa o que o documento é | A evidência tem de estar no texto do documento, pela conferência tolerante; se não está, recusada |
 | MT05 | Texto original anterior à LC 116/2003, sem alteração posterior, passa por atual | Lei de antes de 2003 só passa se o texto cita lei de 2003 em diante: a lista de serviços de hoje nasceu ali |
 | MT06 | O documento é digitalizado | Usa as mesmas 3 primeiras páginas por OCR do Investigador; sem texto, recusada com o motivo |
 | MT07 | A resposta vem fora do esquema, ou o modelo cai | Fora do esquema, a proposta continua `proposta`; servidor fora do ar dá erro claro, e as já conferidas ficam gravadas |
 | MT08 | A conferência não deixa rastro | O pedido e a resposta ficam em `passo`, e a decisão com o motivo, na proposta; rodar de novo só confere as que faltam |
+| MT09 | Uma tabela ou um regulamento solto, sem número nem ano, passa por lei em vigor, e as alíquotas velhas saem erradas (Florianópolis: 9 de 20) | Tabela de alíquotas sem número e sem ano é recusada: não dá para saber de que lei é nem se vale |
+| MT10 | A câmara sai do ar bem na conferência, as ementas não chegam, e a lei velha é recusada sem dizer qual a substituiu (Fortaleza, 502) | A busca das ementas é tentada até 3 vezes, com espera; se continua fora do ar, a conferência segue sem elas |
+
+## F8 · Orquestrador (RF-24, RF-29, RNF-07, T-50, T-55)
+
+`agents-iss equipe orquestrar --modelo M --decisao fixa|modelo` leva cada município do que ele tem até a alíquota: chama o Investigador, o agente de metadados, o de alíquotas, o de tabela e o de exceções, em rodadas. Na decisão `fixa`, a ordem está no código; na `modelo`, o Bonsai escolhe entre os agentes que cabem no estado do município e escreve a pista para o Investigador.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| OR01 | Um agente troca ou apaga uma alíquota que já tinha evidência | Só entra resposta em par sem evidência; o que já tinha é copiado sem mudança |
+| OR02 | O documento proposto é lido antes de conferido, ou depois de recusado | Só a proposta aceita pelo agente de metadados vira fonte do município no banco; com proposta por conferir, o próximo agente é sempre o de metadados |
+| OR03 | O Investigador volta à internet sem saber por que a lei anterior foi recusada, e acha a mesma (Fortaleza, Natal, Porto Velho) | O pedido dele leva a pista, com a lei que substituiu a recusada, e os endereços recusados com o motivo; propor um deles de novo é recusado pelo código |
+| OR04 | O Orquestrador encerra com trabalho por fazer (visto na T-49) | Encerrar só é oferecido depois de ler o que há para ler e de ao menos uma busca ou uma lei aceita |
+| OR05 | O Orquestrador chama um agente que não cabe: tabela onde não há tabela, alíquotas sem lei nova (T-49, 14 de 88) | A lista de escolhas só traz os agentes que cabem no estado; com um só, o modelo nem é chamado |
+| OR06 | A equipe gira em falso | No máximo 3 buscas por município e um limite de rodadas; a ordem fixa não repete busca sem novidade; o limite atingido vira pendência com o motivo |
+| OR07 | O texto lido por um agente vaza para outro | O pedido do Orquestrador só traz contagens e as respostas dos agentes, nunca trecho de lei ou de página; o do Investigador, só a pista e os endereços que não servem |
+| OR08 | A decisão do modelo vem fora do esquema ou fora da lista | Vale a escolha da ordem fixa, e o passo guarda a resposta |
+| OR09 | O servidor cai no meio | Erro claro, nenhuma execução final pela metade; as buscas feitas ficam gravadas e servem a outra rodada com `--aproveitar` |
+| OR10 | Não dá para saber quem decidiu o quê | Cada decisão e cada resultado vira um passo; a execução final traz um achado para todo par, com ou sem alíquota |
+| OR11 | O Investigador traz de volta a lei que o município já tem | Nenhuma fonte nova; o endereço conta como já lido, e a lei não é lida outra vez |
+| OR12 | A lei aceita não rende texto na leitura completa | Vira pendência, e a equipe segue |
+| OR13 | Ninguém conta o que a busca anterior tentou: a pista sai genérica e a nova busca repete a primeira (ensaio de 22/12/2026) | O resultado do Investigador diz os termos buscados, quantas páginas viu e por que parou; a busca seguinte recebe a lista do que já foi feito |
+| OR14 | A lista do que já foi feito esconde a lei que a busca anterior abriu e não propôs (Aurora do Tocantins/TO), ou traz endereços que a nova busca é proibida de abrir | O documento com artigos de lei vem marcado na lista; os endereços da lista contam como já vistos |
+| OR15 | A alíquota que só vale sob condição passa direto pela equipe | Toda alíquota nova passa pelo agente de exceções antes de qualquer outro passo; a tirada volta a ser pendente, e a que já existia antes da rodada não é mexida (OR01) |
+
+## F8 · Agente de exceções (RF-24, RF-28, RF-29, RNF-07, T-50, T-52)
+
+`agents-iss equipe excecoes --execucao N` relê o dispositivo inteiro de onde saiu cada alíquota com evidência e procura a frase que a limita. A alíquota que só vale sob condição sai, e entra a que o dispositivo manda aplicar sem a condição, quando ela confere. Grava uma execução nova.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| EX01 | O agente vê exceção onde não há e derruba uma alíquota certa | Sem restrição, nada muda; medido no treino antes de usar |
+| EX02 | A restrição é inventada, ou está em outra lei | A frase tem de estar no dispositivo, pela conferência tolerante; se não está, nada muda |
+| EX03 | A "exceção" é a própria frase da alíquota, ou um pedaço curto que serve para tudo | Frase contida na evidência ou com menos de 25 letras não vale |
+| EX04 | A alíquota vale só para parte do serviço | Fica no passo, sem mudar o achado: no treino não apareceu nenhum caso com frase da lei para medir |
+| EX05 | A alíquota que entra no lugar é inventada | Passa pela mesma conferência do agente de alíquotas; se não confere, a condicionada sai e o par fica sem evidência |
+| EX06 | A condição está num parágrafo que virou outro trecho (Vitória, art. 25, § 1º), ou o texto de outro agente vaza | O pedido leva todas as partes do artigo, e nada da resposta do agente de alíquotas além da alíquota e da evidência |
+| EX07 | A resposta vem fora do esquema | Nada muda, e o passo guarda a resposta |
+| EX08 | Par sem evidência entra na conta | É copiado sem chamar o modelo |
+| EX09 | O servidor cai no meio, ou não há rastro | Nada é gravado; cada chamada vira um passo, e o motivo do achado traz a frase da lei |
+| EX10 | A frase dá outra alíquota a um caso à parte (Recife: 2% para clínicas com até cinco leitos; Campinas: 3,5% nas obras da prefeitura), e o agente derruba a alíquota geral, que está certa | A frase que traz percentual, mas não o da alíquota conferida, não a limita: nada muda |
