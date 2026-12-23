@@ -1,4 +1,4 @@
-"""F8 · Agente de exceções (RF-24, RF-28, RF-29, RNF-07): modos EX01 a EX10 de MODOS_DE_FALHA.md.
+"""F8 · Agente de exceções (RF-24, RF-28, RF-29, RNF-07): modos EX01 a EX11 de MODOS_DE_FALHA.md.
 
 O modelo é o llama-swap falso do conftest: a primeira resposta de cada teste é a do agente de alíquotas, e as seguintes,
 as do agente de exceções.
@@ -57,6 +57,14 @@ def test_ex_entra_a_aliquota_que_vale_sem_a_condicao(lei, llama):
     a = depois(lei, llama, leitura())
     assert (a["situacao"], a["aliquota"], a["evidencia"], a["trecho_id"]) == ("com evidência", 5, GERAL, lei.artigo)
     assert "agente de exceções" in a["motivo"] and "mediante requerimento" in a["motivo"]
+
+
+def test_ex11_outra_aliquota_propria_ainda_vence_a_regra_geral(lei, llama):
+    propria = "VII - 3% (três por cento) para os serviços dos subitens 1.05 e 7.02."
+    with lei.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = texto || ? WHERE id = ?", (f"\n{propria}", lei.artigo))
+    a = depois(lei, llama, leitura())
+    assert a["situacao"] == "sem evidência" and "só vale sob condição" in a["motivo"]
 
 
 def test_ex_sem_substituta_a_aliquota_sai(lei, llama):

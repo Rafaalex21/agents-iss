@@ -143,7 +143,7 @@ Five agents with separate prompts and separate context share the same local mode
 .venv\Scripts\agents-iss equipe orquestrar --modelo bonsai-27b --partir-de 6
 ```
 
-`--partir-de` takes the run whose rates should be kept; pairs that already have evidence are never changed. Each agent also has its own command: `equipe tabela`, `equipe excecoes`, `equipe investigar` and `equipe metadados`. Laws found this way stay in the working database until someone writes them in `config/municipios.yaml`.
+The rate agent runs at harness level 4 inside the team. `--partir-de` takes the run whose rates should be kept: pairs that already have evidence are never changed, and if that run used a lower level, the pairs without evidence are read again. Each agent also has its own command: `equipe tabela`, `equipe excecoes`, `equipe investigar` and `equipe metadados`. Laws found this way stay in the working database until someone writes them in `config/municipios.yaml`.
 
 ### Reconciliation
 

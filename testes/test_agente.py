@@ -476,6 +476,91 @@ def test_a49_subitem_com_um_digito_depois_do_ponto(par, llama, texto, aliquota, 
     assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
 
 
+CARTAO = "§ 5° No caso dos serviços prestados pelas administradoras de cartão, os terminais deverão ser registrados no local do tomador"
+
+
+@pytest.mark.parametrize(
+    ("texto", "aliquota", "situacao"),
+    [
+        (CARTAO, 5, "sem evidência"),
+        (CARTAO.replace("§ 5°", "§5º"), 5, "sem evidência"),
+        (CARTAO.replace("§ 5°", "§§ 4º e 5º"), 4, "sem evidência"),
+        (CARTAO.replace("§ 5°", "Parágrafo 5º"), 5, "sem evidência"),
+        ("§ 5° A alíquota do licenciamento de programas de computação é de 5% (cinco por cento)", 5, "com evidência"),
+        ("§ 2° A alíquota do licenciamento de programas de computação é de cinco por cento", 5, "com evidência"),
+        ("1.05 | Licenciamento de programas de computação, na forma do § 3º | 5", 5, "com evidência"),
+    ],
+)
+def test_a50_numero_do_paragrafo_nao_e_aliquota(par, llama, texto, aliquota, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=texto, aliquota=aliquota))["situacao"] == situacao
+
+
+GERAL = "V – 5% (cinco por cento) para os demais serviços"
+
+
+def artigo(clausula: str) -> str:
+    return f"Art. 256. O imposto será calculado com as alíquotas:\nI – {clausula};\n{GERAL}."
+
+
+@pytest.mark.parametrize(
+    ("clausula", "situacao"),
+    [
+        ("dois por cento para os serviços previstos nos itens 01, 04, 12 e 16 e nos subitens 03.03 e 08.01", "sem evidência"),
+        ("2% (dois por cento) para os serviços constantes dos subitens 1.05 e 7.01 da lista", "sem evidência"),
+        ("2% (dois por cento) para os serviços do subitem 1.05 da lista", "sem evidência"),
+        ("2% (dois por cento) para os serviços previstos nos itens 04, 12 e 16", "com evidência"),
+        ("5% (cinco por cento) para os serviços previstos nos itens 01 e 04", "com evidência"),
+        ("2% (dois por cento) para os serviços previstos nos itens 04 e 12, exceto os do subitem 1.05", "com evidência"),
+        ("2% (dois por cento) para os serviços previstos no item 1, exceto os subitens 1.05 e 1.09", "com evidência"),
+        ("2% (dois por cento) para os serviços do subitem 1.05, exclusivamente na modalidade a distância", "com evidência"),
+        ("2% (dois por cento) para os serviços dos subitens 1.05 e 7.02, quando prestados à Administração", "com evidência"),
+        ("2% (dois por cento) para os serviços do subitem 1.05 relacionados a jogos eletrônicos", "com evidência"),
+        ("2% (dois por cento) para as atividades de tele-atendimento relacionadas nos subitens 1.05 e 17.02", "com evidência"),
+    ],
+)  # fmt: skip
+def test_a51_regra_geral_perde_para_a_aliquota_propria(par, llama, clausula, situacao):
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (artigo(clausula), par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    achado = rodar_um(par, llama, encontrou(par, evidencia=GERAL))
+    assert (achado["situacao"], achado["trecho_id"]) == (situacao, par.lei)
+    if situacao == "sem evidência":
+        assert clausula in achado["motivo"]
+
+
+@pytest.mark.parametrize(
+    ("paragrafo", "situacao"),
+    [
+        ("A alíquota prevista no inciso I só será aplicada aos contribuintes que não possuam débitos, mediante requerimento", "com evidência"),
+        ("A alíquota do inciso I depende de requerimento e será concedida desde que o contribuinte comprove a regularidade", "com evidência"),
+        ("A alíquota de 2,5% referente ao subitem 7.10 somente será aplicada a partir de 1º de janeiro de 2004", "sem evidência"),
+        ("O contribuinte entregará a declaração mediante requerimento", "sem evidência"),
+    ],
+)  # fmt: skip
+def test_a51_aliquota_propria_com_condicao_do_contribuinte_nao_vence(par, llama, paragrafo, situacao):
+    texto = artigo("2% (dois por cento) para os serviços relacionados nos subitens 1.05 e 4.03 da lista") + f"\n§ 1º {paragrafo}."
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (texto, par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    assert rodar_um(par, llama, encontrou(par, evidencia=GERAL))["situacao"] == situacao
+
+
+def test_a51_o_refinamento_recebe_a_clausula_propria(par, llama):
+    propria = "dois por cento para os serviços previstos nos itens 01, 04, 12 e 16"
+    with par.projeto.sql() as con:
+        con.execute("UPDATE trecho SET texto = ? WHERE id = ?", (artigo(propria), par.lei))
+    assert par.projeto.rodar("indexar").returncode == 0
+    errada = encontrou(par, evidencia=GERAL)
+    llama.respostas.extend([resposta(), errada, resposta(), encontrou(par, evidencia=propria, aliquota=2)])
+    assert extrair(par.projeto, "--nivel", "4").returncode == 0
+    assert propria in pedidos_de_chat(llama)[-1]["messages"][-1]["content"]
+    (achado,) = achados(par.projeto)
+    assert (achado["situacao"], achado["aliquota"]) == ("com evidência", 2)
+
+
 def pedidos_de_chat(llama):
     return llama.de("/v1/chat/completions")
 
@@ -671,7 +756,7 @@ def test_a33_tecnicas_dizem_a_conferencia(par, llama):
     with par.projeto.sql() as con:
         (tecnicas,) = con.execute("SELECT tecnicas FROM execucao").fetchone()
     assert tecnicas.startswith("nível 2:")
-    assert tecnicas.endswith("; regra geral, alíquota com condição, condição do contribuinte e redução com condição marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota de programa de incentivo nem de redução com condição e sem prazo como alíquota, com o item no singular e o subitem de um dígito lidos na lista")
+    assert tecnicas.endswith("; regra geral, alíquota com condição, condição do contribuinte e redução com condição marcadas no pedido; conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota de programa de incentivo nem de redução com condição e sem prazo como alíquota, com o item no singular e o subitem de um dígito lidos na lista, sem o número do parágrafo como alíquota e sem a regra geral onde o trecho dá alíquota própria")
 
 
 def test_a34_regra_geral_marcada_no_pedido(par, llama):

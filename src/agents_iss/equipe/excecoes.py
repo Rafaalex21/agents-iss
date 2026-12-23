@@ -98,7 +98,7 @@ def sem_condicao(lido: dict, atual: float, subitem: str, trechos: list[Candidato
     if aliquota is None or not evidencia or aliquota == atual:
         return None
     dados = {"encontrou": True, "aliquota_percentual": aliquota, "evidencia": evidencia, "trecho_id": None}
-    c = conferir(dados, trechos, subitem)
+    c = conferir(dados, trechos, subitem, condicionada=atual)  # EX11
     return c if c.situacao == "com evidência" else None
 
 

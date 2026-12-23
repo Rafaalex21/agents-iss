@@ -6,6 +6,7 @@ respostas dos agentes, nunca o texto que eles leram.
 """
 
 import json
+import re
 import sqlite3
 import time
 from collections.abc import Callable
@@ -26,7 +27,7 @@ DECISOES = ("fixa", "modelo")
 AGENTES = ("metadados", "excecoes", "aliquotas", "tabela", "investigador")  # a ordem dentro de uma rodada
 MAX_BUSCAS = 3
 RODADAS = 16
-NIVEL = 2
+NIVEL = 4  # o do agente de alíquotas (D-46)
 JA_LIDA = "é uma lei já lida"
 
 SISTEMA = """Você coordena uma equipe que descobre na lei a alíquota de ISS de 20 serviços em um município brasileiro. A cada passo, escolha UM agente entre as opções do momento.
@@ -357,12 +358,14 @@ def _estados(con: sqlite3.Connection, codigos: list[int], partir_de: int | None)
     if estranhos := [str(c) for c in codigos if c not in nomes]:
         raise ErroAgente(f"município que não está no banco: {', '.join(estranhos)}")
     subitens = sorted((s for (s,) in con.execute("SELECT subitem_lc116 FROM servico")), key=lambda s: [int(p) for p in s.split(".")])
-    ja_tem, leu_tabela = {}, False
+    ja_tem, leu_tabela, nivel_menor = {}, False, False
     if partir_de is not None:
         linha = con.execute("SELECT tecnicas FROM execucao WHERE id = ?", (partir_de,)).fetchone()
         if linha is None:
             raise ErroAgente(f"execução {partir_de} não existe")
         leu_tabela = "agente de tabela" in linha[0]
+        nivel = re.search(r"\bnível (\d):", linha[0])
+        nivel_menor = nivel is None or int(nivel.group(1)) < NIVEL  # OR16
         ja_tem = {(a["codigo_ibge"], a["subitem_lc116"]): a for a in tabela.achados_de(con, partir_de)}
     estados = []
     for c in dict.fromkeys(codigos):
@@ -371,7 +374,9 @@ def _estados(con: sqlite3.Connection, codigos: list[int], partir_de: int | None)
             for tipo, url in con.execute("SELECT tipo, url FROM fonte WHERE codigo_ibge = ? AND ativa = 1", (c,)):
                 e.leis.append(f"{tipo} do Registro, {url}")
                 e.fora[url] = JA_LIDA
-            e.por_ler = any(a is None or a["situacao"] == "sem trechos" for a in e.pares.values())
+            e.por_ler = any(a is None or a["situacao"] == "sem trechos" for a in e.pares.values()) or (
+                nivel_menor and bool(e.pendentes)
+            )
             e.tabela_por_ler = (e.por_ler or not leu_tabela) and bool(tabela.tabela_do_iss(con, c))
         estados.append(e)
     return estados

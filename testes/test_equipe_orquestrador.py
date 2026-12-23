@@ -1,4 +1,4 @@
-"""F8 · Orquestrador (RF-24, RF-29, RNF-07): modos OR01 a OR15 de MODOS_DE_FALHA.md.
+"""F8 · Orquestrador (RF-24, RF-29, RNF-07): modos OR01 a OR16 de MODOS_DE_FALHA.md.
 
 Os sites e o modelo são falsos, como nos testes do Investigador e do agente de metadados. O modelo falso reconhece pelo
 pedido qual agente está falando, então cada teste diz só o que cada agente responde.
@@ -321,6 +321,37 @@ def test_or15_a_que_ja_existia_nao_e_mexida(com_lei, semente):
     semente.achados(RIO_BRANCO, base, com_lei.trecho, subitens=["1.05"])
     com_lei.rodar(partir_de=base)
     assert len(com_lei.modelo.pedidos["excecoes"]) == 19
+
+
+@pytest.mark.parametrize(
+    ("tecnicas", "relidos"),
+    [
+        ("nível 2: gramática do esquema", 19),
+        ("equipe de agentes, ordem fixa, nível 2: até 3 buscas", 19),
+        ("nivel-0", 19),
+        ("nível 4: gramática do esquema", 0),
+        ("equipe de agentes, ordem fixa, nível 4: até 3 buscas", 0),
+    ],
+)
+def test_or16_os_sem_resposta_de_nivel_menor_sao_relidos_no_nivel_4(equipe, semente, tecnicas, relidos):
+    trecho = semente.trecho(semente.fonte(RIO_BRANCO), "\n".join(CODIGO))
+    assert semente.projeto.rodar("indexar").returncode == 0
+    base = semente.execucao(tecnicas=tecnicas)
+    semente.achados(RIO_BRANCO, base, trecho)
+    with semente.projeto.sql() as con:
+        con.execute(
+            "UPDATE achado SET situacao = 'não encontrou', aliquota = NULL, evidencia = NULL, trecho_id = NULL "
+            "WHERE execucao_id = ? AND subitem_lc116 <> '1.05'", (base,),
+        )  # fmt: skip
+    r = equipe.rodar(partir_de=base)
+    pedidos = equipe.modelo.pedidos["aliquotas"]
+    assert len(pedidos) == 3 * relidos
+    assert len({p["seed"] for p in pedidos}) == (3 if relidos else 0)
+    finais = equipe.finais(r)
+    assert finais.pop("1.05") == ("com evidência", 2.0)
+    assert set(finais.values()) == (CHEIO if relidos else {("não encontrou", None)})
+    ((tecnicas_da_equipe,),) = equipe.consultar("SELECT tecnicas FROM execucao WHERE id = ?", r.execucao_id)
+    assert "nível 4:" in tecnicas_da_equipe
 
 
 def test_or_comando_recusa_municipio_desconhecido(com_banco, llama):

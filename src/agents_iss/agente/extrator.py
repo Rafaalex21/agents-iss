@@ -28,7 +28,7 @@ else:
     import fcntl
 from ..indice import busca
 from .regra_geral import (
-    com_condicao, condicao_do_contribuinte, reducoes_com_condicao, regras_gerais, tem_percentual,
+    clausulas, com_condicao, condicao_do_contribuinte, reducoes_com_condicao, regras_gerais, tem_percentual,
 )  # fmt: skip
 from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, casar_pedacos, localizar
 
@@ -191,7 +191,9 @@ def _sem_acento(texto: str) -> str:
 _UNIDADE = re.compile(r"\b(?:ufm|ufir|ufib|upf|ufr|vrte|urm|reais)|r\$|por\s+(?:ano|m[eê]s)|\banua|\bmensa", re.I)
 # A21: o número é de item, subitem, artigo, lei, inciso ou o segundo de uma enumeração
 _ANTES = re.compile(
-    r"(?:\b(?:itens?|subitens?|arts?|artigos?|lei|incisos?|anexos?|n|e)\.?\s*[º°o.]?\s*|,\s*)$", re.I
+    r"(?:\b(?:itens?|subitens?|arts?|artigos?|lei|incisos?|anexos?|n|e)\.?\s*[º°o.]?\s*|,\s*"
+    r"|(?:§|\bpar[áa]grafos?|\bpar\.)\s*)$",  # A50
+    re.I,
 )
 
 
@@ -280,7 +282,56 @@ def fora_da_lista(evidencia: str, subitem: str) -> bool:
     return (item, sub) not in codigos and item not in itens
 
 
-def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None = None) -> Conferencia:
+# A51: a cláusula que dá alíquota aos serviços de uma lista, sem descrever só uma parte deles
+_SERVICOS_DA_LISTA = re.compile(
+    r"\bservi[çc]os\s+(?:(?:previst|constant|descrit|inserid|enquadrad|enumerad|listad|relacionad|indicad)[oe]s\s+)?"
+    r"(?:n[oa]s?\s+|d[oa]s?\s+)?(?:sub)?ite(?:m|ns)\b",
+    re.I,
+)
+_SO_PARTE = re.compile(
+    r"\b(?:exclusiv|somente\b|apenas\b|quando\b|desde\s+que\b|relativ|referente|prestad[oa]s?\b|modalidade|observad[ao]s?\b"
+    r"|relacionad[oa]s?,?\s+(?:a|à|ao|aos|às|com)\b)",
+    re.I,
+)
+# a frase que só dá a alíquota do artigo a quem requer ou cumpre condição
+_SO_A_QUEM_CUMPRE = re.compile(
+    r"\bal[íi]quota(?:(?!\.\s)[^;]){0,250}?\b(?:mediante\s+requerimento|depende\s+de\s+requerimento|desde\s+que\s+o\s+contribuinte"
+    r"|contribuintes\s+que)\b",
+    re.I,
+)
+
+
+def _lista(texto: str) -> tuple[set[tuple[int, int]], set[int]]:
+    itens = {int(n) for m in _ITENS.finditer(texto) for n in re.findall(r"\d+", m.group(1))}
+    return _codigos(texto), itens | {int(n) for n in _ITEM.findall(texto)}
+
+
+def aliquota_propria(texto: str, subitem: str, aliquota: float, condicionada: float | None = None) -> str | None:
+    """A51: a cláusula do trecho que dá ao subitem, ou ao item dele, alíquota diferente da regra geral.
+
+    `condicionada` é a alíquota que já se provou só valer sob condição: a cláusula dela não vence a regra geral (EX11).
+    """
+    if _SO_A_QUEM_CUMPRE.search(texto) or condicao_do_contribuinte(texto):
+        return None
+    item, sub = (int(x) for x in subitem.split("."))
+    for clausula in clausulas(texto):
+        if not tem_percentual(clausula) or contem_aliquota(clausula, aliquota) or regras_gerais(clausula):
+            continue
+        if condicionada is not None and contem_aliquota(clausula, condicionada):
+            continue
+        if not _SERVICOS_DA_LISTA.search(clausula) or _SO_PARTE.search(clausula):
+            continue
+        lista, *excecao = _EXCECAO.split(clausula, maxsplit=1)
+        codigos, itens = _lista(lista)
+        fora, itens_fora = _lista(excecao[0]) if excecao else (set(), set())
+        if ((item, sub) in codigos or item in itens) and (item, sub) not in fora and item not in itens_fora:
+            return clausula
+    return None
+
+
+def conferir(
+    dados: dict, candidatos: list[busca.Candidato], subitem: str | None = None, condicionada: float | None = None
+) -> Conferencia:
     """RF-09: só fica `com evidência` a resposta coerente cuja evidência está no trecho citado e traz a alíquota."""
     aliquota, evidencia, citado = dados["aliquota_percentual"], dados["evidencia"], dados["trecho_id"]
     if not dados["encontrou"]:
@@ -331,7 +382,9 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         if not tem_percentual(literal) and not enumera(literal):
             for c in candidatos:
                 for clausula in regras_gerais(c.texto):
-                    if contem_aliquota(clausula, aliquota) and not (subitem and fora_da_lista(clausula, subitem)):
+                    if contem_aliquota(clausula, aliquota) and not (
+                        subitem and (fora_da_lista(clausula, subitem) or aliquota_propria(c.texto, subitem, aliquota, condicionada))
+                    ):
                         return Conferencia(
                             "com evidência",
                             f"alíquota pela regra geral do trecho {c.trecho_id}; a evidência do modelo, no trecho "
@@ -343,6 +396,13 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         return Conferencia(
             "sem evidência", f"a evidência enumera subitens e não cita o {subitem}", candidato.trecho_id, literal
         )
+    if subitem and regras_gerais(literal) and (
+        propria := aliquota_propria(candidato.texto, subitem, aliquota, condicionada)
+    ):
+        return Conferencia(
+            "sem evidência", f"a regra geral não vale para o {subitem}, que tem alíquota própria no mesmo trecho: {propria}",
+            candidato.trecho_id, literal,
+        )  # fmt: skip
     if com_condicao(candidato.texto) and not regras_gerais(candidato.texto):  # A43
         return Conferencia("sem evidência", "a alíquota só vale no programa de incentivo", candidato.trecho_id, literal)
     if not any(contem_aliquota(_sem_reducoes(p, candidato.texto), aliquota) for p in pedacos):  # A47

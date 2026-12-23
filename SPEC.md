@@ -1,7 +1,7 @@
 ---
 projeto: Agents ISS
 titulo: Pesquisa de ISS por agentes, conciliada com a base nacional da NFS-e
-versao: 0.42.0
+versao: 0.43.0
 status: Rascunho
 atualizado: 2026-12-23
 ---
@@ -479,6 +479,8 @@ agents-iss/
 | D-42 | O Orquestrador usa a ordem fixa em código; a versão em que o Bonsai decide fica como opção (`--decisao modelo`) (T-55) | Partindo só do nome dos 30 municípios, as duas versões chegam a 9 leis, 60 pares certos e 9 errados no gabarito, e o Bonsai faz 81 buscas contra 35, em cerca de 3h05 contra 1h55. A única lei a mais que ele achou não traz alíquota | Tomada |
 | D-43 | O agente de exceções entra na equipe: toda alíquota nova passa por ele (T-52) | Regra do autor: só entra o que não piora nenhum caso. Das 1.224 alíquotas certas de treino, não mexe em nenhuma, e age em 9 das 350 erradas, sempre com razão. No gabarito, os certos ficam em 197 e os errados caem de 10 para 6 | Tomada |
 | D-44 | O Bonsai ajustado segue fora do uso depois da medida final (T-30), nos níveis 2 e 4 | Regra do autor: só entra o que não piora nenhum caso. No nível 2 o ajustado ganha 8 pares do gabarito e perde 4, todos de Salvador. No nível 4 ganha 2, não perde nenhum e tira 2 erros, mas fora do gabarito dá a Campinas 10.05 os 2% que a lei reserva a vales e afins e deixa sem resposta o 10.05 de São Paulo, que o base acerta. Nenhuma diferença de acertos contra o base no mesmo nível fica fora do zero | Tomada |
+| D-45 | A conferência recusa a regra geral onde o mesmo trecho dá alíquota própria ao subitem ou ao item dele (A51) e não toma o número do parágrafo por alíquota (A50) | Regra do autor: só entra o que não piora nenhum caso. Nenhuma das 1.222 alíquotas certas do treino é recusada, e no gabarito a equipe em uso fica com 197 certos e cai de 6 para 3 errados. As brechas eram a causa de a equipe errar mais no nível 4 | Tomada |
+| D-46 | A equipe de agentes usa o agente de alíquotas no nível 4, com votação e refinamento; `agents-iss extrair` sozinho segue no nível 2 (D-29) | Decisão do autor depois da D-45: no gabarito a equipe vai de 197 para 207 certos, com os mesmos 3 errados. Fora dele ganha 19 respostas: 14 certas, 4 em dúvida e 1 errada, Manaus 7.02, aceita como exceção à regra de não piorar nenhum caso | Tomada |
 
 ## 14. Riscos
 
@@ -998,7 +1000,7 @@ O modelo não navega sozinho nem recebe a página inteira: recebe texto cortado,
 **Tarefas**
 
 - [x] **T-49** Conferir a viabilidade: se o Bonsai escolhe a ferramenta certa em situações montadas com municípios de treino, e os termos, o robots.txt e o funcionamento do SAPL, do LexML, do Querido Diário e do SearXNG
-- [x] **T-50** Escrever os modos de falha e os testes de ponta a ponta da fase, com servidor falso para o modelo e para os sites (tabela, EQ01 a EQ14; Investigador, IV01 a IV21; metadados, MT01 a MT10; exceções, EX01 a EX10; Orquestrador, OR01 a OR15)
+- [x] **T-50** Escrever os modos de falha e os testes de ponta a ponta da fase, com servidor falso para o modelo e para os sites (tabela, EQ01 a EQ14; Investigador, IV01 a IV21; metadados, MT01 a MT10; exceções, EX01 a EX11; Orquestrador, OR01 a OR16)
 - [x] **T-51** Criar o agente de tabela de serviços e medir nos 254 pares
 - [x] **T-52** Criar o agente de exceções e medir nos 254 pares
 - [x] **T-53** Criar as ferramentas de busca e o Investigador, com a prova da fonte escondida
@@ -1121,6 +1123,36 @@ A comparação escondeu as leis dos 30 municípios e deu à equipe só o nome e 
 | Sem resposta válida | 67 | 51 | -16 |
 
 De cada 100 alíquotas entregues, 97 batem com o gabarito, contra 95 no agente único. Nos 600 pares, 365 têm alíquota, 19 deles de Goiânia, que não tinha lei. Continuam sem lei Belém, Brasília, Maceió, Osasco, São Luís e Teresina. Os intervalos encostam em zero porque os ganhos vêm de poucas cidades: 19 dos 20 certos novos são de Aracaju, e os 4 erros a menos, de Vitória.
+
+**A equipe no nível 4 e as duas brechas da conferência (23/12/2026).** O agente de alíquotas rodou de novo nos 600 pares com 3 amostras, votação e refinamento, e em cima dele os agentes de tabela e de exceções. A busca na internet ficou fora, porque não muda o gabarito. As 480 respostas com trechos são iguais às do Bonsai sem ajuste gravadas na T-30. Na 1ª medida o nível 4 acertava mais (206 contra 197) e errava mais (8 contra 6), e o autor pediu para investigar.
+
+- **O modelo erra igual nos dois níveis.** O art. 256 de Florianópolis dá 2% aos `itens 01, 04, 12 e 16`, e o Bonsai muitas vezes não vê o item 1 na lista e aplica os 5% da regra geral.
+- **O nível 4 dá mais chances ao erro.** No nível 2 há uma resposta só; em 1.03 e 1.09 ela citou o inciso errado e foi recusada. No nível 4 são três amostras, e basta uma passar na conferência: as recusadas e as que não acham nada não contam contra ela.
+- **A conferência tinha duas brechas.** Aceitava a regra geral onde outro inciso do mesmo trecho dá alíquota própria ao item (A51), e aceitava o número do parágrafo como alíquota (A50): o 5 de `§ 5°` em Vitória 15.01, um acerto por sorte, e o 2 de `§ 2º` em Goiânia 7.02.
+
+Fechadas as brechas, a regra geral recusada volta ao modelo no refinamento com o inciso que a vence. A suíte pegou uma interação com o agente de exceções: a regra geral que ele põe no lugar da alíquota condicionada era recusada por causa do inciso que ele acabara de descartar (EX11). A regra também não age quando o próprio trecho condiciona a alíquota do contribuinte, como o art. 25, § 1º, de Vitória.
+
+| 254 pares do gabarito | Certas | Erradas | Precisão | Recall |
+|---|---|---|---|---|
+| Equipe no nível 2, conferência anterior | 197 | 6 | 97,0% | 77,6% |
+| Equipe no nível 4, conferência anterior | 206 | 8 | 96,3% | 81,1% |
+| **Equipe no nível 2, conferência corrigida** | **197** | **3** | **98,5%** | **77,6%** |
+| Agente de alíquotas no nível 4, corrigida | 190 | 7 | 96,4% | 74,8% |
+| Mais o agente de tabela | 209 | 7 | 96,8% | 82,3% |
+| **Mais o agente de exceções: equipe no nível 4** | **207** | **3** | **98,6%** | **81,5%** |
+
+Com a conferência corrigida, o nível 4 dá +3,9 pontos de certas sobre o nível 2 (IC de 95% por município: +0,8 a +7,8) e as mesmas 3 erradas: Curitiba 11.02 e Porto Alegre 7.02 e 15.01.
+
+- **Como se mediu.** Nível 2: as respostas gravadas passaram pela conferência nova, sem chamar o modelo. Nível 4: a conferência nova só recusa mais, então os 477 pares sem mudança possível foram copiados e 123 rodaram de novo, os sem resposta, os de refinamento, os de votos divididos e os recusados agora. Execuções 14 a 16 de `dados/f8n5/agents_iss.db`, em 54 minutos; a 1ª medida é a das execuções 11 a 13 de `dados/f8n4/agents_iss.db`, com 2h11 só no agente de alíquotas.
+- **A correção não custa acerto.** Das 1.222 alíquotas certas do treino, nenhuma é recusada pelas regras novas.
+- **Ganhos do nível 4 no gabarito.** 10 pares sem perder nenhum: Boa Vista 1.07, 4.03, 17.01 e 17.06, Macapá 1.04, 1.09 e 7.02, Porto Alegre 1.09 e Florianópolis 1.02 e 1.05. Os dois de Florianópolis eram errados e se corrigiram no refinamento; 1.03, 1.06 e 1.09 ficam sem resposta.
+- **Fora do gabarito**, 19 pares ganham resposta e nenhum perde. Lidos na lei coletada pelo agente de desenvolvimento, sem revisão humana: 14 certos (Campinas 1.01 a 1.09 e 8.02, Belo Horizonte 10.05 e 17.06, São Paulo 10.05, Recife 17.19), 1 errado e 4 em dúvida. Errado: Manaus 7.02, com a regra geral de 5% onde a lei coletada, ainda com a lista antiga de serviços, dá 2% à construção. Em dúvida: São Paulo 15.01, em que os 2% só valem para parte do subitem; Recife 10.05, em que a lei remete a outra não coletada; e Campo Grande 1.01 e 1.06, que citam um artigo sobre profissional autônomo.
+- **Duas certas que o agente de exceções tira.** Porto Velho 1.04, com 2% só quando é a atividade principal, e Vitória 11.02, que citava a regra de quem perde o certificado de qualidade. As duas também estão sem resposta no nível 2.
+- **Ressalva.** As regras A50 e A51 nasceram de erros lidos nestes mesmos municípios, e a medida não é cega.
+
+**A conferência corrigida entra em uso (D-45), e a equipe sobe para o nível 4 (D-46).** A decisão do autor pesou os 10 acertos a mais contra o erro de Manaus 7.02 e o dobro de tempo de GPU no agente de alíquotas.
+
+Partindo de uma execução de nível menor, o Orquestrador relê no nível 4 só os pares sem evidência (OR16). Nos 600 pares isso dá o mesmo que rodar tudo no nível 4, porque nenhum par que já tinha evidência no nível 2, com a conferência corrigida, muda. Uma execução do agente de alíquotas anterior à D-45 precisa passar antes por `agents-iss reconferir`. O Orquestrador no nível 4 foi conferido nos testes, com modelo falso; os números acima vêm dos agentes rodados um a um.
 
 **Critério de saída**
 

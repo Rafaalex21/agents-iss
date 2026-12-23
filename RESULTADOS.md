@@ -274,7 +274,7 @@ Na alíquota condicionada, onde o modelo mais erra, em cerca de um terço dos pe
 
 ## Equipe de agentes
 
-O agente único lê os trechos que a busca lhe entrega. A equipe divide o trabalho entre cinco agentes e um orquestrador, todos pedidos separados ao mesmo Bonsai 27B no nível 2, cada um com instruções e contexto próprios. O código executa as ferramentas e decide o que entra.
+O agente único lê os trechos que a busca lhe entrega. A equipe divide o trabalho entre cinco agentes e um orquestrador, todos pedidos separados ao mesmo Bonsai 27B, cada um com instruções e contexto próprios. O código executa as ferramentas e decide o que entra.
 
 | Agente | O que faz | O que se mediu |
 |---|---|---|
@@ -284,7 +284,7 @@ O agente único lê os trechos que a busca lhe entrega. A equipe divide o trabal
 | Investigador | Procura a lei em sites de órgão público | 4 de 23 leis conhecidas na prova da fonte escondida; achou a de Goiânia, que faltava |
 | Metadados | Diz que lei é, de quem é e se está em vigor | Recusou 30 de 30 leis de outra cidade e 21 de 22 que só alteram outra; aceitou 24 das 28 que o projeto já tinha |
 
-Contra o agente único, nos mesmos 254 pares:
+Contra o agente único, nos mesmos 254 pares, os dois no nível 2 e com a conferência daquele momento:
 
 | | Agente único | Equipe | Diferença (IC de 95%) |
 |---|---|---|---|
@@ -293,6 +293,19 @@ Contra o agente único, nos mesmos 254 pares:
 | Sem resposta válida | 67 | 51 | -16 |
 
 O intervalo reamostra municípios, e não pares, e por isso é largo: quase todo o ganho vem de uma cidade.
+
+**E com o harness completo?** A equipe rodou também com o agente de alíquotas no nível 4, com votação entre 3 amostras e refinamento. Na primeira medida ela acertou mais e errou mais, o que não fazia sentido, e a causa estava na conferência:
+
+| 254 pares | Certos | Errados | Precisão | Recall |
+|---|---|---|---|---|
+| Nível 2, conferência anterior | 197 | 6 | 97,0% | 77,6% |
+| Nível 4, conferência anterior | 206 | 8 | 96,3% | 81,1% |
+| Nível 2, conferência corrigida | 197 | 3 | 98,5% | 77,6% |
+| Nível 4, conferência corrigida | 207 | 3 | 98,6% | 81,5% |
+
+Os níveis 3 e 4 sorteiam três respostas e ficam com a que passa na conferência. Se a conferência tem uma brecha, três sorteios a encontram mais vezes que um. Havia duas: ela aceitava a regra geral ("5% para os demais serviços") mesmo quando outro inciso do mesmo artigo dava alíquota própria ao item, e aceitava o número de um parágrafo (`§ 5°`) como se fosse a alíquota. Fechá-las tirou 3 dos 6 erros da equipe em uso, sem recusar nenhuma das 1.222 alíquotas certas do treino.
+
+Com a correção, o nível 4 ganha 10 pares (+3,9 pontos, IC de 95%: +0,8 a +7,8) e não acrescenta erro no gabarito. Fora dele há um erro novo, Manaus 7.02, numa lei que ainda usa a lista antiga de serviços. A equipe passou a usar o nível 4. **A lição: amostrar mais só vale o quanto vale o verificador.**
 
 **O modelo deve decidir a ordem do trabalho?** Aqui, não. Partindo só do nome dos 30 municípios, a ordem fixa em código e o Bonsai decidindo chegaram ao mesmo resultado no gabarito (60 certos, 9 errados). O Bonsai fez 81 buscas contra 35, em cerca de 3h05 contra 1h55. O que rendeu foi outra coisa: passar à busca seguinte o motivo da recusa. Com ele, a equipe saiu de códigos revogados para a lei em vigor em Fortaleza e Porto Velho.
 
