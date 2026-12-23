@@ -1,6 +1,6 @@
 # Agents ISS
 
-[![tests](https://github.com/Rafaalex21/agents-iss/actions/workflows/testes.yml/badge.svg)](https://github.com/Rafaalex21/agents-iss/actions/workflows/testes.yml)
+[![tests](https://github.com/Rafaalex21/agents-iss/actions/workflows/tests.yml/badge.svg)](https://github.com/Rafaalex21/agents-iss/actions/workflows/tests.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 ![runs locally](https://img.shields.io/badge/runs-100%25%20local-brightgreen.svg)
