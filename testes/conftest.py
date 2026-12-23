@@ -426,6 +426,11 @@ def llama(projeto):
                     200, {"choices": [{"index": 0, "message": {"role": "assistant", "content": item},
                                        "finish_reason": "stop"}]}
                 )  # fmt: skip
+            if self.path.endswith("/apply-template"):  # T-28: o modelo de conversa do llama.cpp
+                texto = "".join(f"<|im_start|>{m['role']}\n{m['content']}<|im_end|>\n" for m in corpo["messages"])
+                return self._enviar(200, {"prompt": texto + "<|im_start|>assistant\n"})
+            if self.path.endswith("/tokenize"):
+                return self._enviar(200, {"tokens": list(range(len(corpo["content"].split())))})
             self._enviar(404, '{"error": "caminho desconhecido"}')
 
         def log_message(self, *args):

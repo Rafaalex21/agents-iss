@@ -1,6 +1,8 @@
 # Registro de municípios e URLs semente (C1). Ampliar o projeto é acrescentar itens aqui.
 # Cada fonte: tipo (codigo_tributario, lei_iss, regulamento_iss ou tabela_aliquotas), url e ativa
 # (opcional, padrão true). Fonte inativa precisa de motivo: é a pendência justificada do município.
+# paginas (opcional): onde o Investigador começa a procurar, quando a cidade foge do endereço padrão. Só a página
+# inicial da prefeitura, da fazenda ou da câmara, conferida em 22/12/2026; nunca o endereço da lei.
 # URLs semente mapeadas em 30/11/2026 (T-10). Só fontes oficiais (D-08).
 municipios:
   - codigo_ibge: 1200401
@@ -30,6 +32,9 @@ municipios:
     nome: Manaus
     uf: AM
     grupo: Capital
+    paginas:
+      - "https://www.cmm.am.gov.br/"
+      - "https://www.manaus.am.gov.br/semef/"
     fontes:
       - tipo: lei_iss
         url: "https://sistemas.sefaz.am.gov.br/cca/legislacao/Lei_714_03.pdf"
@@ -55,6 +60,9 @@ municipios:
     nome: Brasília
     uf: DF
     grupo: Distrito Federal
+    paginas:
+      - "https://www.receita.fazenda.df.gov.br/"
+      - "https://www.cl.df.gov.br/"
     fontes:
       - tipo: regulamento_iss
         url: "https://www.sinj.df.gov.br/sinj/Norma/46110/Decreto_25508_19_01_2005.html"
@@ -64,6 +72,8 @@ municipios:
     nome: Vitória
     uf: ES
     grupo: Capital
+    paginas:
+      - "https://www.cmv.es.gov.br/"
     fontes:
       - tipo: lei_iss
         url: "https://camarasempapel.cmv.es.gov.br/Arquivo/Documents/legislacao/html/L60752003.html"
@@ -72,10 +82,9 @@ municipios:
     uf: GO
     grupo: Capital
     fontes:
+      # achada pelo Investigador e aceita pelo agente de metadados em 22/12/2026 (T-54)
       - tipo: codigo_tributario
-        url: "https://www.goiania.go.gov.br/download/financas/novoctm.pdf"
-        ativa: false
-        motivo: "o arquivo é o código antigo (Lei 5.040/1975), revogado pela Lei Complementar 344/2021; falta apontar o texto vigente (conferido em 30/11/2026)"
+        url: "https://www.goiania.go.gov.br/html/gabinete_civil/sileg/dados/legis/2021/lc_20210930_000000344.html"
   - codigo_ibge: 2111300
     nome: São Luís
     uf: MA
@@ -105,6 +114,9 @@ municipios:
     nome: Belo Horizonte
     uf: MG
     grupo: Capital
+    paginas:
+      - "https://prefeitura.pbh.gov.br/"
+      - "https://www.cmbh.mg.gov.br/"
     fontes:
       - tipo: lei_iss
         url: "https://fazenda.pbh.gov.br/internet/legislacao/findkey.asp?key=L8725"
@@ -112,6 +124,9 @@ municipios:
     nome: Belém
     uf: PA
     grupo: Capital
+    paginas:
+      - "https://financas.belem.pa.gov.br/"
+      - "https://www.cmb.pa.gov.br/"
     fontes:
       - tipo: lei_iss
         url: "http://www.belem.pa.gov.br/semaj/app/Sistema/view_lei.php?lei=8293&ano=2003&tipo=1"
@@ -135,6 +150,8 @@ municipios:
     nome: Recife
     uf: PE
     grupo: Capital
+    paginas:
+      - "https://recifeemdia.recife.pe.gov.br/"
     fontes:
       - tipo: codigo_tributario
         url: "https://recifeemdia.recife.pe.gov.br/sites/default/files/CTM_COMPILADO.pdf"
@@ -142,6 +159,8 @@ municipios:
     nome: Teresina
     uf: PI
     grupo: Capital
+    paginas:
+      - "https://www.teresina.pi.gov.br/secretarias-e-orgaos/"
     fontes:
       - tipo: codigo_tributario
         url: "https://semf.pmt.pi.gov.br/legislacao-tributaria/"
@@ -151,6 +170,8 @@ municipios:
     nome: Rio de Janeiro
     uf: RJ
     grupo: Capital
+    paginas:
+      - "https://e.camara.rj.gov.br/"
     fontes:
       - tipo: codigo_tributario
         url: "https://e.camara.rj.gov.br/Arquivo/Documents/legislacao/html/l6911984.html"
@@ -165,6 +186,8 @@ municipios:
     nome: Porto Alegre
     uf: RS
     grupo: Capital
+    paginas:
+      - "https://www.camarapoa.rs.gov.br/"
     fontes:
       - tipo: codigo_tributario
         url: "https://legislacao.portoalegre.rs.gov.br/media/sapl/public/normajuridica/sirel/lc%2007.doc"
@@ -190,6 +213,8 @@ municipios:
     nome: Florianópolis
     uf: SC
     grupo: Capital
+    paginas:
+      - "https://www.pmf.sc.gov.br/"
     fontes:
       - tipo: codigo_tributario
         url: "https://sistemas.sc.gov.br/cmf/pesquisa/docs/1997/LCPMF/LEICOM007_97.DOC"
@@ -197,6 +222,8 @@ municipios:
     nome: São Paulo
     uf: SP
     grupo: Capital
+    paginas:
+      - "https://prefeitura.sp.gov.br/"
     fontes:
       - tipo: lei_iss
         url: "https://legislacao.prefeitura.sp.gov.br/lei-13701-de-24-de-dezembro-de-2003/consolidado"
@@ -204,6 +231,8 @@ municipios:
     nome: Aracaju
     uf: SE
     grupo: Capital
+    paginas:
+      - "https://transparencia.aracaju.se.gov.br/prefeitura/"
     fontes:
       - tipo: codigo_tributario
         url: "https://www.aracaju.se.leg.br/transparencia/acesso-a-informacao/ouvidoria/20241107111545/lei-ordinaria-1547-1989-aracaju-se-consolidada-27-12-2023.pdf"
@@ -211,6 +240,8 @@ municipios:
     nome: Palmas
     uf: TO
     grupo: Capital
+    paginas:
+      - "https://legislativo.palmas.to.gov.br/"
     fontes:
       - tipo: codigo_tributario
         url: "https://legislativo.palmas.to.gov.br/media/leis/lei-complementar-285-2013-10-31-15-9-2022-14-56-38.pdf"

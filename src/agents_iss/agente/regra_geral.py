@@ -53,5 +53,40 @@ def com_condicao(texto: str) -> bool:
     return _COLUNA in texto and bool(_PROGRAMA.search(texto))
 
 
+# A45: a alíquota que só vale para quem cumpre uma condição, na mesma frase ou como 1º inciso da lista de condições
+_FRASE = r"(?:(?!\.\s)[^;])"
+_CONDICOES = r"observad[ao]s\s+as\s+seguintes\s+condi[çc][õo]es"
+_CONDICAO_DO_CONTRIBUINTE = re.compile(
+    rf"al[íi]quota{_FRASE}{{0,300}}?\d+(?:[.,]\d+)?\s*%{_FRASE}{{0,200}}?{_CONDICOES}"
+    rf"|{_CONDICOES}:\s*I\s*[-–—]\s*a\s+al[íi]quota",
+    re.I,
+)
+
+
+def condicao_do_contribuinte(texto: str) -> bool:
+    """A45: o trecho fixa uma alíquota que só vale para o contribuinte que cumpre as condições listadas."""
+    return bool(_CONDICAO_DO_CONTRIBUINTE.search(texto))
+
+
+# A47: a frase que reduz a alíquota só para quem está no programa, no imóvel ou no prazo do benefício
+_FIM_DE_FRASE = re.compile(r";|\.\s+(?=[A-ZÁÂÃÉÊÍÓÔÕÚ(§])")
+_REDUCAO = re.compile(r"redu[çc][ãa]o\s+d[ae]\s+al[íi]quota.{0,120}?\bpara\s+\d+(?:[.,]\d+)?\s*%", re.I | re.S)
+_SO_SOB_CONDICAO = re.compile(
+    r"\bvig[êe]ncia\s+por\b|\bper[íi]odo\s+de\s+vig[êe]ncia\b|\bbenef[íi]ci|\bincentiv|\bprograma\b|\bcondicionad"
+    r"|\bdesde\s+que\b|\blocalizad[ao]s?\b",
+    re.I,
+)
+
+
+def reducoes_com_condicao(texto: str) -> list[tuple[int, int]]:
+    """A47: onde estão, no trecho, as frases com uma redução de alíquota que só vale sob condição."""
+    cortes = [0, *(m.end() for m in _FIM_DE_FRASE.finditer(texto)), len(texto)]
+    return [
+        (i, f)
+        for i, f in zip(cortes, cortes[1:])
+        if _REDUCAO.search(texto[i:f]) and _SO_SOB_CONDICAO.search(texto[i:f])
+    ]
+
+
 def tem_percentual(texto: str) -> bool:
     return bool(_PERCENTUAL.search(texto))

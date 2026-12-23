@@ -6,6 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from . import banco, llm, status
 from .agente.extrator import ErroAgente, arquivo_de_pausa, extrair, matriz, reconferir, travar
 from .avaliacao import funil, gabarito, metricas
@@ -13,12 +15,14 @@ from .indice.busca import ErroIndice, buscar, indexar
 from .coletor import ErroColeta, coleta
 from .conciliador.conciliar import SITUACOES, ErroConciliacao, conciliar
 from .coletor import config as coleta_config
+from .equipe import excecoes, investigador, metadados, orquestrador
+from .equipe import tabela as agente_de_tabela
 from .nfse import ErroNfse, api, download, extrato
 from .nfse import carga as nfse_carga
 from .nfse import config as nfse_config
 from .normalizador import ErroNormalizacao, normalizar, ocr
 from .registro import carga, ibge
-from .treino import leis, rotulos
+from .treino import ajuste, leis, preferencia, rotulos
 from .treino import reranker as ajuste_reranker
 
 
@@ -200,6 +204,50 @@ def _rotular(args: argparse.Namespace) -> int:
     for motivo, n in sorted(r.recusas.items(), key=lambda x: -x[1]):
         print(f"  fora da prata: {motivo}: {n}")
     print(f"Exemplos em {args.jsonl.as_posix()}.")
+    return 0
+
+
+def _preparar(args: argparse.Namespace) -> int:
+    """Exemplos do ajuste do Bonsai em fichas do próprio llama.cpp (T-28)."""
+    if not args.banco.is_file():
+        raise ajuste.ErroAjuste(f"o banco {args.banco.as_posix()} não existe")
+    if not args.exemplos.is_file():
+        raise ajuste.ErroAjuste(f"{args.exemplos.as_posix()} não existe; rode primeiro: agents-iss treino rotular")
+    config = llm.carregar(args.config)
+    if args.modelo not in config.modelos:
+        raise ajuste.ErroAjuste(f"modelo {args.modelo} não está em config/modelos.yaml")
+    fichas = ajuste.Fichas(llm.Cliente(config), config.modelos[args.modelo].nome_no_servidor)
+    excluir = {m.codigo_ibge for m in carga.carregar(args.config).municipios}
+    r = ajuste.preparar(args.exemplos, args.banco, fichas, excluir, args.saida, args.limite)
+    n = np.array(r.fichas or [0])
+    print(f"{r.exemplos} exemplos: {r.treino} de treino e {r.validacao} de validação, divididos por município.")
+    print(f"Fichas: mediana {int(np.median(n))}, 90% até {int(np.percentile(n, 90))}, máximo {n.max()} (teto {args.limite}).")
+    print(f"Cortados do fim: {r.cortados}. Base legal refeita: {r.base_legal_refeita} ({r.base_legal_nula} nulas). "
+          f"Observação aparada: {r.observacao_aparada}.")  # fmt: skip
+    for motivo, k in sorted(r.fora.items(), key=lambda x: -x[1]):
+        print(f"  fora: {motivo}: {k}")
+    print(f"Gravado em {args.saida.as_posix()}.")
+    return 0
+
+
+def _contrastes(args: argparse.Namespace) -> int:
+    """Pares de resposta certa e errada para o DPO do Bonsai."""
+    for caminho, comando in ((args.banco, "normalizar"), (args.principal, "normalizar"), (args.ajuste, "treino preparar")):
+        if not caminho.is_file():
+            raise ajuste.ErroAjuste(f"{caminho.as_posix()} não existe; rode primeiro: agents-iss {comando}")
+    config = llm.carregar(args.config)
+    if args.modelo not in config.modelos:
+        raise ajuste.ErroAjuste(f"modelo {args.modelo} não está em config/modelos.yaml")
+    fichas = ajuste.Fichas(llm.Cliente(config), config.modelos[args.modelo].nome_no_servidor)
+    excluir = {m.codigo_ibge for m in carga.carregar(args.config).municipios}
+    r = preferencia.contrastes(
+        args.ajuste, args.banco, args.principal, fichas, excluir, args.saida, args.treino, args.validacao, args.limite
+    )
+    for (parte, tipo), n in sorted(r.pares.items()):
+        print(f"{parte}, {tipo}: {n} pares")
+    for motivo, n in r.fora.most_common():
+        print(f"  fora: {motivo}: {n}")
+    print(f"Gravado em {args.saida.as_posix()}.")
     return 0
 
 
@@ -390,6 +438,81 @@ def _reconferir(args: argparse.Namespace) -> int:
         print(f"Pulada: {texto}.")
     if not resumo.feitas and not resumo.puladas:
         print("Nenhuma execução para reconferir.")
+    return 0
+
+
+def _equipe_tabela(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    with travar(args.banco, f"agents-iss equipe tabela --execucao {args.execucao}"):
+        resumo = agente_de_tabela.rodar(args.banco, args.spec, config, args.execucao)
+    print(
+        f"Execução {resumo.execucao_id}: {_contagem(resumo.preenchidos, 'par', 'pares')} da execução {args.execucao} "
+        f"com alíquota achada na tabela da lei; tabela lida em {_contagem(len(resumo.municipios), 'município', 'municípios')}"
+        + (f" ({', '.join(resumo.municipios)})." if resumo.municipios else ".")
+    )
+    return 0
+
+
+def _equipe_excecoes(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    with travar(args.banco, f"agents-iss equipe excecoes --execucao {args.execucao}"):
+        r = excecoes.rodar(args.banco, args.spec, config, args.execucao)
+    print(
+        f"Execução {r.execucao_id}: {_contagem(r.conferidas, 'alíquota conferida', 'alíquotas conferidas')} da execução "
+        f"{args.execucao}; {_contagem(r.trocadas, 'trocada', 'trocadas')} pela que vale sem condição e "
+        f"{_contagem(r.tiradas, 'tirada', 'tiradas')} por só valer sob condição."
+    )
+    return 0
+
+
+def _equipe_investigar(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    resumo = investigador.rodar(
+        args.banco, args.spec, config, args.modelo, coleta_config.carregar(args.config), args.fotografias,
+        args.municipio, args.passos, args.ao_mesmo_tempo, leitor=ocr.Leitor(ocr.carregar(args.config)),
+        paginas={m.codigo_ibge: m.paginas for m in carga.carregar(args.config).municipios},
+    )  # fmt: skip
+    for linha in resumo.linhas:
+        print(linha)
+    print(f"Execução {resumo.execucao_id}: {_contagem(resumo.propostas, 'fonte proposta', 'fontes propostas')}.")
+    return 0
+
+
+def _equipe_metadados(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    resumo = metadados.rodar(
+        args.banco, config, args.modelo, coleta_config.carregar(args.config), args.execucao,
+        leitor=ocr.Leitor(ocr.carregar(args.config)),
+    )  # fmt: skip
+    for linha in resumo.linhas:
+        print(linha)
+    print(f"{_contagem(resumo.aceitas, 'fonte aceita', 'fontes aceitas')}: confira e escreva em config/municipios.yaml.")
+    return 0
+
+
+def _equipe_orquestrar(args: argparse.Namespace) -> int:
+    config = llm.carregar(args.config)
+    _banco_pronto(args.banco)
+    registro = carga.carregar(args.config).municipios
+    with travar(args.banco, f"agents-iss equipe orquestrar --decisao {args.decisao}"):
+        resumo = orquestrador.rodar(
+            args.banco, args.spec, config, args.modelo, coleta_config.carregar(args.config), args.fotografias,
+            args.relatorios, ocr.carregar(args.config), args.municipio or [m.codigo_ibge for m in registro], args.decisao,
+            args.partir_de, args.aproveitar, args.rodadas, args.ao_mesmo_tempo,
+            paginas={m.codigo_ibge: m.paginas for m in registro},
+            avisar=lambda texto: print(texto, file=sys.stderr, flush=True),
+        )  # fmt: skip
+    for linha in resumo.linhas:
+        print(linha)
+    print(f"Execução {resumo.execucao_id}: {resumo.com_evidencia} de {_contagem(resumo.pares, 'par', 'pares')} com alíquota.")
+    if resumo.novas:
+        print("Leis novas, só neste banco: confira e escreva em config/municipios.yaml.")
+        for linha in resumo.novas:
+            print(f"  {linha}")
     return 0
 
 
@@ -607,6 +730,55 @@ def _analisador() -> argparse.ArgumentParser:
     reconferencia.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     reconferencia.set_defaults(rodar=_reconferir)
 
+    equipe = comandos.add_parser("equipe", help="equipe de agentes sobre uma execução pronta (F8)")
+    agentes = equipe.add_subparsers(dest="agente", metavar="agente", required=True)
+    de_tabela = agentes.add_parser("tabela", help="lê a tabela anexa do ISS para os pares sem evidência (RF-27)")
+    de_tabela.add_argument("--execucao", type=int, required=True, help="a execução do agente de alíquotas")
+    de_tabela.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    de_tabela.add_argument("--config", type=Path, default=Path("config"))
+    de_tabela.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    de_tabela.set_defaults(rodar=_equipe_tabela)
+
+    das_excecoes = agentes.add_parser("excecoes", help="tira ou troca a alíquota que só vale sob condição (RF-28)")
+    das_excecoes.add_argument("--execucao", type=int, required=True, help="a execução com as alíquotas")
+    das_excecoes.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    das_excecoes.add_argument("--config", type=Path, default=Path("config"))
+    das_excecoes.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    das_excecoes.set_defaults(rodar=_equipe_excecoes)
+
+    procura = agentes.add_parser("investigar", help="procura na internet a lei do ISS de um município (RF-25)")
+    procura.add_argument("--municipio", type=int, action="append", required=True, help="código IBGE; repetível")
+    procura.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
+    procura.add_argument("--passos", type=int, default=20, help="limite por município")
+    procura.add_argument("--ao-mesmo-tempo", type=int, default=4, help="municípios em paralelo, um site por tarefa")
+    procura.add_argument("--fotografias", type=Path, default=coleta.PASTA_PADRAO)
+    procura.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    procura.add_argument("--config", type=Path, default=Path("config"))
+    procura.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    procura.set_defaults(rodar=_equipe_investigar)
+
+    confere = agentes.add_parser("metadados", help="confere as fontes propostas: que lei é, de onde, se vale (RF-26)")
+    confere.add_argument("--execucao", type=int, required=True, help="a execução do Investigador")
+    confere.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
+    confere.add_argument("--config", type=Path, default=Path("config"))
+    confere.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    confere.set_defaults(rodar=_equipe_metadados)
+
+    chefe = agentes.add_parser("orquestrar", help="leva cada município da busca da lei até a alíquota (RF-24, RF-29)")
+    chefe.add_argument("--municipio", type=int, action="append", help="código IBGE; repetível; padrão: todos do Registro")
+    chefe.add_argument("--modelo", required=True, help="nome em config/modelos.yaml")
+    chefe.add_argument("--decisao", choices=orquestrador.DECISOES, default="fixa", help="quem escolhe o próximo agente")
+    chefe.add_argument("--partir-de", type=int, help="execução com as alíquotas que já se tem")
+    chefe.add_argument("--aproveitar", type=int, action="append", default=[], help="execução do Investigador já feita; repetível")
+    chefe.add_argument("--rodadas", type=int, default=orquestrador.RODADAS, help="limite de decisões por município")
+    chefe.add_argument("--ao-mesmo-tempo", type=int, default=4, help="buscas em paralelo, um site por tarefa")
+    chefe.add_argument("--fotografias", type=Path, default=coleta.PASTA_PADRAO)
+    chefe.add_argument("--relatorios", type=Path, default=Path("dados") / "relatorios")
+    chefe.add_argument("--spec", type=Path, default=Path("SPEC.md"))
+    chefe.add_argument("--config", type=Path, default=Path("config"))
+    chefe.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
+    chefe.set_defaults(rodar=_equipe_orquestrar)
+
     parar = comandos.add_parser("pausar", help="pede que extrair ou matriz parem depois do par em curso")
     parar.add_argument("--banco", type=Path, default=banco.CAMINHO_PADRAO)
     parar.set_defaults(rodar=_pausar)
@@ -659,6 +831,25 @@ def _analisador() -> argparse.ArgumentParser:
     rotular.add_argument("--registro", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
     rotular.add_argument("--jsonl", type=Path, default=Path("dados") / "treino" / "exemplos.jsonl")
     rotular.set_defaults(rodar=_rotular)
+    preparar = sub.add_parser("preparar", help="põe os exemplos do Bonsai em fichas do llama.cpp, com corte e divisão (T-28)")
+    preparar.add_argument("--exemplos", type=Path, default=Path("dados") / "treino" / "exemplos.jsonl")
+    preparar.add_argument("--banco", type=Path, default=Path("dados") / "treino.db")
+    preparar.add_argument("--config", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
+    preparar.add_argument("--modelo", default="bonsai-27b", help="nome em config/modelos.yaml")
+    preparar.add_argument("--limite", type=int, default=ajuste.LIMITE, help="fichas por exemplo, pedido e resposta")
+    preparar.add_argument("--saida", type=Path, default=Path("dados") / "treino" / "bonsai" / "ajuste.jsonl")
+    preparar.set_defaults(rodar=_preparar)
+    contrastes = sub.add_parser("contrastes", help="pares de resposta certa e errada para o DPO do Bonsai")
+    contrastes.add_argument("--ajuste", type=Path, default=Path("dados") / "treino" / "bonsai" / "ajuste.jsonl")
+    contrastes.add_argument("--banco", type=Path, default=Path("dados") / "treino.db")
+    contrastes.add_argument("--principal", type=Path, default=Path("dados") / "agents_iss.db", help="leis dos 30, que os artigos não podem repetir")
+    contrastes.add_argument("--config", type=Path, default=Path("config"), help="Registro principal, os 30 de fora")
+    contrastes.add_argument("--modelo", default="bonsai-27b", help="nome em config/modelos.yaml")
+    contrastes.add_argument("--treino", type=int, default=400, help="pares de treino")
+    contrastes.add_argument("--validacao", type=int, default=80, help="pares de validação")
+    contrastes.add_argument("--limite", type=int, default=ajuste.LIMITE, help="fichas por resposta, com o pedido")
+    contrastes.add_argument("--saida", type=Path, default=Path("dados") / "treino" / "bonsai" / "contrastes.jsonl")
+    contrastes.set_defaults(rodar=_contrastes)
     grupos = sub.add_parser("grupos", help="guarda os trechos que vão ao reranker e as notas dele, por par (T-27)")
     grupos.add_argument("--fonte", choices=("extrato", "gabarito"), required=True, help="de onde vem a alíquota certa")
     grupos.add_argument("--banco", type=Path, required=True)
@@ -691,7 +882,7 @@ def main(argv: list[str] | None = None) -> int:
     except (
         ibge.ErroIBGE, status.ErroStatus, ErroNfse, ErroColeta, ErroNormalizacao, ErroIndice, ErroAgente,
         ErroConciliacao, gabarito.ErroGabarito, metricas.ErroAvaliacao,
-        llm.ErroServidor, leis.ErroDescoberta, rotulos.ErroRotulos, ajuste_reranker.ErroReranker,
+        llm.ErroServidor, leis.ErroDescoberta, rotulos.ErroRotulos, ajuste_reranker.ErroReranker, ajuste.ErroAjuste,
     ) as e:  # fmt: skip
         print(f"Erro: {e}", file=sys.stderr)
     return 1

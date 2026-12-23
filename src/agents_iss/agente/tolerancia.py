@@ -14,10 +14,22 @@ from difflib import SequenceMatcher
 # A33, A37: a conferência usada fecha `execucao.tecnicas`; as anteriores são trocadas na reconferência
 CONFERENCIA = (
     "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
-    "da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos e sem alíquota "
-    "de programa de incentivo"
+    "da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota "
+    "de programa de incentivo nem de redução com condição e sem prazo como alíquota, com o item no singular e o subitem "
+    "de um dígito lidos na lista, sem o número do parágrafo como alíquota e sem a regra geral onde o trecho dá "
+    "alíquota própria"
 )
 CONFERENCIAS_ANTERIORES = (
+    "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
+    "da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota "
+    "de programa de incentivo nem de redução com condição e sem prazo como alíquota, com o item no singular e o subitem "
+    "de um dígito lidos na lista",
+    "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
+    "da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos, sem alíquota "
+    "de programa de incentivo nem de redução com condição e sem prazo como alíquota",
+    "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
+    "da alíquota, também na linha de tabela, com o número do trecho nulo, com pedaços omitidos e sem alíquota "
+    "de programa de incentivo",
     "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "
     "da alíquota, também na linha de tabela, com o número do trecho nulo e com pedaços omitidos",
     "conferência tolerante a cabeçalho, acento, pontuação e cópia com 90% do texto, com a regra geral como fonte "

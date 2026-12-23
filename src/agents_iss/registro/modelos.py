@@ -33,6 +33,15 @@ def _url_web(url: str) -> str:
 UrlWeb = Annotated[Texto, AfterValidator(_url_web)]
 
 
+def _url_oficial(url: str) -> str:
+    if not (urlsplit(url).hostname or "").endswith((".gov.br", ".leg.br")):
+        raise ValueError("a página de partida deve ser de órgão público (.gov.br ou .leg.br)")
+    return url
+
+
+UrlOficial = Annotated[UrlWeb, AfterValidator(_url_oficial)]
+
+
 class Base(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -56,6 +65,8 @@ class Municipio(Base):
     nome: Texto
     uf: UF
     grupo: Texto
+    # por onde o Investigador começa, quando a cidade foge do endereço padrão (IV18)
+    paginas: list[UrlOficial] = []
     fontes: list[Fonte] = []
 
 

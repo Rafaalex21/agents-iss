@@ -15,6 +15,8 @@ ENTIDADES = {
     "conciliacao": "codigo_ibge subitem_lc116 achado_id aliquota_lei aliquota_nfse situacao prioridade",
     "validacao": "id codigo_ibge subitem_lc116 decisao aliquota_final base_legal_final nota validado_em",
     "execucao": "id iniciado_em modelo quantizacao tecnicas adaptador_sha256 versao_spec origem_id",
+    "passo": "id execucao_id codigo_ibge agente entrada saida segundos",
+    "proposta": "id execucao_id codigo_ibge tipo url motivo sha256 tipo_mime caminho_local situacao conferencia",
     "gabarito": "codigo_ibge subitem_lc116 aliquota origem motivo",
 }
 CHAVES = {
@@ -118,7 +120,7 @@ def _planos(con, chamada):
     return planos
 
 
-def test_b07_trechos_do_municipio_e_partes_do_artigo_com_indice(com_banco):
+def test_b07_trechos_do_municipio_epartes_do_artigo_com_indice(com_banco):
     from agents_iss.indice import busca
 
     with com_banco.sql() as con:
@@ -139,6 +141,6 @@ def test_b07_trechos_do_municipio_e_partes_do_artigo_com_indice(com_banco):
         assert contar(com_banco, "trecho") == 3
         primeiro = con.execute("SELECT MIN(id) FROM trecho").fetchone()[0]
         planos = _planos(con, lambda: busca.trechos_do_municipio(con, 1))
-        planos += _planos(con, lambda: busca._partes_do_artigo(con, primeiro))
+        planos += _planos(con, lambda: busca.partes_do_artigo(con, primeiro))
     assert planos
     assert not [p for p in planos if p.startswith("SCAN t") or p == "SCAN trecho"], planos

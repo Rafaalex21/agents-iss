@@ -159,6 +159,30 @@ CREATE TABLE IF NOT EXISTS execucao (
   versao_spec      TEXT NOT NULL,
   origem_id        INTEGER REFERENCES execucao(id)  -- a execução reconferida, sem o modelo (E01)
 );
+-- cada chamada de um agente da equipe (F8, RF-29): o que ele recebeu e o que respondeu
+CREATE TABLE IF NOT EXISTS passo (
+  id          INTEGER PRIMARY KEY,
+  execucao_id INTEGER NOT NULL REFERENCES execucao(id),
+  codigo_ibge INTEGER NOT NULL REFERENCES municipio,
+  agente      TEXT NOT NULL,
+  entrada     TEXT NOT NULL,
+  saida       TEXT NOT NULL,
+  segundos    REAL NOT NULL
+);
+-- a fonte que o Investigador achou (F8); só entra no Registro depois de conferida
+CREATE TABLE IF NOT EXISTS proposta (
+  id            INTEGER PRIMARY KEY,
+  execucao_id   INTEGER NOT NULL REFERENCES execucao(id),
+  codigo_ibge   INTEGER NOT NULL REFERENCES municipio,
+  tipo          TEXT NOT NULL,
+  url           TEXT NOT NULL,
+  motivo        TEXT,
+  sha256        TEXT NOT NULL,
+  tipo_mime     TEXT NOT NULL,
+  caminho_local TEXT NOT NULL,
+  situacao      TEXT NOT NULL DEFAULT 'proposta' CHECK (situacao IN ('proposta', 'aceita', 'recusada')),
+  conferencia   TEXT  -- por que foi aceita ou recusada
+);
 -- B07: a busca pega os trechos do município pela fonte e pelo documento, e as partes do artigo pela ordem
 CREATE INDEX IF NOT EXISTS documento_fonte ON documento (fonte_id);
 CREATE INDEX IF NOT EXISTS trecho_documento ON trecho (documento_id, ordem);
@@ -192,6 +216,8 @@ def esquema_atual(con: sqlite3.Connection) -> bool:
         and bool(_colunas(con, "trecho_vetor"))
         and bool(_colunas(con, "gabarito"))
         and "origem_id" in _colunas(con, "execucao")
+        and bool(_colunas(con, "passo"))
+        and "conferencia" in _colunas(con, "proposta")
     )
 
 
@@ -212,6 +238,10 @@ def _atualizar_esquema(con: sqlite3.Connection) -> None:
     execucao = _colunas(con, "execucao")
     if execucao and "origem_id" not in execucao:
         con.execute("ALTER TABLE execucao ADD COLUMN origem_id INTEGER REFERENCES execucao(id)")
+    proposta = _colunas(con, "proposta")
+    if proposta and "conferencia" not in proposta:
+        con.execute("ALTER TABLE proposta ADD COLUMN situacao TEXT NOT NULL DEFAULT 'proposta'")
+        con.execute("ALTER TABLE proposta ADD COLUMN conferencia TEXT")
     achado = _colunas(con, "achado")
     if achado and "situacao" not in achado:
         if con.execute("SELECT COUNT(*) FROM achado").fetchone()[0]:

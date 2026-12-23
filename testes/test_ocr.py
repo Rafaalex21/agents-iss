@@ -219,6 +219,16 @@ def test_o08_pendencia_de_ocr_e_tentada_de_novo(ocr):
     assert [r for r, _, _ in ocr.lidos(documento)] == ["art. 1", "art. 2"]
 
 
+def test_o12_o_mesmo_arquivo_nao_passa_de_novo_pelo_ocr(ocr):
+    conteudo = misto(digitalizada(*LEI))
+    primeiro = normalizado(ocr, conteudo)
+    ocr.configurar(tesseract="C:/nao/existe/tesseract.exe")  # se tentasse ler, viraria pendência
+    segundo = normalizado(ocr, conteudo)
+    assert segundo != primeiro and ocr.pendencia(segundo) is None
+    assert ocr.lidos(segundo) == ocr.lidos(primeiro) != []
+    assert ocr.paginas(segundo) == ocr.paginas(primeiro) != []
+
+
 def test_o11_configuracao_errada(leitura):
     leitura.configurar(dpi=0)
     leitura.foto(misto(digitalizada(*LEI)), PDF)

@@ -6,18 +6,21 @@ nesta máquina; nenhum texto sai dela.
 
 import json
 import socket
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Annotated
 
 import numpy as np
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .registro import carga
 from .registro.modelos import Base
 
 Inteiro = Annotated[int, Field(gt=0)]
+TENTATIVAS_NO_502 = 3
+ESPERA_DO_502 = 3  # segundos
 Texto = Annotated[str, Field(min_length=1)]
 
 
@@ -53,6 +56,15 @@ class Modelo(Base):
     quantizacao: Texto
     origem: Texto
     sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    # Z04: o adaptador LoRA que o servidor carrega com --lora sobre o mesmo arquivo (RF-22)
+    adaptador: Texto | None = None
+    adaptador_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+
+    @model_validator(mode="after")
+    def _adaptador_completo(self):
+        if (self.adaptador is None) != (self.adaptador_sha256 is None):
+            raise ValueError("adaptador e adaptador_sha256 vêm juntos")
+        return self
 
 
 class ArquivoModelos(Base):
@@ -74,6 +86,10 @@ class ErroServidor(Exception):
     pass
 
 
+class ErroDePassagem(ErroServidor):
+    """502: o llama-swap está de pé, mas perdeu a conexão com o modelo."""
+
+
 class ContextoExcedido(ErroServidor):
     """O pedido não cabe no contexto do modelo."""
 
@@ -84,6 +100,14 @@ class Cliente:
         self.base = config.servidor.rstrip("/")
 
     def _post(self, caminho: str, corpo: dict, modelo: str) -> dict:
+        for _ in range(TENTATIVAS_NO_502 - 1):  # I19
+            try:
+                return self._pedir(caminho, corpo, modelo)
+            except ErroDePassagem:
+                time.sleep(ESPERA_DO_502)
+        return self._pedir(caminho, corpo, modelo)
+
+    def _pedir(self, caminho: str, corpo: dict, modelo: str) -> dict:
         pedido = urllib.request.Request(
             self.base + caminho,
             data=json.dumps(corpo, ensure_ascii=False).encode("utf-8"),
@@ -97,7 +121,7 @@ class Cliente:
             detalhe = e.read().decode("utf-8", "replace")[:500]
             if e.code == 400 and "context" in detalhe.lower():
                 raise ContextoExcedido(f"{onde}: HTTP 400, {detalhe}") from e
-            raise ErroServidor(f"{onde}: HTTP {e.code}, {detalhe}") from e
+            raise (ErroDePassagem if e.code == 502 else ErroServidor)(f"{onde}: HTTP {e.code}, {detalhe}") from e
         except (TimeoutError, socket.timeout) as e:
             raise ErroServidor(f"{onde}: sem resposta no tempo limite de {self.config.tempo_limite} s") from e
         except urllib.error.URLError as e:
@@ -162,6 +186,7 @@ class Cliente:
         esquema: dict | None,
         temperatura: float | None = None,
         semente: int | None = None,
+        max_tokens: int | None = None,
     ) -> str:
         """Conteúdo da resposta; com esquema, restrita a ele pela gramática do llama.cpp."""
         g = self.config.geracao
@@ -170,7 +195,7 @@ class Cliente:
             "messages": mensagens,
             "temperature": g.temperatura if temperatura is None else temperatura,
             "seed": g.semente if semente is None else semente,
-            "max_tokens": g.max_tokens,
+            "max_tokens": max_tokens or g.max_tokens,
             "chat_template_kwargs": {"enable_thinking": False},
         }
         if esquema is not None:

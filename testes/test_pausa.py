@@ -124,6 +124,35 @@ def test_p03_matriz_nao_mistura_configuracoes(par, llama):
     assert [e[0] for e in execucoes(par.projeto)] == [1, 2]
 
 
+def com_adaptador(projeto):
+    config = projeto.ler_yaml("modelos.yaml")
+    config["modelos"]["qwen3-14b-lora"] = {**config["modelos"]["qwen3-14b"], "adaptador": "lora.gguf", "adaptador_sha256": "ab" * 32}
+    projeto.gravar("modelos.yaml", yaml.safe_dump(config, allow_unicode=True))
+
+
+def test_z04_execucao_com_adaptador_fica_a_parte(par, llama):
+    com_adaptador(par.projeto)
+    assert extrair(par.projeto, "--nivel", "2", subitens=SUBITENS, modelo="qwen3-14b-lora").returncode == 0
+    with par.projeto.sql() as con:
+        assert con.execute("SELECT adaptador_sha256 FROM execucao").fetchall() == [("ab" * 32,)]
+    r = matriz(par.projeto, "qwen3-14b:2", "qwen3-14b-lora:2")
+    assert r.returncode == 0, r.stderr
+    assert [e[0] for e in execucoes(par.projeto)] == [1, 2]
+    with par.projeto.sql() as con:
+        assert con.execute("SELECT adaptador_sha256 FROM execucao WHERE id = 2").fetchone() == (None,)
+    assert "execução 1 já completa" in r.stdout
+    r = extrair(par.projeto, "--nivel", "2", "--continuar", "1", subitens=SUBITENS)
+    assert r.returncode == 1 and "adaptador" in r.stderr
+
+
+def test_z04_adaptador_sem_sha256(par, llama):
+    config = par.projeto.ler_yaml("modelos.yaml")
+    config["modelos"]["qwen3-14b"]["adaptador"] = "lora.gguf"
+    par.projeto.gravar("modelos.yaml", yaml.safe_dump(config, allow_unicode=True))
+    r = extrair(par.projeto, subitens=SUBITENS)
+    assert r.returncode == 1 and "adaptador_sha256" in r.stderr
+
+
 def test_p03_matriz_usa_as_celulas_do_config(par, llama):
     config = par.projeto.ler_yaml("modelos.yaml")
     config["matriz"] = ["qwen3-4b:1"]

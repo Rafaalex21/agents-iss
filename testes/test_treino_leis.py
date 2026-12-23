@@ -50,11 +50,18 @@ class Sapl:
         self.host = host
         self.rotas: dict[str, tuple[int, bytes, str]] = {}
         self.pedidos: list[tuple[float, str]] = []
+        self.redirecionar: dict[str, str] = {}
         sapl = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 sapl.pedidos.append((time.monotonic(), self.path))
+                if self.path in sapl.redirecionar:
+                    self.send_response(302)
+                    self.send_header("Location", sapl.redirecionar[self.path])
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 status, corpo, tipo = sapl.rotas.get(self.path, (None, b"", ""))
                 if status is None:
                     if self.path.startswith("/api/"):

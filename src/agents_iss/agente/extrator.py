@@ -27,10 +27,13 @@ if sys.platform == "win32":
 else:
     import fcntl
 from ..indice import busca
-from .regra_geral import com_condicao, regras_gerais, tem_percentual
+from .regra_geral import (
+    clausulas, com_condicao, condicao_do_contribuinte, reducoes_com_condicao, regras_gerais, tem_percentual,
+)  # fmt: skip
 from .tolerancia import CONFERENCIA, CONFERENCIAS_ANTERIORES, Casamento, casar, casar_pedacos, localizar
 
-PEDIDO = "regra geral e alíquota com condição marcadas no pedido"  # A34, A42
+# A34, A42, A45, A47
+PEDIDO = "regra geral, alíquota com condição, condição do contribuinte e redução com condição marcadas no pedido"
 
 NIVEIS = {
     0: "nível 0: resposta livre, sem gramática",
@@ -188,9 +191,14 @@ def _sem_acento(texto: str) -> str:
 _UNIDADE = re.compile(r"\b(?:ufm|ufir|ufib|upf|ufr|vrte|urm|reais)|r\$|por\s+(?:ano|m[eê]s)|\banua|\bmensa", re.I)
 # A21: o número é de item, subitem, artigo, lei, inciso ou o segundo de uma enumeração
 _ANTES = re.compile(
-    r"(?:\b(?:itens?|subitens?|arts?|artigos?|lei|incisos?|anexos?|n|e)\.?\s*[º°o.]?\s*|,\s*)$", re.I
+    r"(?:\b(?:itens?|subitens?|arts?|artigos?|lei|incisos?|anexos?|n|e)\.?\s*[º°o.]?\s*|,\s*"
+    r"|(?:§|\bpar[áa]grafos?|\bpar\.)\s*)$",  # A50
+    re.I,
 )
 
+
+# A46: o número é um prazo, como em `vigência por 05 (cinco) anos`
+_PRAZO = re.compile(r"\s*(?:\([^)]{1,30}\)\s*)?(?:anos?|m[eê]s(?:es)?|dias?|horas?)\b", re.I)
 
 # A22: a evidência fixa o piso do imposto, não a alíquota do serviço
 _PISO = re.compile(r"al[ií]quota(?:\s+[^\s.;]+){0,3}?\s*,?\s+(?:no\s+)?m[ií]nim[ao]|inferior\s+a", re.I)
@@ -209,6 +217,7 @@ def contem_aliquota(evidencia: str, aliquota: float) -> bool:
             "." not in numero  # 2.01 é código de subitem
             and not _UNIDADE.search(evidencia)
             and not _ANTES.search(evidencia[: achado.start()])
+            and not _PRAZO.match(evidencia, achado.end())
         )
         if solto_valido:
             return True
@@ -240,29 +249,89 @@ def _numero_citado(citado: str, por_id: dict) -> str | None:
 
 _CODIGO = re.compile(r"(?<![\d.])(\d{1,2})\.(\d{2})(?![\d.])")
 _ITENS = re.compile(r"\bitens?\s+((?:\d{1,2}(?![\d.])(?:\s*(?:,|\be\b)\s*)?)+)", re.I)
+_ITEM = re.compile(r"\bitem\s+(\d{1,2})(?!\d|\.\d)", re.I)  # A48
+# A49: só depois de "subitem" ou "subitens" um número com uma casa, como 11.2, é código
+_SUBITENS = re.compile(r"\bsubite(?:m|ns)\s+((?:\d{1,2}\.\d{1,2}(?!\d|\.\d)(?:\s*(?:,|;|\be\b)\s*)*)+)", re.I)
 
 
 _EXCECAO = re.compile(r"\b(?:exceto|salvo|com\s+(?:a\s+)?exce[çc][ãa]o)\b", re.I)  # A41, A44
 
 
+def _codigos(lista: str) -> set[tuple[int, int]]:
+    achados = _CODIGO.findall(lista)
+    for m in _SUBITENS.finditer(lista):
+        achados += re.findall(r"(\d+)\.(\d+)", m.group(1))
+    return {(int(i), int(s)) for i, s in achados}
+
+
 def enumera(evidencia: str) -> bool:
     """A evidência lista dois ou mais subitens, ou itens: costuma ser o caso de uma alíquota própria."""
     lista = _EXCECAO.split(evidencia, maxsplit=1)[0]
-    return len(set(_CODIGO.findall(lista))) >= 2 or bool(_ITENS.search(lista))
+    return len(_codigos(lista)) >= 2 or bool(_ITENS.search(lista))
 
 
 def fora_da_lista(evidencia: str, subitem: str) -> bool:
     """A24: a evidência enumera subitens ou itens e não cita o subitem pedido nem o item dele."""
     lista = _EXCECAO.split(evidencia, maxsplit=1)[0]
-    codigos = {(int(i), int(s)) for i, s in _CODIGO.findall(lista)}
+    codigos = _codigos(lista)
     itens = {int(n) for m in _ITENS.finditer(lista) for n in re.findall(r"\d+", m.group(1))}
     if len(codigos) < 2 and not itens:
         return False
     item, sub = (int(x) for x in subitem.split("."))
+    itens |= {int(n) for n in _ITEM.findall(lista)}  # A48: cita o item, mas sozinho não faz da evidência uma lista
     return (item, sub) not in codigos and item not in itens
 
 
-def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None = None) -> Conferencia:
+# A51: a cláusula que dá alíquota aos serviços de uma lista, sem descrever só uma parte deles
+_SERVICOS_DA_LISTA = re.compile(
+    r"\bservi[çc]os\s+(?:(?:previst|constant|descrit|inserid|enquadrad|enumerad|listad|relacionad|indicad)[oe]s\s+)?"
+    r"(?:n[oa]s?\s+|d[oa]s?\s+)?(?:sub)?ite(?:m|ns)\b",
+    re.I,
+)
+_SO_PARTE = re.compile(
+    r"\b(?:exclusiv|somente\b|apenas\b|quando\b|desde\s+que\b|relativ|referente|prestad[oa]s?\b|modalidade|observad[ao]s?\b"
+    r"|relacionad[oa]s?,?\s+(?:a|à|ao|aos|às|com)\b)",
+    re.I,
+)
+# a frase que só dá a alíquota do artigo a quem requer ou cumpre condição
+_SO_A_QUEM_CUMPRE = re.compile(
+    r"\bal[íi]quota(?:(?!\.\s)[^;]){0,250}?\b(?:mediante\s+requerimento|depende\s+de\s+requerimento|desde\s+que\s+o\s+contribuinte"
+    r"|contribuintes\s+que)\b",
+    re.I,
+)
+
+
+def _lista(texto: str) -> tuple[set[tuple[int, int]], set[int]]:
+    itens = {int(n) for m in _ITENS.finditer(texto) for n in re.findall(r"\d+", m.group(1))}
+    return _codigos(texto), itens | {int(n) for n in _ITEM.findall(texto)}
+
+
+def aliquota_propria(texto: str, subitem: str, aliquota: float, condicionada: float | None = None) -> str | None:
+    """A51: a cláusula do trecho que dá ao subitem, ou ao item dele, alíquota diferente da regra geral.
+
+    `condicionada` é a alíquota que já se provou só valer sob condição: a cláusula dela não vence a regra geral (EX11).
+    """
+    if _SO_A_QUEM_CUMPRE.search(texto) or condicao_do_contribuinte(texto):
+        return None
+    item, sub = (int(x) for x in subitem.split("."))
+    for clausula in clausulas(texto):
+        if not tem_percentual(clausula) or contem_aliquota(clausula, aliquota) or regras_gerais(clausula):
+            continue
+        if condicionada is not None and contem_aliquota(clausula, condicionada):
+            continue
+        if not _SERVICOS_DA_LISTA.search(clausula) or _SO_PARTE.search(clausula):
+            continue
+        lista, *excecao = _EXCECAO.split(clausula, maxsplit=1)
+        codigos, itens = _lista(lista)
+        fora, itens_fora = _lista(excecao[0]) if excecao else (set(), set())
+        if ((item, sub) in codigos or item in itens) and (item, sub) not in fora and item not in itens_fora:
+            return clausula
+    return None
+
+
+def conferir(
+    dados: dict, candidatos: list[busca.Candidato], subitem: str | None = None, condicionada: float | None = None
+) -> Conferencia:
     """RF-09: só fica `com evidência` a resposta coerente cuja evidência está no trecho citado e traz a alíquota."""
     aliquota, evidencia, citado = dados["aliquota_percentual"], dados["evidencia"], dados["trecho_id"]
     if not dados["encontrou"]:
@@ -313,7 +382,9 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         if not tem_percentual(literal) and not enumera(literal):
             for c in candidatos:
                 for clausula in regras_gerais(c.texto):
-                    if contem_aliquota(clausula, aliquota) and not (subitem and fora_da_lista(clausula, subitem)):
+                    if contem_aliquota(clausula, aliquota) and not (
+                        subitem and (fora_da_lista(clausula, subitem) or aliquota_propria(c.texto, subitem, aliquota, condicionada))
+                    ):
                         return Conferencia(
                             "com evidência",
                             f"alíquota pela regra geral do trecho {c.trecho_id}; a evidência do modelo, no trecho "
@@ -325,12 +396,35 @@ def conferir(dados: dict, candidatos: list[busca.Candidato], subitem: str | None
         return Conferencia(
             "sem evidência", f"a evidência enumera subitens e não cita o {subitem}", candidato.trecho_id, literal
         )
+    if subitem and regras_gerais(literal) and (
+        propria := aliquota_propria(candidato.texto, subitem, aliquota, condicionada)
+    ):
+        return Conferencia(
+            "sem evidência", f"a regra geral não vale para o {subitem}, que tem alíquota própria no mesmo trecho: {propria}",
+            candidato.trecho_id, literal,
+        )  # fmt: skip
     if com_condicao(candidato.texto) and not regras_gerais(candidato.texto):  # A43
         return Conferencia("sem evidência", "a alíquota só vale no programa de incentivo", candidato.trecho_id, literal)
+    if not any(contem_aliquota(_sem_reducoes(p, candidato.texto), aliquota) for p in pedacos):  # A47
+        return Conferencia(
+            "sem evidência", "a alíquota é de uma redução que só vale sob condição", candidato.trecho_id, literal
+        )
     trazem = [p for p in pedacos if contem_aliquota(p, aliquota)]  # o que se grava é contínuo na lei
     if not trazem:
         return Conferencia("sem evidência", f"evidência não contém a alíquota {aliquota}", candidato.trecho_id, literal)
     return Conferencia("com evidência", casamento.motivo, candidato.trecho_id, trazem[0])
+
+
+def _sem_reducoes(pedaco: str, texto: str) -> str:
+    """O pedaço da lei sem o que cai nas frases de redução com condição (A47)."""
+    inicio = texto.find(pedaco)
+    if inicio < 0:
+        return pedaco
+    fora = list(pedaco)
+    for i, f in reducoes_com_condicao(texto):
+        for k in range(max(i, inicio), min(f, inicio + len(pedaco))):
+            fora[k - inicio] = " "
+    return "".join(fora)
 
 
 def _marca(texto: str) -> str:
@@ -338,6 +432,10 @@ def _marca(texto: str) -> str:
         return " (regra geral)"
     if com_condicao(texto):
         return " (alíquota com condição: só vale no programa de incentivo, não é a do subitem)"
+    if condicao_do_contribuinte(texto):  # A45
+        return " (alíquota com condição do contribuinte: só vale para quem cumpre as condições, não é a do subitem)"
+    if reducoes_com_condicao(texto):  # A47
+        return " (alíquota de redução com condição: só vale para quem tem o benefício, não é a do subitem)"
     return ""
 
 
@@ -547,19 +645,21 @@ def extrair(
         if continuar is None:
             execucao = con.execute(
                 "INSERT INTO execucao (iniciado_em, modelo, quantizacao, tecnicas, adaptador_sha256, versao_spec) "
-                "VALUES (?, ?, ?, ?, NULL, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now(UTC).isoformat(timespec="seconds"), modelo.arquivo, modelo.quantizacao,
-                    tecnicas(config, nivel), versao_do_spec(spec),
+                    tecnicas(config, nivel), modelo.adaptador_sha256, versao_do_spec(spec),
                 ),
             ).lastrowid  # fmt: skip
             feitos = set()
         else:
-            linha = con.execute("SELECT modelo, tecnicas FROM execucao WHERE id = ?", (continuar,)).fetchone()
+            linha = con.execute(
+                "SELECT modelo, tecnicas, adaptador_sha256 FROM execucao WHERE id = ?", (continuar,)
+            ).fetchone()
             if linha is None:
                 raise ErroAgente(f"execução {continuar} não existe")
-            if linha[0] != modelo.arquivo:
-                raise ErroAgente(f"execução {continuar} é do modelo {linha[0]}, não de {nome_modelo}")
+            if linha[0] != modelo.arquivo or linha[2] != modelo.adaptador_sha256:  # Z04
+                raise ErroAgente(f"execução {continuar} é de outro modelo ou adaptador, não de {nome_modelo}")
             if not linha[1].startswith(f"nível {nivel}:"):
                 raise ErroAgente(f"execução {continuar} é de outro nível ({linha[1].split(':')[0]}); use o mesmo --nivel")
             execucao = continuar
@@ -626,12 +726,12 @@ def ler_celula(texto: str, config: llm.ArquivoModelos) -> tuple[str, int]:
 
 
 def _situacao_da_celula(con, config, nome_modelo: str, nivel: int, pares) -> tuple[int | None, bool]:
-    """A execução da célula (mesmo modelo e mesmas técnicas) e se ela já cobre todos os pares."""
+    """A execução da célula (mesmo modelo, adaptador e técnicas) e se ela já cobre todos os pares."""
     ids = [
         i
         for (i,) in con.execute(
-            "SELECT id FROM execucao WHERE modelo = ? AND tecnicas = ? AND adaptador_sha256 IS NULL ORDER BY id DESC",
-            (config.modelos[nome_modelo].arquivo, tecnicas(config, nivel)),
+            "SELECT id FROM execucao WHERE modelo = ? AND tecnicas = ? AND adaptador_sha256 IS ? ORDER BY id DESC",
+            (config.modelos[nome_modelo].arquivo, tecnicas(config, nivel), config.modelos[nome_modelo].adaptador_sha256),
         )
     ]
     for i in ids:

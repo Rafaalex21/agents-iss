@@ -223,6 +223,7 @@ O RapidOCR lê; o Tesseract confere. Só páginas sem camada de texto passam pel
 | O09 | Página digitalizada torta junta linhas vizinhas da tabela | Endireitada antes da leitura; linhas preservadas |
 | O10 | A confiança de cada página se perde | Cada página lida por OCR fica no banco com confiança, cobertura e situação |
 | O11 | config/ocr.yaml errado faz o OCR rodar com valores inválidos | Falha apontando arquivo e campo |
+| O12 | O mesmo arquivo, já lido por OCR em outra fonte ou coleta, passa de novo pelo OCR, a uns 9 segundos por página | Os trechos, as páginas e a pendência da primeira leitura são copiados; com `--refazer`, lê de novo |
 
 ## F2 · Relatório de cobertura
 
@@ -257,6 +258,7 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | I16 | Município com vários artigos de alíquota (Salvador tem cinco) enche o pedido com todos | Entra um só, o de melhor nota; empate pelo id do trecho |
 | I17 | O artigo a mais desvia a resposta de um par que já saía certo: a alíquota especial de um inciso (2% do transporte coletivo) vai para outro subitem | Medido de ponta a ponta antes de adotar: nos 600 pares, com o Bonsai no nível 2, nenhum par que conferia com o gabarito ou com o extrato da NFS-e deixa de conferir |
 | I18 | O artigo a mais estoura o contexto do modelo | Ele vai no fim da lista, que é por onde o extrator corta quando o pedido não cabe (pedido maior que o contexto); o par não falha por causa dele |
+| I19 | O llama-swap perde a conexão com um modelo e responde 502 uma vez, e uma rodada de uma hora cai (22/12/2026) | O 502 é tentado de novo, até 3 vezes no total; se continua, vale como servidor fora do ar |
 
 ## F3 · Agente extrator (RF-08, RF-09, RNF-04)
 
@@ -306,6 +308,13 @@ Busca lexical (FTS5, BM25) e vetorial (Qwen3-Embedding) nos trechos do municípi
 | A42 | A linha de tabela que só vale num programa de incentivo (`no âmbito do programa RENOVA CENTRO`) é tomada por alíquota do subitem, embora o pedido diga que vale a alíquota sem condição | O trecho vai marcado no pedido como alíquota com condição, que não é a do subitem; o que traz a regra geral não é marcado, mesmo que cite o programa numa nota; `tecnicas` diz que o pedido marca a condição |
 | A43 | O modelo entrega a alíquota do programa de incentivo mesmo com o trecho marcado (A42), com cópia literal, e ela passa na conferência | A evidência com alíquota que vem de um trecho marcado como alíquota com condição é recusada, e o motivo diz que ela só vale no programa. A da regra geral, mesmo citando o programa numa nota, continua valendo; e a evidência em duas partes (A36) também |
 | A44 | A exceção escrita como `com exceção de` (Salvador: `item 4 [...], com exceção dos subitens 4.22 e 4.23`) não é reconhecida, e os subitens excluídos contam como a lista do trecho, que recusa o subitem pedido | `com exceção de` vale como `exceto` e `salvo` (A41): só os citados antes dela contam como lista |
+| A45 | A alíquota que só vale para o contribuinte que cumpre uma condição, escrita em artigo (Vitória, art. 35: `será de 2,5% [...], observadas as seguintes condições: I - será concedida somente aos contribuintes que comprovarem [...] Certificados`), vai ao pedido sem marca e é tomada pela alíquota do subitem no lugar da regra geral | O trecho vai marcado no pedido como alíquota com condição do contribuinte, que não é a do subitem, quando a condição está na mesma frase da alíquota ou a lista de condições começa pela alíquota (`observadas as seguintes condições: I – a alíquota [...]`). Não marca parcelamento de dívida, desconto de multa nem `mediante requerimento` solto, nem o trecho da regra geral; `tecnicas` diz que o pedido marca a condição do contribuinte |
+| A46 | O modelo chuta a alíquota e copia uma frase em que o mesmo número é prazo (Salvador, nota 10: 5% com a cópia de `redução da alíquota do ISS para 2% [...] terá vigência por 05 (cinco) anos`), e a conferência aceita o número do prazo como alíquota | Número seguido de dia, mês, ano ou hora, com ou sem o extenso entre parênteses, não conta como a alíquota da evidência; a alíquota que a frase traz com `%` continua valendo, e o número solto da linha de tabela também; `tecnicas` diz isso, para `reconferir` achar as execuções antigas |
+| A47 | A alíquota de uma redução que só vale sob condição (Salvador, notas 9 e 10: `redução da alíquota do ISS para 2% [...] prevista no Código 26-C terá vigência por 05 (cinco) anos`; Água Boa: `benefício fiscal consistirá na redução da alíquota [...] para 2,4%` a uma só empresa) é tomada pela alíquota do subitem, com cópia literal | O trecho vai marcado no pedido e a evidência cuja alíquota só está na frase da redução é recusada, com o motivo. A alíquota dada em outra frase do mesmo trecho continua valendo, a redução sem condição (`fica reduzida de 5% para 3%`, ou que só diz quando entra em vigor) também, e o trecho da regra geral não é marcado; `tecnicas` diz que o pedido e a conferência tratam a redução |
+| A48 | A evidência que enumera subitens cita o item pedido no singular (Belo Horizonte: `2,5% [...] inseridos no item 1 e nos subitens 7.01, 7.03 [...]`) e é recusada para o 1.01, porque a conferência só entende `itens`, no plural | `item N` conta como citação do item, e o subitem dele passa. Sozinho ele não faz da evidência uma lista: `item 4` não recusa o 1.05 por si só. `item 1.03` cita o subitem, e não o item 1 |
+| A49 | A lei escreve o subitem com um dígito depois do ponto (Fortaleza: `subitens 8.1, 11.2, 11.3 [...]`, com 7.1 e 7.10 distintos): a conferência recusa o 11.02, que está na lista, e aceita outro subitem quando todos os códigos da lista são assim | Depois de `subitem` ou `subitens`, `11.2` vale por 11.02 e nunca por 11.20, para achar o subitem e para contar a lista; fora dali o número com uma casa continua não sendo código (`2.5%`); `tecnicas` diz que a conferência lê os dois casos (A48, A49), para `reconferir` achar as execuções antigas |
+| A50 | O modelo chuta a alíquota e copia uma frase em que o mesmo número é o do parágrafo (Vitória, 15.01: 5% com a cópia de `§ 5° No caso dos serviços prestados pelas administradoras de cartão`; Goiânia, 7.02: 2% com `§ 2º Na prestação de serviços`), e a conferência aceita | O número logo depois de `§`, `§§`, `parágrafo` ou `par.` não conta como a alíquota da evidência; a alíquota que a frase traz com `%` ou por extenso continua valendo; `tecnicas` diz isso, para `reconferir` achar as execuções antigas |
+| A51 | O modelo entrega a regra geral (`5% para os demais serviços`) a um subitem que outro inciso do mesmo trecho lista com alíquota própria (Florianópolis, art. 256: `dois por cento para os serviços previstos nos itens 01, 04, 12 e 16`), e a conferência aceita, porque só olha a frase citada | A regra geral é recusada quando outra cláusula do trecho dela dá outra alíquota aos `serviços` listados e a lista traz o subitem ou o item dele; o motivo copia a cláusula, que chega ao modelo no refinamento. Não recusa quando a cláusula vale só para parte do serviço (`exclusivamente`, `quando prestados`, `relacionados a`, `atividades de tele-atendimento relacionados nos subitens`), quando o subitem está na exceção dela, nem quando a alíquota é a mesma, nem quando um parágrafo do trecho condiciona a alíquota do contribuinte (Vitória, art. 25, § 1º: `só será aplicada aos contribuintes que não possuam débitos [...] mediante requerimento`), porque aí a regra geral é a que vale sem a condição; `tecnicas` diz isso |
 
 ## F4 · Conciliador (RF-12, RN-01, RN-02)
 
@@ -478,3 +487,151 @@ O GGUF do Bonsai guarda os pesos girados (`prism.hadamard`): um peso dobrado é 
 | Q08 | O GGUF ajustado sai com tensor trocado, forma errada ou cabeçalho mudado | O arquivo novo tem o mesmo tamanho e cabeçalho; só mudam os tensores pedidos; forma diferente ou nome desconhecido é erro, sem gravar |
 | Q09 | Quantizar de volta em Q8_0 estraga os pesos | Ida e volta com erro de no máximo meio passo por bloco; bloco de zeros continua zero |
 | Q10 | O GGUF ajustado sobrescreve o original, que o Graph RAG também usa | Origem igual ao destino é erro |
+
+## F6 · Ajuste do Bonsai (T-28, RF-22, RNF-06)
+
+`agents-iss treino preparar` transforma os exemplos de `dados/treino/exemplos.jsonl` no que o treino lê: o pedido com o modelo de conversa do próprio llama.cpp, já em fichas, e a resposta no formato que o Bonsai escreve. O treino (`scripts/treinar_bonsai.py`) roda na GPU local com os pesos em 2 bits do GGUF e grava o adaptador em GGUF, que o llama.cpp carrega com `--lora` sobre o mesmo arquivo da matriz.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| X01 | Exemplo maior que o teto de fichas estoura a memória da GPU, ou é cortado no meio do texto e o modelo aprende com um trecho truncado | Saem candidatos inteiros do fim, como o extrator faz quando o pedido estoura o contexto, até caber; o trecho citado nunca sai; se nem assim couber, o exemplo fica de fora e é contado |
+| X02 | O corte tira o trecho que sustenta a resposta, e o exemplo ensina a citar o que não foi mostrado | Depois do corte a resposta é conferida de novo com `conferir` do extrator nos candidatos que ficaram; se não der `com evidência` com a mesma alíquota, o exemplo fica de fora |
+| X03 | A base legal ensina a inventar a lei (LC 116/2003 no lugar da municipal, número do trecho, comentário em inglês) | Fica a base legal cujos números estão todos no texto ou nos rótulos dos candidatos enviados, sem contar os números dos trechos entre colchetes; senão, o rótulo do trecho citado (art., item, anexo), ou nulo |
+| X04 | A observação cortada no limite do esquema ensina a parar no meio da palavra | Observação com o tamanho do limite fica até o fim da última frase completa; sem frase completa, nula |
+| X05 | A resposta de treino não tem o formato que o Bonsai escreve sob a gramática, e o ajuste muda o formato em vez da leitura | JSON com recuo de 2 espaços, os campos na ordem do esquema e o texto sem escape de acentos |
+| X06 | O pedido de treino não é o que o llama.cpp monta, e o adaptador aprende outro modelo de conversa | O pedido sai do `/apply-template` e as fichas do `/tokenize` do próprio servidor, com `enable_thinking` desligado como no extrator; a resposta é seguida do fim de turno |
+| X07 | Um município de 20 subitens com a mesma regra geral domina o treino, ou o corte das prata faz a abstenção passar de 1 para cada 4 (P08) | No máximo 4 exemplos prata por município com o mesmo trecho citado e no máximo 1 de abstenção para cada 4 prata, escolhidos com semente fixa |
+| X08 | Treino e validação dividem o mesmo município | Divisão por município, com semente fixa |
+| X09 | Município dos 30 entra no treino | Erro antes de gravar, com os códigos (RF-19) |
+| X10 | Queda do servidor no meio deixa arquivo pela metade que parece completo | O arquivo só aparece no destino quando termina |
+| Z01 | O treino interrompido recomeça do zero ou repete exemplos | Checkpoint a cada 4 passos de otimização (32 exemplos), no fim de cada época e ao pedir pausa (arquivo `PAUSAR` na pasta do treino), com adaptador, otimizador, agenda, época e posição; a ordem de cada época sai da semente; o mesmo comando continua dali (RNF-06) |
+| Z02 | O adaptador exportado lê as cabeças V da atenção linear em outra ordem ou a entrada girada, e o llama.cpp dá outra resposta | Linhas do B de `attn_qkv` e `attn_gate` voltam à ordem do GGUF; o A lê a entrada sem giro; as log-probabilidades do llama.cpp com `--lora` batem com as do modelo do treino |
+| Z03 | O adaptador sai com nome de tensor, forma ou arquitetura que o llama.cpp não reconhece | Nomes `blk.N.<tensor>.weight.lora_a` e `.lora_b` do GGUF base, arquitetura `qwen35`, tipo `adapter`, `adapter.lora.alpha`; forma ou nome desconhecido é erro, sem gravar |
+| Z04 | A execução com adaptador se mistura com a sem adaptador na matriz e nas métricas | O modelo com adaptador tem nome próprio em `config/modelos.yaml`, com o arquivo e o SHA-256 do adaptador, e a execução grava `adaptador_sha256` |
+
+## F6 · Treino por preferência do Bonsai (DPO, RF-22, RNF-06)
+
+`agents-iss treino contrastes` monta pares de resposta certa e errada para o mesmo pedido: um artigo de lei escrito para o treino entra entre os trechos reais de um município de treino. No tipo `condicao`, o artigo dá uma alíquota que só vale sob condição, e a resposta certa é a que já estava certa sem ele (ou `não encontrou`). No tipo `especifica`, o artigo dá a alíquota do subitem sem condição, e a resposta certa é a dele. `scripts/treinar_bonsai.py preferir` treina a partir do adaptador da T-28.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| D01 | Município dos 30 entra nos pares | Erro antes de gravar, com os códigos (RF-19) |
+| D02 | O artigo escrito repete a redação de uma lei dos 30, e o gabarito passa a medir memória | Erro se algum artigo tiver 8 palavras seguidas iguais às de um trecho dos 30 municípios, sem contar números |
+| D03 | A resposta marcada como errada está certa (mesma alíquota da certa), ou a certa não confere com os trechos enviados | A alíquota condicionada é menor que a certa e nunca igual; a certa passa por `conferir` do extrator depois da inserção e do corte; se não, o par fica de fora e é contado |
+| D04 | O artigo sem condição contradiz uma alíquota própria que a lei já dá ao subitem, e o par ensina uma escolha arbitrária | O tipo `especifica` só entra onde a resposta era a regra geral do município ou `não encontrou` |
+| D05 | Todo artigo inserido é armadilha, e o modelo aprende a rejeitar o que destoa em vez de ler a condição | Pelo menos 1 par `especifica` para cada 3 `condicao` em cada parte; posição sorteada; número do trecho na faixa dos vizinhos e sem repetir nenhum enviado |
+| D06 | Treino e validação dividem município ou redação, e a validação mede memória | A divisão por município é a mesma do ajuste; cada redação pertence a uma só parte |
+| D07 | O par passa do teto de fichas da GPU | Saem trechos reais do fim, nunca o citado nem o inserido, até o pedido com a maior das duas respostas caber; se não couber, fica de fora e é contado |
+| D08 | A errada é um texto que o modelo nunca escreveria, e a preferência só ensina o formato | A resposta errada do próprio modelo, quando existe, substitui a escrita; ela precisa ser legível e ter alíquota diferente da certa |
+| D09 | A referência do DPO vem de outro adaptador que não o de partida, ou o treino retoma com outra referência | A log-probabilidade de referência é calculada com o adaptador de partida, gravada com o SHA-256 dele e do arquivo de pares, e conferida ao retomar |
+| D10 | O gradiente feito em duas passadas, para caber na memória, não é o da perda do DPO | As duas passadas dão o mesmo gradiente que a perda calculada de uma vez, conferido num modelo pequeno |
+| D11 | O treino aumenta a margem derrubando a probabilidade das duas respostas, e a saída degenera | A validação mede também a log-probabilidade da certa; o melhor ponto é o de menor perda de validação entre os que não derrubam a certa além do limite |
+| D12 | A reserva de memória cresce até o Windows paginar a GPU, e o par passa de 30 s para 90 s; ou o teto que evita isso faz faltar memória no meio de um grupo de pares | A reserva tem teto; se faltar memória, o grupo recomeça do primeiro par com o gradiente zerado e o teto 0,2 GB maior, até o que cabe na placa; terminado o grupo, o teto volta ao inicial, senão um par longo deixa todos os seguintes lentos |
+| D13 | Nenhum par mostra a regra geral vencendo `não encontrou`; o modelo passa a se abster onde a regra geral responde, e a validação só de contrastes não vê | Antes de escolher um adaptador, `scripts/medir_adaptadores.py` gera as respostas também na validação do ajuste, separadas por tipo de alíquota, e compara com as do base e do adaptador de partida |
+
+## F8 · Agente de tabela de serviços (RF-24, RF-27, RF-29, RNF-07, T-50, T-51)
+
+`agents-iss equipe tabela --execucao N` parte de uma execução pronta do agente de alíquotas e cria outra (`origem_id` = N). Onde o par já tem evidência, copia. Onde não tem, e a lei do município traz a tabela do ISS num anexo, o agente de tabela lê a tabela inteira de uma vez e diz a linha própria de cada subitem e a linha geral, a que vale para o serviço que a tabela não cita.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| EQ01 | O agente troca uma resposta que já estava certa | O par `com evidência` na execução de origem é copiado como está, e o modelo nem é chamado para o município em que todos têm evidência |
+| EQ02 | A tabela de outra coisa (taxa de licença, IPTU, publicidade) entra no pedido, e a taxa vira alíquota | Só vão ao pedido os trechos de anexo ou tabela a partir do título do ISS, até o título de outro tributo ou um artigo; sem tabela do ISS, o município é copiado sem chamar o modelo |
+| EQ03 | O modelo inventa a linha, ou copia uma evidência que não está na tabela | A evidência passa pela mesma conferência do agente de alíquotas; se não confere, o par fica como estava |
+| EQ04 | A linha geral que o modelo aponta é de outra coisa (autônomo, transporte), e a alíquota errada vale para todos os subitens | A linha geral só vale se a evidência diz que é geral (`demais serviços`, `serviços em geral`, `de qualquer natureza`, `não especificados`, `outros serviços`) |
+| EQ05 | O subitem tem linha própria só sob condição (programa, localização, porte), e a alíquota reduzida vale para todos | A linha com condição não entra; o par fica com a linha geral |
+| EQ06 | O subitem tem linha própria sem condição, mas a evidência dela não confere, e a linha geral entra no lugar | O par fica como estava: há alíquota própria, e a geral estaria errada |
+| EQ07 | A tabela é maior que o contexto do modelo | A tabela é partida em pedaços por trecho inteiro; a linha própria vale de qualquer pedaço, e a geral é a do último que trouxer uma válida, porque a redação mais nova vem por último |
+| EQ08 | O contexto de um agente vaza para outro | O pedido leva só a tabela e a lista de subitens: nenhum candidato, resposta ou observação do agente de alíquotas (RF-24) |
+| EQ09 | Não dá para saber de onde veio a alíquota, nem refazer a conta | Cada chamada grava um passo (agente, município, entrada, saída, segundos), e o motivo do achado diz que veio do agente de tabela e se foi linha própria ou geral (RF-29) |
+| EQ10 | O servidor cai no meio, e fica uma execução pela metade que parece completa | Nada é gravado: a execução nova entra numa transação só |
+| EQ11 | A lei traz uma ordem escondida para o modelo | O pedido diz que a tabela é dado; e, mesmo obedecida, a ordem não cria evidência que não está na tabela (RNF-07) |
+| EQ12 | A resposta vem fora do esquema ou cortada | Os pares do município ficam como estavam, e o passo guarda a resposta |
+| EQ13 | O anexo do ISS traz junto a tabela de uma taxa em reais, e o valor vira alíquota (Itaberaba/BA: `Desenvolvimento de programas de computador sob encomenda \| 300,00`) | Alíquota acima de 10% não entra: o teto da LC 116 é 5%, e o maior da legislação anterior era 10% |
+| EQ14 | Uma linha sem descrição, a dos outros autônomos (Cuiabá: `01.3 \| Outros \| 48,58 \| 3%`), é tomada por linha própria de um subitem | A linha própria precisa descrever algum serviço ou citar um item: a que só diz `Outros` ou `Demais` não entra, e o par fica como estava |
+
+## F8 · Investigador (RF-24, RF-25, RF-29, RNF-07, T-50, T-53)
+
+`agents-iss equipe investigar --municipio N` procura na internet a lei do ISS de um município. A cada passo o modelo escolhe uma ferramenta (buscar, listar_links, abrir, propor_fonte ou desistir), o código a executa e devolve um texto curto. O resultado é uma fonte proposta, que ainda não entra no Registro.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| IV01 | O modelo inventa um endereço, ou monta um parecido com o que viu | Só abre ou lista endereço que apareceu num resultado ou nas páginas de partida; o inventado volta com o motivo, sem pedido na rede |
+| IV02 | Um link, ou um redirecionamento, leva para fora de órgão público | O pedido não sai: a regra vale para cada salto e para o robots.txt; o resultado diz por quê, e o link não aparece na lista |
+| IV03 | O robots.txt proíbe, o certificado não confere ou o site cai | A pendência do Coletor volta como resultado do passo, e o modelo segue por outro caminho |
+| IV04 | O modelo desiste cedo, com passos sobrando (visto na T-49) | A 1ª desistência com passos sobrando volta com o aviso; a 2ª é aceita |
+| IV05 | O modelo gira em falso, repetindo a mesma ação | A ação repetida não é executada de novo e volta com o aviso; a escolha seguinte sai com temperatura, para não repetir a mesma resposta; o limite de passos encerra a busca |
+| IV06 | O modelo propõe documento que não abriu, ou que não deu para ler | A proposta é recusada com o motivo, e a busca continua |
+| IV07 | O documento é uma imagem, sem texto (Muqui/ES, a consolidação tributária) | As 3 primeiras páginas passam pelo OCR local, e o resultado diz que só o começo foi lido; se nem o OCR lê, o documento não pode ser proposto |
+| IV08 | A página traz uma ordem para o modelo | A ordem não abre endereço fora das listas, nem vira proposta de documento não aberto; o pedido diz que o texto é dado |
+| IV09 | Os resultados enchem o contexto | Cada resultado tem tamanho máximo, os antigos encolhem, e o pedido cabe no contexto com o limite de passos cheio |
+| IV10 | Não dá para saber por que a fonte foi proposta | Cada passo grava o pedido, a resposta do modelo e o resultado da ferramenta; o documento aberto fica como fotografia, com o SHA-256; a proposta aponta para ela |
+| IV11 | O município não tem SAPL ou o site não existe no DNS | As páginas de partida só trazem o que existe; buscar diz que a câmara não tem busca, sem pedido na rede; o pedido já avisa que não há busca |
+| IV12 | A resposta do modelo vem fora do esquema | Conta como passo, volta com o aviso, e nada é executado |
+| IV13 | O servidor do modelo cai no meio | Erro claro; o que os municípios já terminados acharam fica gravado |
+| IV14 | O modelo propõe a página que lista a lei, e não a lei (Cidelândia/MA, Aurora do Tocantins/TO) | Só vale proposta de documento com artigos; a página curta volta com os links dela, e a proposta, com o motivo |
+| IV15 | O menu do site se repete em toda página, enche a lista e esconde os links próprios da página (Muqui/ES, São Bento do Norte/RN) | O link já listado numa página anterior não se repete; a lista mostra só o que é novo |
+| IV16 | A lei que falta é conhecida pelo número (`Lei 1.829/93`), e a busca por ementa não acha (Caconde/SP, Santa Mônica/PR) | Número com ano no termo busca pelo número e pelo ano; ano com dois dígitos vale pelo século mais próximo |
+| IV17 | A página tem mais links do que cabem num resultado, e o resto some (Santa Fé do Araguaia/TO, a lista de leis da câmara) | O resultado diz quantos faltam, e listar a mesma página de novo mostra os seguintes |
+| IV18 | A cidade foge do endereço padrão, e a busca não tem por onde começar (Rio de Janeiro, Belo Horizonte) | O Registro traz as páginas oficiais da cidade em `paginas`, e elas vêm antes das do padrão; página fora de `.gov.br` e `.leg.br` é recusada na leitura do Registro |
+| IV19 | A câmara pede 60 segundos entre pedidos, e um município segura a equipe por tempo sem fim | Cada busca tem limite de tempo; ao passar dele, termina sem proposta |
+| IV20 | O endereço pedido antes de aparecer é recusado e fica marcado como já feito; quando aparece na lista, é bloqueado, e a busca gira em falso (Argirita/MG, Aurora do Tocantins/TO) | A recusa por endereço que não apareceu não conta como ação feita |
+| IV21 | O site responde 502 ou 503 por um momento, a tentativa fica marcada como já feita, e o endereço certo não pode mais ser aberto (Fortaleza, LC 159/2013) | A falha passageira do servidor pode ser tentada de novo, até 3 vezes por endereço ou termo, e o resultado diz isso; o robots.txt que falhou é lido de novo antes, e sem ele nada é pedido |
+
+## F8 · Agente de metadados (RF-24, RF-26, RNF-07, T-50, T-54)
+
+`agents-iss equipe metadados --execucao N` confere as fontes que o Investigador propôs na execução N. O modelo recebe o começo, o fim e as notas de alteração do documento, e as ementas da câmara sobre código tributário; diz que lei é, de onde e se está em vigor. O código decide: `aceita` ou `recusada`, com o motivo. A aceita ainda é escrita no Registro por uma pessoa.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| MT01 | A lei é de outro município e entra no projeto | Recusada se o município lido no documento não é o pedido, sem contar acento, maiúscula e "município de" |
+| MT02 | Lei que só altera artigos, ou de outro assunto, entra como a lei do ISS | Só passam código tributário, lei do ISS e tabela de alíquotas |
+| MT03 | O código foi trocado por outro, e o texto antigo não diz (Natal, 1968; Fortaleza, 1972) | As ementas da câmara vão ao pedido; revogada ou substituída é recusada, com o que a substituiu. Se o modelo não diz qual lei tomou o lugar, não vale como prova (Campinas, Lei 12.392/2005) |
+| MT04 | O modelo inventa o que o documento é | A evidência tem de estar no texto do documento, pela conferência tolerante; se não está, recusada |
+| MT05 | Texto original anterior à LC 116/2003, sem alteração posterior, passa por atual | Lei de antes de 2003 só passa se o texto cita lei de 2003 em diante: a lista de serviços de hoje nasceu ali |
+| MT06 | O documento é digitalizado | Usa as mesmas 3 primeiras páginas por OCR do Investigador; sem texto, recusada com o motivo |
+| MT07 | A resposta vem fora do esquema, ou o modelo cai | Fora do esquema, a proposta continua `proposta`; servidor fora do ar dá erro claro, e as já conferidas ficam gravadas |
+| MT08 | A conferência não deixa rastro | O pedido e a resposta ficam em `passo`, e a decisão com o motivo, na proposta; rodar de novo só confere as que faltam |
+| MT09 | Uma tabela ou um regulamento solto, sem número nem ano, passa por lei em vigor, e as alíquotas velhas saem erradas (Florianópolis: 9 de 20) | Tabela de alíquotas sem número e sem ano é recusada: não dá para saber de que lei é nem se vale |
+| MT10 | A câmara sai do ar bem na conferência, as ementas não chegam, e a lei velha é recusada sem dizer qual a substituiu (Fortaleza, 502) | A busca das ementas é tentada até 3 vezes, com espera; se continua fora do ar, a conferência segue sem elas |
+
+## F8 · Orquestrador (RF-24, RF-29, RNF-07, T-50, T-55)
+
+`agents-iss equipe orquestrar --modelo M --decisao fixa|modelo` leva cada município do que ele tem até a alíquota: chama o Investigador, o agente de metadados, o de alíquotas, o de tabela e o de exceções, em rodadas. Na decisão `fixa`, a ordem está no código; na `modelo`, o Bonsai escolhe entre os agentes que cabem no estado do município e escreve a pista para o Investigador.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| OR01 | Um agente troca ou apaga uma alíquota que já tinha evidência | Só entra resposta em par sem evidência; o que já tinha é copiado sem mudança |
+| OR02 | O documento proposto é lido antes de conferido, ou depois de recusado | Só a proposta aceita pelo agente de metadados vira fonte do município no banco; com proposta por conferir, o próximo agente é sempre o de metadados |
+| OR03 | O Investigador volta à internet sem saber por que a lei anterior foi recusada, e acha a mesma (Fortaleza, Natal, Porto Velho) | O pedido dele leva a pista, com a lei que substituiu a recusada, e os endereços recusados com o motivo; propor um deles de novo é recusado pelo código |
+| OR04 | O Orquestrador encerra com trabalho por fazer (visto na T-49) | Encerrar só é oferecido depois de ler o que há para ler e de ao menos uma busca ou uma lei aceita |
+| OR05 | O Orquestrador chama um agente que não cabe: tabela onde não há tabela, alíquotas sem lei nova (T-49, 14 de 88) | A lista de escolhas só traz os agentes que cabem no estado; com um só, o modelo nem é chamado |
+| OR06 | A equipe gira em falso | No máximo 3 buscas por município e um limite de rodadas; a ordem fixa não repete busca sem novidade; o limite atingido vira pendência com o motivo |
+| OR07 | O texto lido por um agente vaza para outro | O pedido do Orquestrador só traz contagens e as respostas dos agentes, nunca trecho de lei ou de página; o do Investigador, só a pista e os endereços que não servem |
+| OR08 | A decisão do modelo vem fora do esquema ou fora da lista | Vale a escolha da ordem fixa, e o passo guarda a resposta |
+| OR09 | O servidor cai no meio | Erro claro, nenhuma execução final pela metade; as buscas feitas ficam gravadas e servem a outra rodada com `--aproveitar` |
+| OR10 | Não dá para saber quem decidiu o quê | Cada decisão e cada resultado vira um passo; a execução final traz um achado para todo par, com ou sem alíquota |
+| OR11 | O Investigador traz de volta a lei que o município já tem | Nenhuma fonte nova; o endereço conta como já lido, e a lei não é lida outra vez |
+| OR12 | A lei aceita não rende texto na leitura completa | Vira pendência, e a equipe segue |
+| OR13 | Ninguém conta o que a busca anterior tentou: a pista sai genérica e a nova busca repete a primeira (ensaio de 22/12/2026) | O resultado do Investigador diz os termos buscados, quantas páginas viu e por que parou; a busca seguinte recebe a lista do que já foi feito |
+| OR14 | A lista do que já foi feito esconde a lei que a busca anterior abriu e não propôs (Aurora do Tocantins/TO), ou traz endereços que a nova busca é proibida de abrir | O documento com artigos de lei vem marcado na lista; os endereços da lista contam como já vistos |
+| OR15 | A alíquota que só vale sob condição passa direto pela equipe | Toda alíquota nova passa pelo agente de exceções antes de qualquer outro passo; a tirada volta a ser pendente, e a que já existia antes da rodada não é mexida (OR01) |
+| OR16 | A equipe passa ao nível 4, mas a que parte de uma execução de nível menor não relê nada, porque os pares sem resposta contam como lidos | O agente de alíquotas lê no nível 4 (3 amostras, votação e refinamento); com `--partir-de` de nível menor, ou sem nível gravado, os pares sem evidência são lidos de novo, e os que têm evidência não mudam (OR01); de mesmo nível, nada é relido; `tecnicas` diz o nível |
+
+## F8 · Agente de exceções (RF-24, RF-28, RF-29, RNF-07, T-50, T-52)
+
+`agents-iss equipe excecoes --execucao N` relê o dispositivo inteiro de onde saiu cada alíquota com evidência e procura a frase que a limita. A alíquota que só vale sob condição sai, e entra a que o dispositivo manda aplicar sem a condição, quando ela confere. Grava uma execução nova.
+
+| ID | Como pode falhar | Comportamento exigido |
+|----|------------------|-----------------------|
+| EX01 | O agente vê exceção onde não há e derruba uma alíquota certa | Sem restrição, nada muda; medido no treino antes de usar |
+| EX02 | A restrição é inventada, ou está em outra lei | A frase tem de estar no dispositivo, pela conferência tolerante; se não está, nada muda |
+| EX03 | A "exceção" é a própria frase da alíquota, ou um pedaço curto que serve para tudo | Frase contida na evidência ou com menos de 25 letras não vale |
+| EX04 | A alíquota vale só para parte do serviço | Fica no passo, sem mudar o achado: no treino não apareceu nenhum caso com frase da lei para medir |
+| EX05 | A alíquota que entra no lugar é inventada | Passa pela mesma conferência do agente de alíquotas; se não confere, a condicionada sai e o par fica sem evidência |
+| EX06 | A condição está num parágrafo que virou outro trecho (Vitória, art. 25, § 1º), ou o texto de outro agente vaza | O pedido leva todas as partes do artigo, e nada da resposta do agente de alíquotas além da alíquota e da evidência |
+| EX07 | A resposta vem fora do esquema | Nada muda, e o passo guarda a resposta |
+| EX08 | Par sem evidência entra na conta | É copiado sem chamar o modelo |
+| EX09 | O servidor cai no meio, ou não há rastro | Nada é gravado; cada chamada vira um passo, e o motivo do achado traz a frase da lei |
+| EX10 | A frase dá outra alíquota a um caso à parte (Recife: 2% para clínicas com até cinco leitos; Campinas: 3,5% nas obras da prefeitura), e o agente derruba a alíquota geral, que está certa | A frase que traz percentual, mas não o da alíquota conferida, não a limita: nada muda |
+| EX11 | A regra geral que entra no lugar da alíquota condicionada é recusada pela conferência (A51), porque o artigo ainda lista o subitem no inciso que acabou de ser descartado | A cláusula da alíquota condicionada não conta como alíquota própria do subitem; outra cláusula, com outra alíquota, continua contando |
