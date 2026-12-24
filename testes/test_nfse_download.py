@@ -87,7 +87,10 @@ def test_N07_registro_confere_com_o_arquivo(projeto, portal):
     assert all(agente.startswith("agents-iss/") for _, agente in portal.pedidos)
 
 
-@pytest.mark.parametrize("final", ["..%2F..%2Ffora.zip", "..%5Cfora.zip", "", "arquivo.exe"])
+@pytest.mark.parametrize(
+    "final",
+    ["..%2F..%2Ffora.zip", "..%5Cfora.zip", "", "arquivo.exe", "..%2Ffora.zip/@@download/file", "@@download/file"],
+)
 def test_N08_nome_de_arquivo_perigoso(projeto, portal, final):
     portal.apontar(extrato=f"{portal.url}/{final}")
     r = projeto.rodar("nfse", "baixar")
@@ -103,6 +106,19 @@ def test_N09_uma_falha_nao_leva_o_outro(projeto, portal):
     assert r.returncode == 1
     assert "extrato" in r.stderr
     assert gravados(projeto) == [LISTA, f"{LISTA}.json"]
+
+
+def test_N11_link_direto_do_portal(projeto, portal):
+    portal.visualizacao = True
+    assert projeto.rodar("nfse", "baixar").returncode == 1  # o endereço sem o final só dá a página
+    direto = {n: f"{portal.url}/{n}/@@download/file" for n in (EXTRATO, LISTA)}
+    portal.apontar(extrato=direto[EXTRATO], lista=direto[LISTA])
+    r = projeto.rodar("nfse", "baixar")
+    assert r.returncode == 0, r.stderr
+    assert gravados(projeto) == [EXTRATO, f"{EXTRATO}.json", LISTA, f"{LISTA}.json"]
+    for nome in (EXTRATO, LISTA):
+        assert (projeto.pasta / "dados" / "extratos" / nome).read_bytes() == portal.arquivos[nome]
+        assert registro(projeto, nome)["url"] == direto[nome]
 
 
 def test_N10_configuracao_ausente(projeto):

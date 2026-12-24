@@ -193,6 +193,7 @@ def portal(projeto):
             self.arquivos = {EXTRATO: zipado(a="1"), LISTA: zipado(b="2")}
             self.status = {}
             self.anunciado = {}
+            self.visualizacao = False  # página no endereço do arquivo, que só sai em /@@download/file
             self.pedidos = []
             self.url = ""
 
@@ -208,8 +209,11 @@ def portal(projeto):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             falso.pedidos.append((self.path, self.headers.get("User-Agent")))
-            nome = self.path.rsplit("/", 1)[-1]
+            direto = self.path.endswith("/@@download/file")
+            nome = self.path.removesuffix("/@@download/file").rsplit("/", 1)[-1]
             corpo = falso.arquivos.get(nome)
+            if corpo is not None and falso.visualizacao and not direto:
+                corpo = b"<!doctype html><html><body>Visualizar arquivo</body></html>"
             if corpo is None:
                 self.send_error(404)
                 return

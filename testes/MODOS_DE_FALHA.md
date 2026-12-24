@@ -81,6 +81,7 @@ Lista escrita antes do código, fase a fase. Cada item tem um teste de ponta a p
 | N08 | URL com nome de arquivo que sai da pasta de destino | Recusa antes de baixar |
 | N09 | Um dos dois arquivos falha e leva o outro junto | O que deu certo fica; o comando sai com erro |
 | N10 | config/nfse.yaml ausente ou com erro | Falha apontando arquivo, linha e campo |
+| N11 | O portal mostra uma página no endereço do arquivo e só o entrega em `/@@download/file` | Aceita o link direto e grava com o nome do arquivo |
 
 ## F1 · Leiaute e perfil do extrato (RF-10)
 
