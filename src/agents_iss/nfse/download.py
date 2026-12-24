@@ -22,6 +22,7 @@ from . import ErroNfse
 PASTA_PADRAO = Path("dados") / "extratos"
 EXTENSOES = {"extrato": ".zip", "lista_servicos": ".xlsx"}
 _NOME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_DIRETO = "/@@download/file"  # final do link direto no portal gov.br; sem ele vem a página do arquivo
 _BLOCO = 1 << 16
 
 
@@ -83,7 +84,7 @@ def escolher(pasta: Path, tipo: str, arquivo: Path | None = None) -> tuple[Path,
 
 
 def _nome_do_arquivo(url: str, extensao: str) -> str:
-    nome = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+    nome = unquote(urlsplit(url).path.removesuffix(_DIRETO).rsplit("/", 1)[-1])
     if not _NOME.fullmatch(nome) or not nome.lower().endswith(extensao):
         raise ErroNfse(f"a URL não termina num nome de arquivo {extensao} aceitável: {url}")
     return nome
